@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Fútbol 3D – Ligas</title>
+<style>
+  :root { --acc:#22d3ee; --acc2:#a3e635; --bg:rgba(8,14,30,.82); --line:rgba(255,255,255,.12); }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#050a18; color:#fff;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select:none; -webkit-user-select:none; touch-action:none; }
+  #c { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .hidden { display:none !important; }
+
+  /* ---------- Pantallas ---------- */
+  .screen { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:20px; background:radial-gradient(ellipse at center, rgba(5,10,24,.35), rgba(5,10,24,.85)); overflow:auto; touch-action:pan-y; }
+  .title { font-size:clamp(42px,9vw,96px); font-weight:900; letter-spacing:-2px; margin:0; line-height:1;
+    background:linear-gradient(90deg,#fff,var(--acc) 50%,var(--acc2)); -webkit-background-clip:text; background-clip:text; color:transparent;
+    text-shadow:0 10px 40px rgba(34,211,238,.25); font-style:italic; }
+  .subtitle { opacity:.75; margin:8px 0 28px; letter-spacing:4px; text-transform:uppercase; font-size:13px; }
+  .menu { display:flex; flex-direction:column; gap:12px; width:min(340px,90vw); }
+  .btn { background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.04)); border:1px solid var(--line); color:#fff;
+    padding:14px 18px; border-radius:14px; font-size:17px; font-weight:700; cursor:pointer; transition:.15s; text-align:left;
+    backdrop-filter:blur(6px); }
+  .btn:hover { border-color:var(--acc); transform:translateX(4px); box-shadow:0 0 24px rgba(34,211,238,.25); }
+  .btn.primary { background:linear-gradient(90deg,#0891b2,#65a30d); border:none; text-align:center; }
+  .btn.small { padding:9px 14px; font-size:14px; }
+  .btn.center { text-align:center; }
+  .row { display:flex; gap:10px; align-items:center; justify-content:space-between; }
+  .settings { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
+  .settings label { font-size:12px; opacity:.7; display:flex; flex-direction:column; gap:4px; }
+  select { background:#0f1a33; color:#fff; border:1px solid var(--line); border-radius:10px; padding:9px; font-size:14px; }
+  .panel { background:var(--bg); border:1px solid var(--line); border-radius:18px; padding:18px; backdrop-filter:blur(10px);
+    width:min(980px,96vw); max-height:92vh; overflow:auto; }
+  h2 { margin:0 0 12px; font-size:24px; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+  .tab { padding:8px 14px; border-radius:999px; border:1px solid var(--line); cursor:pointer; font-weight:700; font-size:14px; background:rgba(255,255,255,.04); }
+  .tab.active { background:#fff; color:#0b1220; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; }
+  .card { border:1px solid var(--line); border-radius:14px; padding:12px; cursor:pointer; background:rgba(255,255,255,.04); transition:.15s; display:flex; gap:10px; align-items:center; }
+  .card:hover { border-color:var(--acc); transform:translateY(-2px); }
+  .card.disabled { opacity:.35; pointer-events:none; }
+  .shirt { width:42px; height:46px; border-radius:8px 8px 6px 6px; flex-shrink:0; border:2px solid rgba(255,255,255,.25); position:relative; }
+  .card .nm { font-weight:800; font-size:14px; line-height:1.2; }
+  .card .rt { font-size:12px; opacity:.7; margin-top:3px; }
+  .stars { color:#facc15; letter-spacing:1px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th,td { padding:7px 6px; text-align:center; border-bottom:1px solid var(--line); }
+  th { font-size:11px; opacity:.6; text-transform:uppercase; }
+  td.tn { text-align:left; display:flex; align-items:center; gap:8px; }
+  tr.me td { background:rgba(34,211,238,.14); font-weight:800; }
+  .dot { width:12px; height:12px; border-radius:3px; display:inline-block; }
+  .hubgrid { display:grid; grid-template-columns:1.4fr 1fr; gap:16px; }
+  @media (max-width:760px){ .hubgrid { grid-template-columns:1fr; } }
+  .fixture { background:rgba(255,255,255,.05); border-radius:14px; padding:16px; text-align:center; margin-bottom:12px; }
+  .fixture .vs { display:flex; justify-content:center; align-items:center; gap:14px; font-size:20px; font-weight:900; margin:10px 0; }
+  .muted { opacity:.65; font-size:13px; }
+  .results-list { font-size:13px; line-height:1.8; }
+  .champ { font-size:22px; font-weight:900; color:#facc15; text-align:center; margin:8px 0 14px; }
+
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; inset:0; pointer-events:none; }
+  #score { position:absolute; top:max(12px, env(safe-area-inset-top)); left:14px; display:flex; align-items:stretch; border-radius:10px; overflow:hidden;
+    box-shadow:0 6px 24px rgba(0,0,0,.45); font-weight:900; font-size:18px; }
+  #score .tm { padding:7px 10px; background:rgba(8,14,30,.88); display:flex; align-items:center; gap:7px; }
+  #score .sc { padding:7px 12px; background:#fff; color:#0b1220; min-width:66px; text-align:center; letter-spacing:1px; }
+  #score .clk { padding:7px 10px; background:linear-gradient(90deg,#0891b2,#65a30d); min-width:58px; text-align:center; }
+  #pname { position:absolute; bottom:18px; left:16px; background:rgba(8,14,30,.8); padding:8px 12px; border-radius:10px; font-weight:800; font-size:14px; border-left:4px solid #facc15; }
+  #pname small { display:block; opacity:.6; font-weight:600; font-size:11px; }
+  #power { position:absolute; bottom:70px; left:16px; width:160px; height:10px; background:rgba(0,0,0,.5); border-radius:6px; overflow:hidden; border:1px solid var(--line); }
+  #power div { height:100%; width:0; background:linear-gradient(90deg,#a3e635,#facc15,#ef4444); }
+  #mini { position:absolute; bottom:14px; left:50%; transform:translateX(-50%); border-radius:8px; border:1px solid rgba(255,255,255,.25); opacity:.92; }
+  #pauseBtn { position:absolute; top:max(12px, env(safe-area-inset-top)); right:14px; pointer-events:auto; width:44px; height:44px; border-radius:12px;
+    background:rgba(8,14,30,.8); border:1px solid var(--line); color:#fff; font-size:18px; cursor:pointer; }
+  #banner { position:absolute; top:34%; left:0; right:0; text-align:center; pointer-events:none; }
+  #banner .big { font-size:clamp(48px,11vw,120px); font-weight:900; font-style:italic; letter-spacing:-2px;
+    background:linear-gradient(90deg,#facc15,#fff,#facc15); -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 8px 20px rgba(0,0,0,.6)); animation:pop .5s cubic-bezier(.2,1.6,.4,1); }
+  #banner .sm { font-size:clamp(16px,3vw,26px); font-weight:800; text-shadow:0 2px 10px #000; margin-top:4px; }
+  @keyframes pop { from { transform:scale(.3); opacity:0; } to { transform:scale(1); opacity:1; } }
+  #toast { position:absolute; top:70px; left:50%; transform:translateX(-50%); background:rgba(8,14,30,.85); padding:6px 14px; border-radius:999px; font-weight:700; font-size:13px; }
+
+  /* ---------- Controles táctiles ---------- */
+  #touch { position:fixed; inset:0; pointer-events:none; }
+  #joyZone { position:absolute; left:0; bottom:0; width:45%; height:60%; pointer-events:auto; }
+  #joyBase { position:absolute; width:120px; height:120px; border-radius:50%; border:2px solid rgba(255,255,255,.35); background:rgba(255,255,255,.06); display:none; }
+  #joyKnob { position:absolute; width:54px; height:54px; border-radius:50%; background:rgba(255,255,255,.5); left:33px; top:33px; }
+  .tbtn { position:absolute; pointer-events:auto; border-radius:50%; border:2px solid rgba(255,255,255,.4); color:#fff; font-weight:900;
+    display:flex; align-items:center; justify-content:center; font-size:13px; background:rgba(8,14,30,.55); }
+  .tbtn.on { background:rgba(255,255,255,.35); }
+  #bShoot { right:24px; bottom:96px; width:84px; height:84px; background:rgba(220,38,38,.45); }
+  #bPass { right:118px; bottom:40px; width:72px; height:72px; background:rgba(8,145,178,.5); }
+  #bLob { right:24px; bottom:196px; width:58px; height:58px; }
+  #bSprint { right:204px; bottom:30px; width:62px; height:62px; background:rgba(101,163,13,.45); }
+  #rotateHint { position:fixed; inset:auto 0 0 0; text-align:center; padding:8px; font-size:12px; background:rgba(0,0,0,.6); }
+  @media (orientation:landscape){ #rotateHint { display:none; } }
+  kbd { background:#1e293b; border:1px solid #334155; border-bottom-width:3px; border-radius:6px; padding:2px 7px; font-size:12px; font-family:inherit; }
+  .help td { text-align:left; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- MENÚ PRINCIPAL -->
+<div id="scrMenu" class="screen">
+  <h1 class="title">FÚTBOL 3D</h1>
+  <div class="subtitle">LaLiga · Premier · Bundesliga · Serie A</div>
+  <div class="menu">
+    <button class="btn" id="mQuick">⚽ Partido rápido</button>
+    <button class="btn" id="mLeague">🏆 Modo Liga</button>
+    <button class="btn hidden" id="mContinue">▶ Continuar liga</button>
+    <button class="btn" id="mHelp">🎮 Controles</button>
+    <div class="settings">
+      <label>Duración del partido
+        <select id="optDur"><option value="2">2 min</option><option value="4">4 min</option><option value="6">6 min</option><option value="10">10 min</option></select>
+      </label>
+      <label>Dificultad
+        <select id="optDiff"><option value="0">Fácil</option><option value="1">Normal</option><option value="2">Difícil</option></select>
+      </label>
+    </div>
+    <label class="muted" style="display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" id="optSound" checked> Sonido</label>
+  </div>
+</div>
+
+<!-- SELECCIÓN DE EQUIPO -->
+<div id="scrTeams" class="screen hidden">
+  <div class="panel">
+    <div class="row"><h2 id="teamsTitle">Elige tu equipo</h2><button class="btn small" id="teamsBack">← Volver</button></div>
+    <div class="tabs" id="leagueTabs"></div>
+    <div class="grid" id="teamGrid"></div>
+  </div>
+</div>
+
+<!-- LIGA -->
+<div id="scrLeague" class="screen hidden">
+  <div class="panel">
+    <div class="row"><h2 id="lgTitle">Liga</h2><button class="btn small" id="lgBack">← Menú</button></div>
+    <div class="hubgrid">
+      <div>
+        <table id="lgTable"></table>
+      </div>
+      <div>
+        <div id="lgChamp"></div>
+        <div class="fixture" id="lgFixture"></div>
+        <div class="tabs"><div class="tab active" data-t="res">Jornada anterior</div><div class="tab" data-t="sc">Goleadores</div></div>
+        <div class="results-list" id="lgSide"></div>
+        <div style="margin-top:14px"><button class="btn small" id="lgReset">Abandonar liga</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- CONTROLES -->
+<div id="scrHelp" class="screen hidden">
+  <div class="panel" style="width:min(560px,94vw)">
+    <h2>Controles</h2>
+    <table class="help">
+      <tr><td><kbd>W A S D</kbd> / <kbd>Flechas</kbd></td><td>Mover jugador</td></tr>
+      <tr><td><kbd>Shift</kbd></td><td>Sprint</td></tr>
+      <tr><td><kbd>Espacio</kbd></td><td>Pase raso · (sin balón) cambiar jugador</td></tr>
+      <tr><td><kbd>E</kbd></td><td>Pase largo / centro</td></tr>
+      <tr><td><kbd>X</kbd> o <kbd>K</kbd> (mantener)</td><td>Tirar (más tiempo = más potencia) · (sin balón) entrada</td></tr>
+      <tr><td><kbd>Q</kbd></td><td>Cambiar jugador</td></tr>
+      <tr><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td>Pausa</td></tr>
+    </table>
+    <p class="muted">En móvil o tablet aparecen un joystick y botones en pantalla (mejor en horizontal). La dirección del joystick al tirar decide a qué palo apuntas.</p>
+    <button class="btn primary" id="helpBack">Entendido</button>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="score">
+    <div class="tm"><span class="dot" id="hDot"></span><span id="hName">RMA</span></div>
+    <div class="sc" id="hScore">0 - 0</div>
+    <div class="tm"><span id="aName">BAR</span><span class="dot" id="aDot"></span></div>
+    <div class="clk" id="clock">0'</div>
+  </div>
+  <button id="pauseBtn">❚❚</button>
+  <div id="toast" class="hidden"></div>
+  <div id="banner" class="hidden"><div class="big" id="bannerBig"></div><div class="sm" id="bannerSm"></div></div>
+  <div id="power" class="hidden"><div></div></div>
+  <div id="pname"><small id="pPos">DC</small><span id="pNm">-</span></div>
+  <canvas id="mini" width="220" height="142"></canvas>
+</div>
+
+<!-- TÁCTIL -->
+<div id="touch" class="hidden">
+  <div id="joyZone"><div id="joyBase"><div id="joyKnob"></div></div></div>
+  <div class="tbtn" id="bShoot">TIRO</div>
+  <div class="tbtn" id="bPass">PASE</div>
+  <div class="tbtn" id="bLob">LARGO</div>
+  <div class="tbtn" id="bSprint">SPRINT</div>
+</div>
+<div id="rotateHint" class="hidden">Gira el móvil en horizontal para jugar mejor</div>
+
+<!-- PAUSA -->
+<div id="scrPause" class="screen hidden">
+  <h1 class="title" style="font-size:56px">PAUSA</h1>
+  <div class="menu" style="margin-top:24px">
+    <button class="btn primary" id="pResume">Continuar</button>
+    <button class="btn center" id="pQuit">Abandonar partido</button>
+  </div>
+</div>
+
+<!-- RESULTADO -->
+<div id="scrResult" class="screen hidden">
+  <div class="panel" style="width:min(520px,94vw);text-align:center">
+    <div class="muted">FINAL DEL PARTIDO</div>
+    <div class="fixture"><div class="vs" id="resScore"></div><div class="results-list" id="resScorers"></div></div>
+    <button class="btn primary" id="resNext">Continuar</button>
+  </div>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
