@@ -172,7 +172,7 @@ input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     <div style="display:flex;flex-direction:column;gap:20px;min-width:0">
       <section class="panel">
         <h2>Tu cartera</h2>
-        <p class="sub">Peso en rojo: pasa del 30% por posición que elegiste.</p>
+        <p class="sub">Peso en rojo: una acción individual que pasa del 30% que elegiste (los ETFs como VOO no cuentan).</p>
         <div class="book"><table id="book">
           <thead><tr><th>Posición</th><th class="r">Precio</th><th class="r">Valor</th><th class="r">Peso</th><th class="r">Ganancia</th><th class="r">Objetivo analistas</th><th>Calificación</th></tr></thead>
           <tbody></tbody>
@@ -224,16 +224,16 @@ input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 (function () {
   // ---- Book: positions from the IBKR screenshot of Nov 5, 2026 (17:16). A newer screenshot replaces them. ----
   const DEFAULT_BOOK = {
-    asOf: "30-nov-2026 17:40",
-    cash: 188.38,
-    cashNote: "El efectivo viene de vender 0.3 acciones de Apple (con ganancia) y 0.3 de Amazon (con pérdida pequeña); ganancia realizada del día +$10. Antes, el efectivo de VXUS se había usado para comprar 0.67 acciones más de NVIDIA a ~$158. El usuario no ha dicho para qué es este efectivo.",
-    dailyPL: 1, dailyPLpct: 0.08, realizedPL: 10,
+    asOf: "1-dic-2026 16:44",
+    cash: 52.04,
+    cashNote: "El efectivo viene de vender 0.3 acciones de Apple (con ganancia) y 0.3 de Amazon (con pérdida pequeña); ganancia realizada del día +$10. Antes, el efectivo de VXUS se había usado para comprar 0.67 acciones más de NVIDIA a ~$158. El 1-dic usó ~$136 de ese efectivo para comprar 0.2 acciones más de VOO (~$682). Los $150 de depósito que mencionó aún no han entrado.",
+    dailyPL: 8, dailyPLpct: 0.72, realizedPL: 10,
     positions: [
-      { t: "AAPL", n: "Apple", sh: 0.5, cost: 309.84, px: 353.65 },
-      { t: "AMZN", n: "Amazon", sh: 0.5, cost: 266.32, px: 258.89 },
-      { t: "VOO", n: "Vanguard S&P 500 ETF", sh: 0.3, cost: 687.55, px: 673.70 },
-      { t: "BRK.B", n: "Berkshire Hathaway B", sh: 0.3, cost: 510.85, px: 574.26 },
-      { t: "NVDA", n: "NVIDIA", sh: 1.47, cost: 187.49, px: 151.58 }
+      { t: "AAPL", n: "Apple", sh: 0.5, cost: 311.22, px: 351.38 },
+      { t: "AMZN", n: "Amazon", sh: 0.5, cost: 264.80, px: 261.51 },
+      { t: "VOO", n: "Vanguard S&P 500 ETF", sh: 0.5, cost: 685.19, px: 679.60 },
+      { t: "BRK.B", n: "Berkshire Hathaway B", sh: 0.3, cost: 510.85, px: 573.81 },
+      { t: "NVDA", n: "NVIDIA", sh: 1.47, cost: 187.49, px: 156.79 }
     ]
   };
   // The desk's view per ticker (consensus target as of Nov 4, 2026, from earlier reports).
@@ -246,7 +246,7 @@ input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     VXUS: { n: "Vanguard Total Intl Stock ETF", pt: null, rating: "Core", conv: "" }
   };
   const NOTES = [
-    { k: "alert", h: "NVIDIA: rebote tras tocar mínimos", b: "Cayó de $206.69 (3-nov) a $141.86 (20-nov, debajo de su mínimo de 52 semanas) y rebotó a ~$151.6 (30-nov). Sigue −19% bajo tu costo de $187.49 y ahora es tu posición más grande (20.4%). El resultado del 17-nov no está en estas notas." },
+    { k: "alert", h: "NVIDIA: rebote tras tocar mínimos", b: "Cayó de $206.69 (3-nov) a $141.86 (20-nov, debajo de su mínimo de 52 semanas) y rebotó a $156.79 (1-dic). Sigue −16% bajo tu costo de $187.49 y es tu acción individual más grande (~21%). El resultado del 17-nov no está en estas notas." },
     { k: "alert", h: "Concentración en tecnología", b: "Apple + Amazon + NVIDIA suman más de la mitad de la cartera, y VOO tiene esas mismas empresas arriba." },
     { k: "watch", h: "Promediaste a la baja en NVIDIA", b: "Compraste 0.67 acciones más (~$158 c/u). Costo promedio $187.49; necesita +32% para recuperar. Ya no queda efectivo." },
     { k: "watch", h: "Apple: márgenes a la baja", b: "Superó estimados en Q4, pero guió margen bruto de 45–46% en diciembre por el costo de la memoria." },
@@ -303,8 +303,8 @@ input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       const tr = el("tr");
       const c0 = el("td"); c0.append(el("span", "tk", r.t), el("span", "nm", r.n)); tr.append(c0);
       tr.append(el("td", "r num", usd(r.px)), el("td", "r num", usd(r.val)));
-      const cw = el("td", "r"); const wb = el("div", "wbar"); const bar = el("i", r.w > 30 ? "hot" : ""); bar.style.width = Math.round(r.w / maxW * 60) + "px";
-      wb.append(bar, el("span", "num" + (r.w > 30 ? " down" : ""), r.w.toFixed(1) + "%")); cw.append(wb); tr.append(cw);
+      const cw = el("td", "r"); const wb = el("div", "wbar"); const isFund = ["VOO", "VXUS", "VTI", "QQQ", "QQQM", "SGOV", "SHV"].includes(r.t); const bar = el("i", r.w > 30 && !isFund ? "hot" : ""); bar.style.width = Math.round(r.w / maxW * 60) + "px";
+      wb.append(bar, el("span", "num" + (r.w > 30 && !isFund ? " down" : ""), r.w.toFixed(1) + "%")); cw.append(wb); tr.append(cw);
       tr.append(el("td", "r num " + (r.pl >= 0 ? "up" : "down"), sgn(r.pl) + "%"));
       tr.append(el("td", "r num", r.pt ? usd(r.pt) + " (" + sgn(r.up, 0) + "%)" : "—"));
       const cr = el("td"); cr.append(el("span", "pill " + (r.rating === "Overweight" ? "ow" : "nt"), r.rating + (r.conv ? " · " + r.conv : ""))); tr.append(cr);

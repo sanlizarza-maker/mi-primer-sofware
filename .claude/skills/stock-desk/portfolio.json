@@ -1,15 +1,15 @@
 {
   "owner": "sanlizarza",
-  "broker": "Interactive Brokers (captura del 2026-11-30, 17:40)",
+  "broker": "Interactive Brokers (captura del 2026-12-01, 16:44)",
   "base_currency": "USD",
-  "cash": 188.38,
+  "cash": 52.04,
   "positions": [
     {
       "ticker": "AAPL",
       "name": "Apple Inc.",
       "type": "stock",
       "shares": 0.5,
-      "avg_cost": 309.84,
+      "avg_cost": 311.22,
       "rp_id": "D8442A"
     },
     {
@@ -17,7 +17,7 @@
       "name": "Amazon.com Inc.",
       "type": "stock",
       "shares": 0.5,
-      "avg_cost": 266.32,
+      "avg_cost": 264.8,
       "rp_id": "0157B1"
     },
     {
@@ -40,8 +40,8 @@
       "ticker": "VOO",
       "name": "Vanguard S&P 500 ETF",
       "type": "etf",
-      "shares": 0.3,
-      "avg_cost": 687.55,
+      "shares": 0.5,
+      "avg_cost": 685.19,
       "rp_id": "384423"
     }
   ]
