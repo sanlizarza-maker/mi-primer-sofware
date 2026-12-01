@@ -93,6 +93,10 @@
   #bPass { right:118px; bottom:40px; width:72px; height:72px; background:rgba(8,145,178,.5); }
   #bLob { right:24px; bottom:196px; width:58px; height:58px; }
   #bSprint { right:204px; bottom:30px; width:62px; height:62px; background:rgba(101,163,13,.45); }
+  @media (max-height:500px){
+    #mini { width:120px; height:78px; top:max(10px, env(safe-area-inset-top)); bottom:auto; }
+    #score { font-size:14px; } #pname { font-size:12px; bottom:10px; } #power { bottom:52px; }
+  }
   #rotateHint { position:fixed; inset:auto 0 0 0; text-align:center; padding:8px; font-size:12px; background:rgba(0,0,0,.6); }
   @media (orientation:landscape){ #rotateHint { display:none; } }
   kbd { background:#1e293b; border:1px solid #334155; border-bottom-width:3px; border-radius:6px; padding:2px 7px; font-size:12px; font-family:inherit; }
