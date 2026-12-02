@@ -16,6 +16,7 @@ Juego de fútbol en 3D que funciona en el navegador (ordenador, móvil o tablet)
 | Espacio | Pase raso · sin balón: cambiar jugador |
 | E | Pase largo / centro |
 | X o K (mantener y soltar) | Tiro (más tiempo = más potencia) · sin balón: entrada |
+| C | Regate (con balón) |
 | Q | Cambiar jugador |
 | Esc / P | Pausa |
 
@@ -27,7 +28,10 @@ En móvil aparecen un joystick y botones en pantalla (mejor en horizontal).
 - Modo Liga: ida y vuelta (10 jornadas), clasificación, resultados de la jornada, tabla de goleadores
   y temporadas nuevas. El progreso se guarda en el navegador.
 - Estadio nocturno con focos, gradas con público, vallas LED, red en las porterías, sombras en tiempo real.
-- Sonido sintetizado (público, silbato, golpeo).
+- Sonido sintetizado (público, silbato, golpeo, lluvia).
+- Regates, tiros con efecto, cámara lenta cuando el tiro va a entrar, faltas, tiros libres y penaltis.
+- Comentarista en pantalla, confeti y videomarcadores en los goles, repeticiones.
+- Ambientes: noche, día y lluvia. Modo 3D para gafas rojo/cian.
 
 ## Editar equipos y jugadores
 
