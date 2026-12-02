@@ -1,0 +1,303 @@
+import * as THREE from 'three';
+import { G } from './state.js';
+import { keys, mouse, wasPressed } from './input.js';
+import { makeHuman, animateHuman } from './models.js';
+import { groundHeight, BOUNDS, PIER, onPier, LOC } from './world.js';
+import { resolveCircle, pointInside } from './collision.js';
+import { clamp, wrapAngle, lerp } from './util.js';
+import { WEAPONS, fireWeapon } from './weapons.js';
+import { sfx, setEngine } from './audio.js';
+import { addCrime } from './combat.js';
+import { HUD } from './hud.js';
+import { circles } from './vehicles.js';
+
+const v3 = new THREE.Vector3();
+
+export class Player {
+  constructor() {
+    this.m = makeHuman({ shirt: 0x1f9e89, pants: 0xe9dcc0, skin: 0x8d5524, hair: 0x111111, cap: 0xffffff });
+    this.root = this.m.root; this.root.userData.entity = this;
+    this.pos = new THREE.Vector3(LOC.spawn.x, 0, LOC.spawn.z);
+    this.heading = LOC.spawn.h; this.vy = 0; this.onGround = true;
+    this.hp = 100; this.armor = 0; this.dead = false; this.vehicle = null;
+    this.camYaw = this.heading; this.camPitch = -0.18; this.camIdle = 0;
+    this.owned = [true, true, false, false, false];
+    this.clip = [0, 12, 0, 0, 0];
+    this.ammo = [0, 48, 0, 0, 0];
+    this.weapon = 1; this.cool = 0; this.reload = 0;
+    this.phase = 0; this.aiming = false; this.moving = false;
+    this.camPos = new THREE.Vector3();
+    this.hurtT = 0;
+    G.scene.add(this.root);
+  }
+  getPos() { return this.vehicle ? this.vehicle.pos : this.pos; }
+
+  damage(a, src) {
+    if (this.dead || G.godMode) return;
+    if (this.armor > 0) { const ab = Math.min(this.armor, a * 0.7); this.armor -= ab; a -= ab; }
+    this.hp -= a;
+    HUD.hurt();
+    if (this.hp <= 0) { this.hp = 0; this.dead = true; }
+  }
+
+  nearestVehicle() {
+    let best = null, bd = 6;
+    for (const v of G.vehicles) {
+      if (v.dead) continue;
+      const d = Math.hypot(v.pos.x - this.pos.x, v.pos.z - this.pos.z) - (v.isPlane ? 1.5 : 0);
+      if (d < bd && Math.abs(v.pos.y - this.pos.y) < 3) { bd = d; best = v; }
+    }
+    return best;
+  }
+
+  enterVehicle(v) {
+    if (v.ai && (v.ai.mode === 'traffic' || v.ai.mode === 'police' || v.ai.mode === 'race')) {
+      if (v.ai.mode === 'race') return;
+      G.spawnFleeingDriver && G.spawnFleeingDriver(v, v.ai.mode === 'police');
+      if (v.ai.mode === 'police') addCrime(3);
+      v.ai = null;
+    } else if (v.spec.police) addCrime(2);
+    this.vehicle = v; v.driver = 'player';
+    this.root.visible = false;
+    sfx('door', 0.8);
+    this.camIdle = 0;
+  }
+
+  exitVehicle() {
+    const v = this.vehicle;
+    if (!v) return;
+    const sh = Math.sin(v.heading), ch = Math.cos(v.heading);
+    const side = v.isPlane ? 3.2 : v.spec.W / 2 + 0.9;
+    this.pos.set(v.pos.x + ch * side, v.pos.y, v.pos.z - sh * side);
+    resolveCircle(this.pos, 0.4, this.pos.y + 0.5);
+    for (const c of circles(v)) {
+      const dx = this.pos.x - c.x, dz = this.pos.z - c.z, d = Math.hypot(dx, dz);
+      if (d < c.r + 0.5) { this.pos.x = c.x + (dx / (d || 1)) * (c.r + 0.6); this.pos.z = c.z + (dz / (d || 1)) * (c.r + 0.6); }
+    }
+    this.vy = 0;
+    if (v.isPlane && !v.onGround) { this.vy = 0; this.pos.y = v.pos.y; }
+    else this.pos.y = groundHeight(this.pos.x, this.pos.z);
+    this.heading = v.heading;
+    v.driver = null;
+    this.vehicle = null;
+    this.root.visible = true;
+    sfx('door', 0.8);
+    setEngine(false, 0);
+  }
+
+  update(dt) {
+    if (this.dead) return;
+    this.hurtT -= dt;
+    // cámara con ratón
+    const sens = 0.0023;
+    if (mouse.dx || mouse.dy) this.camIdle = 0; else this.camIdle += dt;
+    this.camYaw = wrapAngle(this.camYaw - mouse.dx * sens);
+    this.camPitch = clamp(this.camPitch - mouse.dy * sens, -1.2, 0.6);
+
+    if (wasPressed('KeyF') || wasPressed('Enter')) {
+      if (this.vehicle) {
+        if (this.vehicle.speed < 12 || this.vehicle.isPlane) this.exitVehicle();
+        else HUD.hint('Frena para bajarte');
+      } else {
+        const v = this.nearestVehicle();
+        if (v) this.enterVehicle(v);
+      }
+    }
+    if (this.vehicle) { this.driveUpdate(dt); return; }
+    this.footUpdate(dt);
+  }
+
+  driveUpdate(dt) {
+    const v = this.vehicle;
+    if (v.removed) { this.vehicle = null; this.root.visible = true; return; }
+    this.pos.copy(v.pos);
+    let c;
+    if (v.isPlane) {
+      c = {
+        throttle: (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0),
+        pitch: (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0),
+        roll: (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0),
+        yaw: (keys.KeyE ? 1 : 0) - (keys.KeyQ ? 1 : 0),
+        brake: !!keys.Space,
+      };
+      setEngine(!v.dead, v.throttle, true);
+    } else {
+      c = {
+        throttle: (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0),
+        steer: (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0),
+        handbrake: !!keys.Space,
+      };
+      setEngine(!v.dead, Math.min(1, Math.abs(v.fwdSpeed()) / v.spec.maxSpeed) * 0.9 + (c.throttle ? 0.1 : 0));
+      if (wasPressed('KeyH')) { sfx('horn', 1); G.honk = G.time; }
+    }
+    if (G.freeze && v.mission) c = v.isPlane ? { throttle: 0 } : { throttle: 0, steer: 0, handbrake: true };
+    v.update(dt, c);
+  }
+
+  footUpdate(dt) {
+    // armas
+    if (mouse.wheel) this.cycleWeapon(mouse.wheel > 0 ? 1 : -1);
+    for (let i = 0; i < 5; i++) if (wasPressed('Digit' + (i + 1)) && this.owned[i]) this.selectWeapon(i);
+    if (wasPressed('KeyQ')) this.cycleWeapon(-1);
+    if (wasPressed('KeyE')) this.cycleWeapon(1);
+    const w = WEAPONS[this.weapon];
+    this.aiming = mouse.right && !w.melee;
+    this.cool -= dt;
+    if (this.reload > 0) {
+      this.reload -= dt;
+      if (this.reload <= 0) {
+        const need = w.clip - this.clip[this.weapon], take = Math.min(need, this.ammo[this.weapon]);
+        this.clip[this.weapon] += take; this.ammo[this.weapon] -= take;
+      }
+    }
+    if (wasPressed('KeyR') && !w.melee) this.startReload();
+    const trigger = w.auto ? mouse.left : wasPressed('Mouse0');
+    if (trigger && this.cool <= 0 && this.reload <= 0 && !G.uiOpen) {
+      if (w.melee) { fireWeapon(this); this.cool = w.rate; this.punchT = 0.25; }
+      else if (this.clip[this.weapon] > 0) {
+        this.heading = this.camYaw;
+        this.root.rotation.y = this.heading; this.root.updateMatrixWorld(true);
+        fireWeapon(this); this.clip[this.weapon]--; this.cool = w.rate; this.shootT = 0.6;
+        if (this.clip[this.weapon] === 0) this.startReload();
+      } else { sfx('empty', 0.6); this.cool = 0.3; this.startReload(); }
+    }
+    this.shootT = (this.shootT || 0) - dt;
+    this.punchT = (this.punchT || 0) - dt;
+
+    // movimiento
+    const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+    const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    const sy = Math.sin(this.camYaw), cy = Math.cos(this.camYaw);
+    let mx = sy * f - cy * r, mz = cy * f + sy * r;
+    const ml = Math.hypot(mx, mz);
+    this.moving = ml > 0.01;
+    const sprint = keys.ShiftLeft || keys.ShiftRight;
+    const speed = this.aiming ? 2.6 : sprint ? 8.5 : 4.2;
+    if (this.moving) {
+      mx /= ml; mz /= ml;
+      this.pos.x += mx * speed * dt; this.pos.z += mz * speed * dt;
+      if (!this.aiming && this.shootT <= 0) {
+        const target = Math.atan2(mx, mz);
+        this.heading = wrapAngle(this.heading + wrapAngle(target - this.heading) * Math.min(1, dt * 12));
+      }
+      this.phase += dt * (sprint ? 13 : 9);
+    }
+    if (this.aiming || this.shootT > 0) this.heading = this.camYaw;
+    // salto y gravedad
+    const gh = groundHeight(this.pos.x, this.pos.z);
+    if (wasPressed('Space') && this.onGround) { this.vy = 6.5; this.onGround = false; }
+    this.vy -= 22 * dt;
+    this.pos.y += this.vy * dt;
+    if (this.pos.y <= gh) {
+      if (this.vy < -16) this.damage((-this.vy - 16) * 9, 'fall');
+      this.pos.y = gh; this.vy = 0; this.onGround = true;
+    } else if (this.pos.y > gh + 0.05) this.onGround = false;
+    // colisiones
+    resolveCircle(this.pos, 0.4, this.pos.y + 0.3);
+    for (const v of G.vehicles) {
+      if (v.isPlane && !v.onGround) continue;
+      if (Math.abs(v.pos.x - this.pos.x) > 5 || Math.abs(v.pos.z - this.pos.z) > 5) continue;
+      for (const c of circles(v)) {
+        const dx = this.pos.x - c.x, dz = this.pos.z - c.z, R = c.r + 0.4, d = Math.hypot(dx, dz);
+        if (d < R) {
+          const nx = dx / (d || 1), nz = dz / (d || 1);
+          this.pos.x = c.x + nx * R; this.pos.z = c.z + nz * R;
+          const sp = v.speed;
+          if (sp > 6 && this.hurtT <= 0) {
+            this.damage(sp * 2.2, 'car'); this.hurtT = 0.8;
+            this.vy = 5; this.pos.x += nx * 1.5; this.pos.z += nz * 1.5; sfx('hit', 1);
+          }
+        }
+      }
+    }
+    for (const p of G.peds) {
+      if (p.dead) continue;
+      const dx = this.pos.x - p.pos.x, dz = this.pos.z - p.pos.z, d = Math.hypot(dx, dz);
+      if (d < 0.75 && d > 0.001) { const push = (0.75 - d) / 2; this.pos.x += (dx / d) * push; this.pos.z += (dz / d) * push; p.pos.x -= (dx / d) * push; p.pos.z -= (dz / d) * push; }
+    }
+    // límites
+    const pierOk = onPier(this.pos.x, this.pos.z);
+    this.pos.x = clamp(this.pos.x, BOUNDS.minX, pierOk ? PIER.x1 - 2 : BOUNDS.maxX);
+    this.pos.z = clamp(this.pos.z, BOUNDS.minZ, BOUNDS.maxZ);
+    // animación
+    this.root.position.set(this.pos.x, this.pos.y + 0.03, this.pos.z);
+    this.root.rotation.y = this.heading;
+    animateHuman(this.m, this.phase, this.moving ? (sprint ? 0.9 : 0.6) : 0, (this.aiming || this.shootT > 0) && !w.melee);
+    if (!this.moving) { this.m.legL.rotation.x *= 0.8; this.m.legR.rotation.x *= 0.8; }
+    if (this.punchT > 0) this.m.armR.rotation.x = -Math.PI / 2 * Math.sin((this.punchT / 0.25) * Math.PI);
+    this.m.gun.visible = !w.melee;
+    this.m.gun.scale.set(w.id === 'pistol' ? 0.07 : 0.09, w.id === 'pistol' ? 0.3 : 0.6, 0.12);
+  }
+
+  startReload() {
+    const w = WEAPONS[this.weapon];
+    if (w.melee || this.reload > 0 || this.ammo[this.weapon] <= 0 || this.clip[this.weapon] >= w.clip) return;
+    this.reload = 1.3; sfx('reload', 0.6);
+  }
+  selectWeapon(i) { if (this.owned[i] && i !== this.weapon) { this.weapon = i; this.reload = 0; this.cool = 0.25; } }
+  cycleWeapon(d) {
+    for (let k = 1; k <= 5; k++) {
+      const i = (this.weapon + d * k + 50) % 5;
+      if (this.owned[i]) { this.selectWeapon(i); return; }
+    }
+  }
+  give(i, ammo) {
+    this.owned[i] = true;
+    this.ammo[i] += ammo;
+    if (this.clip[i] === 0) { const t = Math.min(WEAPONS[i].clip, this.ammo[i]); this.clip[i] += t; this.ammo[i] -= t; }
+  }
+
+  // ---------- Cámara ----------
+  updateCamera(dt) {
+    const cam = G.camera;
+    const v = this.vehicle;
+    let tx, ty, tz, dist, side = 0;
+    if (v) {
+      tx = v.pos.x; ty = v.pos.y + (v.isPlane ? 2.5 : 1.5); tz = v.pos.z;
+      dist = v.isPlane ? 15 : 7.2 + v.speed * 0.025;
+      if (this.camIdle > 1.2) {
+        const target = v.isPlane ? v.heading : (v.fwdSpeed() < -2 ? wrapAngle(v.heading + Math.PI) : v.heading);
+        this.camYaw = wrapAngle(this.camYaw + wrapAngle(target - this.camYaw) * Math.min(1, dt * 3));
+        const tp = v.isPlane ? -0.12 - v.pitch * 0.5 : -0.16;
+        this.camPitch += (tp - this.camPitch) * Math.min(1, dt * 2);
+      }
+    } else {
+      tx = this.pos.x; ty = this.pos.y + 1.65; tz = this.pos.z;
+      dist = this.aiming ? 2.4 : 4.6; side = this.aiming ? 0.7 : 0.35;
+    }
+    const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
+    const fx = Math.sin(this.camYaw) * cp, fy = sp, fz = Math.cos(this.camYaw) * cp;
+    const rx = -Math.cos(this.camYaw), rz = Math.sin(this.camYaw);
+    tx += rx * side; tz += rz * side;
+    // evitar atravesar edificios
+    let d = dist;
+    for (let t = 1; t > 0.15; t -= 0.08) {
+      const px = tx - fx * dist * t, py = ty - fy * dist * t, pz = tz - fz * dist * t;
+      const c = pointInside(px, pz, py);
+      if (!c) { d = dist * t; break; }
+      d = dist * (t - 0.08);
+    }
+    this.camPos.set(tx - fx * d, ty - fy * d, tz - fz * d);
+    const gmin = groundHeight(this.camPos.x, this.camPos.z) + 0.4;
+    if (this.camPos.y < gmin) this.camPos.y = gmin;
+    cam.position.copy(this.camPos);
+    if (G.shake > 0) {
+      cam.position.x += (Math.random() - 0.5) * G.shake * 0.5;
+      cam.position.y += (Math.random() - 0.5) * G.shake * 0.5;
+      G.shake = Math.max(0, G.shake - dt * 2.5);
+    }
+    v3.set(tx + fx * 10, ty + fy * 10, tz + fz * 10);
+    cam.lookAt(v3);
+    const fov = v && !v.isPlane ? 62 + Math.min(16, v.speed * 0.2) : this.aiming ? 50 : 62;
+    cam.fov += (fov - cam.fov) * Math.min(1, dt * 4);
+    cam.updateProjectionMatrix();
+  }
+
+  respawn(at) {
+    if (this.vehicle) { this.vehicle.driver = null; this.vehicle = null; }
+    this.pos.set(at.x, groundHeight(at.x, at.z), at.z);
+    this.hp = 100; this.dead = false; this.vy = 0; this.root.visible = true;
+    this.root.rotation.set(0, 0, 0);
+    this.camPitch = -0.18;
+  }
+}

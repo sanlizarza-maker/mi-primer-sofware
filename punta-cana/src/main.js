@@ -1,0 +1,256 @@
+import * as THREE from 'three';
+import { G } from './state.js';
+import { initInput, endFrame, wasPressed, clearInput, keys } from './input.js';
+import { buildWorld, createEnvironment, LOC, groundHeight } from './world.js';
+import { initEffects, updateEffects } from './effects.js';
+import { Player } from './player.js';
+import { initAI, updateAI } from './ai.js';
+import { vehicleInteractions } from './vehicles.js';
+import { HUD } from './hud.js';
+import { initMissions, updateMissions, failMission } from './missions.js';
+import { initAudio, setEngine, setWaves, sfx, toggleMute } from './audio.js';
+import { WEAPONS } from './weapons.js';
+import { setWanted } from './combat.js';
+import { fmtMoney, clamp } from './util.js';
+
+const canvas = document.getElementById('game');
+const $ = (id) => document.getElementById(id);
+
+// ---------- Guardado ----------
+const SAVE_KEY = 'puntaCanaCalleYPlaya_v1';
+function loadSave() {
+  try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { return null; }
+}
+G.save = () => {
+  const P = G.player;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: G.money, progress: G.progress, owned: P.owned, ammo: P.ammo, clip: P.clip, hour: G.hour })); } catch { /* sin almacenamiento */ }
+};
+
+// ---------- Renderizador ----------
+let renderer, env, clock;
+function setupRenderer() {
+  const q = localStorage.getItem('pcQuality') || 'alta';
+  G.quality = q;
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: q !== 'baja', powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, q === 'alta' ? 1.75 : q === 'media' ? 1.25 : 0.85));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = q !== 'baja';
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  G.renderer = renderer;
+  G.scene = new THREE.Scene();
+  G.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 4000);
+  addEventListener('resize', onResize);
+}
+function onResize() {
+  renderer.setSize(innerWidth, innerHeight);
+  G.camera.aspect = innerWidth / innerHeight;
+  G.camera.updateProjectionMatrix();
+}
+
+function lockPointer() {
+  try { const r = canvas.requestPointerLock && canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch { /* sin pointer lock */ }
+}
+
+// ---------- Tienda ----------
+function openShop() {
+  G.uiOpen = true; clearInput();
+  document.exitPointerLock && document.exitPointerLock();
+  renderShop();
+  $('shop').classList.remove('hidden');
+}
+function closeShop() {
+  $('shop').classList.add('hidden');
+  G.uiOpen = false;
+  lockPointer();
+}
+function renderShop() {
+  const P = G.player;
+  const list = $('shopList');
+  list.innerHTML = '';
+  const row = (name, desc, price, can, fn) => {
+    const d = document.createElement('div'); d.className = 'shopRow';
+    d.innerHTML = `<div><b>${name}</b><small>${desc}</small></div>`;
+    const b = document.createElement('button'); b.textContent = price ? fmtMoney(price) : 'Gratis';
+    b.disabled = !can || G.money < price;
+    b.onclick = () => { if (G.money >= price) { G.money -= price; fn(); sfx('cash'); renderShop(); } };
+    d.appendChild(b); list.appendChild(d);
+  };
+  WEAPONS.forEach((w, i) => {
+    if (w.melee) return;
+    if (!P.owned[i]) row(w.name, `Daño ${w.dmg}${w.pellets ? '×' + w.pellets : ''} · cargador ${w.clip}`, w.price, true, () => P.give(i, w.ammoPack));
+    else row(`Munición: ${w.name}`, `+${w.ammoPack} balas (tienes ${P.clip[i] + P.ammo[i]})`, w.ammoPrice, true, () => P.give(i, w.ammoPack));
+  });
+  row('Chaleco antibalas', `Blindaje 100 (tienes ${Math.round(P.armor)})`, 1500, P.armor < 100, () => { P.armor = 100; });
+  row('Botiquín', `Salud al 100% (tienes ${Math.round(P.hp)})`, 500, P.hp < 100, () => { P.hp = 100; });
+  $('shopMoney').textContent = fmtMoney(G.money);
+}
+G.openShop = openShop;
+
+// ---------- Dinero en el suelo ----------
+const cashDrops = [];
+const cashGeo = new THREE.BoxGeometry(0.4, 0.15, 0.25);
+const cashMat = new THREE.MeshStandardMaterial({ color: 0x2e8b57, emissive: 0x1d5c39, emissiveIntensity: 0.5 });
+G.dropCash = (pos, amount) => {
+  const m = new THREE.Mesh(cashGeo, cashMat);
+  m.position.set(pos.x, groundHeight(pos.x, pos.z) + 0.3, pos.z);
+  G.scene.add(m);
+  cashDrops.push({ m, amount: Math.round(amount), t: 0 });
+};
+function updateCash(dt) {
+  const P = G.player;
+  for (let i = cashDrops.length - 1; i >= 0; i--) {
+    const c = cashDrops[i];
+    c.t += dt; c.m.rotation.y += dt * 3; c.m.position.y = groundHeight(c.m.position.x, c.m.position.z) + 0.35 + Math.sin(c.t * 4) * 0.1;
+    const pp = P.getPos();
+    if (!P.dead && Math.hypot(pp.x - c.m.position.x, pp.z - c.m.position.z) < 1.6) {
+      G.money += c.amount; sfx('cash', 0.6); HUD.hint(`+${fmtMoney(c.amount)}`); hintT = 1.2;
+      G.scene.remove(c.m); cashDrops.splice(i, 1);
+    } else if (c.t > 60) { G.scene.remove(c.m); cashDrops.splice(i, 1); }
+  }
+}
+
+// ---------- Muerte / arresto ----------
+let deathT = 0, hintT = 0;
+function handleDeath(dt) {
+  const P = G.player;
+  if ((P.dead || G.busted) && deathT <= 0) {
+    deathT = 4.5;
+    const busted = G.busted && !P.dead;
+    P.lastFate = busted ? 'busted' : 'dead';
+    if (P.vehicle && busted) P.exitVehicle();
+    if (P.dead) {
+      if (P.vehicle) P.exitVehicle();
+      P.root.rotation.x = -Math.PI / 2; P.root.position.y = P.pos.y + 0.2;
+    }
+    HUD.big(busted ? 'ARRESTADO' : 'ELIMINADO', busted ? '#5aa9ff' : '#ff3030', 4.5);
+    sfx('fail');
+    if (G.mission) failMission(busted ? 'Te arrestaron' : 'Te mataron');
+    setEngine(false, 0);
+    document.body.classList.add('dying');
+  }
+  if (deathT > 0) {
+    deathT -= dt;
+    if (deathT <= 0) {
+      const busted = P.lastFate === 'busted';
+      const loss = Math.min(Math.floor(G.money * 0.1), 5000);
+      G.money -= loss;
+      P.respawn(busted ? LOC.police : LOC.hospital);
+      if (busted) { P.ammo = P.ammo.map((a) => Math.floor(a / 2)); }
+      setWanted(0); G.busted = false;
+      document.body.classList.remove('dying');
+      HUD.big(busted ? 'Comisaría' : 'Hospital', '#fff', 2.5, loss ? `-${fmtMoney(loss)} ${busted ? 'de fianza' : 'de cuenta médica'}` : '');
+    }
+  }
+}
+
+// ---------- Bucle principal ----------
+function loop() {
+  requestAnimationFrame(loop);
+  clock.update(); const dt = Math.min(clock.getDelta(), 0.05);
+  if (G.started && !G.paused && !G.uiOpen) step(dt);
+  else if (G.started) { G.player.updateCamera(0); }
+  const focus = G.player.vehicle ? G.player.vehicle.pos : G.player.pos;
+  env.update(G.hour, focus, G.time);
+  G.pointScale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(G.camera.fov) / 2));
+  renderer.render(G.scene, G.camera);
+  endFrame();
+}
+
+function step(dt) {
+  G.time += dt;
+  G.hour = (G.hour + dt * (24 / 900)) % 24; // un día dura 15 minutos
+  const P = G.player;
+  if (wasPressed('KeyM')) HUD.toggleMap();
+  if (wasPressed('KeyN')) { const m = toggleMute(); HUD.hint(m ? 'Sonido apagado' : 'Sonido encendido'); hintT = 1.5; }
+  if (wasPressed('KeyT')) { G.hour = (G.hour + 3) % 24; }
+  P.update(dt);
+  updateAI(dt);
+  vehicleInteractions(dt);
+  updateEffects(dt);
+  updateMissions(dt);
+  updateCash(dt);
+  handleDeath(dt);
+  P.updateCamera(dt);
+  // sugerencias
+  hintT -= dt;
+  if (hintT <= 0) {
+    let hint = '';
+    if (!P.vehicle && !P.dead) {
+      const v = P.nearestVehicle();
+      if (v) hint = `F · Subir al ${v.spec.name}`;
+    } else if (P.vehicle && P.vehicle.isPlane && P.vehicle.onGround && P.vehicle.airSpeed < 2) hint = 'W acelera · ↑ sube la nariz al despegar · F para bajar';
+    HUD.hint(hint);
+  }
+  const pp = P.getPos();
+  setWaves(clamp(1 - Math.abs(pp.x - 495) / 120, 0, 1));
+  if (G.boats) G.boats.forEach((b, i) => { b.position.y = -1.4 + Math.sin(G.time * 1.3 + i) * 0.15; b.rotation.z = Math.sin(G.time + i) * 0.03; });
+  HUD.update(dt);
+}
+
+// ---------- Menú / pausa ----------
+function startGame() {
+  initAudio();
+  $('menu').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  if (!G.started) {
+    G.started = true;
+    HUD.big('PUNTA CANA', '#ffd34d', 4, 'Calle y Playa');
+    if (G.progress === 0) HUD.say('Ve a la marca <b style="color:#ffd34d">amarilla</b> frente a la casa para empezar la historia. Pulsa <b>M</b> para ver el mapa.', 7);
+  }
+  G.paused = false;
+  lockPointer();
+}
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === canvas;
+  if (!locked && G.started && !G.uiOpen && !G.paused) { G.paused = true; $('pause').classList.remove('hidden'); clearInput(); }
+  if (locked) { G.paused = false; $('pause').classList.add('hidden'); }
+});
+canvas.addEventListener('click', () => {
+  if (G.started && !G.uiOpen && document.pointerLockElement !== canvas) lockPointer();
+});
+
+function init() {
+  setupRenderer();
+  initInput(canvas);
+  buildWorld();
+  env = createEnvironment(renderer);
+  initEffects();
+  HUD.init();
+  const save = loadSave();
+  G.player = new Player();
+  if (save) {
+    G.money = save.money || 0; G.progress = save.progress || 0;
+    if (save.owned) G.player.owned = save.owned;
+    if (save.ammo) G.player.ammo = save.ammo;
+    if (save.clip) G.player.clip = save.clip;
+    if (typeof save.hour === 'number') G.hour = save.hour;
+    $('continueInfo').textContent = `Partida guardada: ${fmtMoney(G.money)} · Misión ${Math.min(G.progress + 1, 5)} de 5`;
+  }
+  G.player.camYaw = G.player.heading;
+  initAI();
+  initMissions();
+  clock = new THREE.Timer(); clock.connect && clock.connect(document);
+  G.player.updateCamera(0.016);
+  loop();
+  $('loading').classList.add('hidden');
+  $('playBtn').disabled = false;
+  $('playBtn').onclick = startGame;
+  $('resumeBtn').onclick = startGame;
+  $('shopClose').onclick = closeShop;
+  $('newBtn').onclick = () => { if (confirm('¿Borrar la partida guardada y empezar de cero?')) { localStorage.removeItem(SAVE_KEY); location.reload(); } };
+  document.querySelectorAll('[data-q]').forEach((b) => {
+    if (b.dataset.q === G.quality) b.classList.add('sel');
+    b.onclick = () => { localStorage.setItem('pcQuality', b.dataset.q); location.reload(); };
+  });
+  addEventListener('keydown', (e) => { if (e.code === 'Escape' && G.uiOpen) closeShop(); });
+  window.__G = G;
+  window.__step = (dt, n) => { for (let i = 0; i < n; i++) { step(dt); endFrame(); } };
+}
+
+try { init(); }
+catch (e) {
+  console.error(e);
+  $('loading').innerHTML = 'No se pudo iniciar el juego: ' + (e && e.message ? e.message : e) + '<br><small>Tu navegador necesita WebGL. Prueba con Chrome, Edge o Firefox actualizados.</small>';
+}

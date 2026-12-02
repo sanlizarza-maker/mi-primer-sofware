@@ -1,0 +1,309 @@
+import * as THREE from 'three';
+import { G } from './state.js';
+import { HUD } from './hud.js';
+import { Vehicle } from './vehicles.js';
+import { Ped } from './ai.js';
+import { LOC, RUNWAY, groundHeight } from './world.js';
+import { sfx } from './audio.js';
+import { setWanted, STAR_T } from './combat.js';
+import { fmtMoney } from './util.js';
+
+// ---------- Marcadores ----------
+const markerGeo = new THREE.CylinderGeometry(1, 1, 1, 32, 1, true);
+export class Marker {
+  constructor(x, z, r = 1.6, color = 0xffd34d, h = 3) {
+    this.x = x; this.z = z; this.r = r;
+    this.mesh = new THREE.Mesh(markerGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.mesh.scale.set(r, h, r);
+    this.mesh.position.set(x, groundHeight(x, z) + h / 2, z);
+    G.scene.add(this.mesh);
+  }
+  inside(p, extra = 0) { return Math.hypot(p.x - this.x, p.z - this.z) < this.r + extra; }
+  update(t) { this.mesh.material.opacity = 0.3 + Math.sin(t * 4) * 0.12; this.mesh.rotation.y = t; }
+  remove() { G.scene.remove(this.mesh); this.mesh.material.dispose(); }
+}
+export class Ring {
+  constructor(x, y, z, heading, r = 12) {
+    this.x = x; this.y = y; this.z = z; this.r = r;
+    this.mesh = new THREE.Mesh(new THREE.TorusGeometry(r, 0.7, 10, 40), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.85 }));
+    this.mesh.position.set(x, y, z); this.mesh.rotation.y = heading;
+    G.scene.add(this.mesh);
+  }
+  setActive(a) { this.mesh.material.color.setHex(a ? 0xffd34d : 0x3fa9ff); this.mesh.material.opacity = a ? 0.9 : 0.35; }
+  remove() { G.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+}
+
+const P = () => G.player;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+function ensureVehicle(spec, x, z, h, color) {
+  const v = new Vehicle(spec, x, z, h, { color });
+  v.mission = true;
+  return v;
+}
+
+// ---------- Misiones ----------
+const MISSIONS = [
+  {
+    title: 'Llegada a Bávaro', start: { x: 175, z: 115 }, reward: 5000,
+    begin(m) {
+      HUD.say('<b>Tío Ramón:</b> ¡Klk, sobrino! Bienvenido a Punta Cana. Aquí se vive bien, pero hay que moverse.', 5);
+      HUD.say('<b>Tío Ramón:</b> Te dejé un Ferrino Rosso en el concesionario Supercarros. Búscalo y llévalo a la Marina de Cap Cana.', 6);
+      m.car = ensureVehicle('ferrino', 125, -76, Math.PI / 2);
+      m.step = 0;
+    },
+    update(m, dt) {
+      const p = P();
+      if (m.car.dead) return { fail: '¡Destruiste el Ferrino!' };
+      if (m.step === 0) {
+        HUD.objective('Ve al <b>concesionario</b> y súbete al <b>Ferrino Rosso</b>');
+        G.objectivePos = { x: m.car.pos.x, z: m.car.pos.z };
+        if (p.vehicle === m.car) { m.step = 1; m.time = 150; m.mk = new Marker(LOC.marina.x, LOC.marina.z, 6); HUD.say('<b>Tío Ramón:</b> ¡Ese motor ruge! Tienes poco tiempo, el comprador está esperando en la marina.', 5); }
+      } else {
+        m.time -= dt; HUD.timer(m.time);
+        m.mk.update(G.time);
+        if (m.time <= 0) return { fail: 'Se acabó el tiempo' };
+        if (p.vehicle !== m.car) { HUD.objective('Vuelve al <b>Ferrino</b>'); G.objectivePos = { x: m.car.pos.x, z: m.car.pos.z }; }
+        else {
+          HUD.objective('Lleva el Ferrino a la <b>Marina de Cap Cana</b> sin romperlo');
+          G.objectivePos = { x: LOC.marina.x, z: LOC.marina.z };
+          if (m.mk.inside(m.car.pos, 1) && m.car.speed < 8) return { ok: true, extra: m.car.hp < m.car.maxHp * 0.5 ? 'El carro llegó golpeado…' : '¡Llegó impecable!' };
+        }
+      }
+    },
+    end(m) { if (m.mk) m.mk.remove(); if (m.car && !m.ok) m.car.mission = false; if (m.car) m.car.mission = false; },
+  },
+  {
+    title: 'Los Cuervos', start: { x: -462, z: 210 }, reward: 8000,
+    begin(m) {
+      HUD.say('<b>Tío Ramón:</b> Una banda, Los Cuervos, le está cobrando “peaje” a los turistas en los almacenes del oeste.', 5);
+      HUD.say('<b>Tío Ramón:</b> Toma este subfusil. Sácalos de ahí. Cuidado, que ellos también disparan.', 5);
+      P().give(2, 150); P().give(1, 48);
+      HUD.big('SUBFUSIL', '#7fd8ff', 2.5, 'Rueda del ratón o 1-5 para cambiar de arma');
+      m.gang = [[-570, 195], [-565, 212], [-580, 216], [-552, 200], [-575, 172], [-545, 228], [-590, 240]].map(([x, z]) => new Ped(x, z, { type: 'gang', mission: true, hp: 90 }));
+    },
+    update(m) {
+      const alive = m.gang.filter((g) => !g.dead).length;
+      HUD.objective(`Elimina a <b>Los Cuervos</b> (${alive} restantes)`);
+      if (alive === 0) return { ok: true };
+      const near = m.gang.find((g) => !g.dead);
+      G.objectivePos = dist(P().getPos(), LOC.gang) > 80 ? { x: LOC.gang.x, z: LOC.gang.z } : near ? { x: near.pos.x, z: near.pos.z } : null;
+    },
+    end(m) { for (const g of m.gang || []) { g.mission = false; if (!g.dead) g.remove(); } },
+  },
+  {
+    title: 'Vuelo Panorámico', start: { x: -380, z: -475 }, reward: 15000,
+    begin(m) {
+      HUD.say('<b>Capitana Mena:</b> El aeropuerto quiere un video aéreo de la costa. Súbete a la avioneta y pasa por todos los aros.', 6);
+      HUD.say('<b>Controles de vuelo:</b> W/S motor · ↑/↓ subir/bajar la nariz · A/D inclinar · Q/E timón · Espacio frenos', 7);
+      if (!G.plane || G.plane.dead || G.plane.removed) spawnPlane();
+      m.step = 0;
+      const pts = [[-60, 35, -600], [180, 55, -560], [400, 70, -420], [470, 60, -120], [470, 50, 180], [420, 45, 450], [180, 70, 520], [-200, 90, 320], [-450, 75, -60], [-560, 45, -420]];
+      m.rings = pts.map((p, i) => {
+        const n = pts[i + 1] || [-370, 0, -600];
+        const prev = pts[i - 1] || [-640, 0, -600];
+        const h = Math.atan2(n[0] - prev[0], n[2] - prev[2]);
+        return new Ring(p[0], p[1], p[2], h);
+      });
+      m.idx = 0;
+      m.rings.forEach((r, i) => r.setActive(i === 0));
+    },
+    update(m) {
+      const p = P(), pl = G.plane;
+      if (!pl || pl.dead) return { fail: 'La avioneta se estrelló' };
+      if (m.step === 0) {
+        HUD.objective('Súbete a la <b>avioneta</b> en la pista');
+        G.objectivePos = { x: pl.pos.x, z: pl.pos.z };
+        if (p.vehicle === pl) { m.step = 1; HUD.say('<b>Capitana Mena:</b> Acelera con W por la pista y cuando pases de ~90 km/h sube la nariz con ↑.', 6); }
+      } else if (m.step === 1) {
+        if (p.vehicle !== pl) { HUD.objective('Vuelve a la <b>avioneta</b>'); G.objectivePos = { x: pl.pos.x, z: pl.pos.z }; return; }
+        const r = m.rings[m.idx];
+        HUD.objective(`Pasa por los <b>aros</b> (${m.idx}/${m.rings.length})`);
+        G.objectivePos = { x: r.x, z: r.z };
+        const d = Math.hypot(pl.pos.x - r.x, pl.pos.y + 1.2 - r.y, pl.pos.z - r.z);
+        if (d < r.r + 2) {
+          sfx('pickup'); r.remove(); m.idx++;
+          if (m.idx >= m.rings.length) { m.step = 2; HUD.say('<b>Capitana Mena:</b> ¡Tremendas tomas! Ahora aterriza en la pista con cuidado.', 5); }
+          else m.rings[m.idx].setActive(true);
+        }
+      } else {
+        HUD.objective('Aterriza en la <b>pista</b> y detente');
+        G.objectivePos = { x: -370, z: -600 };
+        if (pl.onGround && pl.airSpeed < 5 && pl.pos.x > RUNWAY.x0 && pl.pos.x < RUNWAY.x1 && pl.pos.z > RUNWAY.z0 - 10 && pl.pos.z < RUNWAY.z1 + 10) return { ok: true };
+      }
+    },
+    end(m) { for (const r of m.rings || []) r.remove(); },
+    blips(m) { return m.rings ? m.rings.slice(m.idx, m.idx + 1).map((r) => ({ x: r.x, z: r.z, c: '#ffd34d', s: 6, edge: true })) : []; },
+  },
+  {
+    title: 'Carrera de la Costa', start: { x: 366, z: 300 }, reward: 20000,
+    begin(m) {
+      HUD.say('<b>Yeimy:</b> ¿Tú eres el sobrino de Ramón? Dicen que manejas duro. Te presto mi Lambora. Gánales a estos dos y es tuyo el premio.', 6);
+      m.car = ensureVehicle('lambora', 353.5, 290, Math.PI);
+      const cps = [[350, 100], [350, -100], [350, -300], [350, -450], [150, -450], [-50, -450], [-50, -250], [-50, -50], [-50, 150], [150, 150], [350, 150], [350, 280]].map(([x, z]) => ({ x, z }));
+      m.cps = cps; m.cp = 0;
+      m.rivals = [['ferrino', 346.5, 292, 0xff5a1f], ['aston', 346.5, 306, 0x1a1a1a]].map(([s, x, z, c], i) => {
+        const v = ensureVehicle(s, x, z, Math.PI, c);
+        v.ai = { mode: 'race', cps, cp: 0, skill: i === 0 ? 0.78 : 0.72, finished: false };
+        return v;
+      });
+      m.step = 0; m.place = 1;
+    },
+    update(m, dt) {
+      const p = P();
+      if (m.car.dead) return { fail: 'Destruiste el Lambora' };
+      if (m.step === 0) {
+        HUD.objective('Súbete al <b>Lambora Toro</b>');
+        G.objectivePos = { x: m.car.pos.x, z: m.car.pos.z };
+        G.freeze = true;
+        if (p.vehicle === m.car) { m.step = 1; m.count = 3.99; }
+        return;
+      }
+      if (m.step === 1) {
+        m.count -= dt;
+        HUD.big(m.count > 1 ? String(Math.floor(m.count)) : '¡YA!', '#ffd34d', 0.6);
+        if (m.count <= 1) { m.step = 2; G.freeze = false; m.mks = null; sfx('pickup'); }
+        return;
+      }
+      if (p.vehicle !== m.car) { HUD.objective('¡Vuelve al Lambora!'); G.objectivePos = { x: m.car.pos.x, z: m.car.pos.z }; }
+      const cp = m.cps[m.cp];
+      if (!m.mk || m.mk.idx !== m.cp) { if (m.mk) m.mk.remove(); m.mk = new Marker(cp.x, cp.z, 9, 0xffd34d, 6); m.mk.idx = m.cp; }
+      m.mk.update(G.time);
+      if (p.vehicle === m.car) {
+        HUD.objective(`Carrera · punto de control <b>${m.cp + 1}/${m.cps.length}</b>`);
+        G.objectivePos = { x: cp.x, z: cp.z };
+        if (dist(m.car.pos, cp) < 14) { m.cp++; sfx('pickup', 0.7); if (m.cp >= m.cps.length) { const ahead = m.rivals.filter((r) => r.ai.finished).length; if (ahead === 0) return { ok: true }; return { fail: `Llegaste de ${ahead + 1}º lugar` }; } }
+      }
+      let place = 1;
+      for (const r of m.rivals) {
+        if (r.ai.finished) { place++; continue; }
+        const rp = r.ai.cp, rd = dist(r.pos, m.cps[Math.min(rp, m.cps.length - 1)]), md = dist(m.car.pos, cp);
+        if (rp > m.cp || (rp === m.cp && rd < md)) place++;
+      }
+      HUD.race(`POSICIÓN ${place}/3`);
+      if (m.rivals.every((r) => r.ai.finished)) return { fail: 'Llegaste de último' };
+    },
+    end(m) {
+      G.freeze = false; HUD.race('');
+      if (m.mk) m.mk.remove();
+      for (const r of m.rivals || []) { r.mission = false; r.ai = null; }
+      if (m.car) m.car.mission = false;
+    },
+    blips(m) { return m.rivals ? m.rivals.filter((r) => !r.dead).map((r) => ({ x: r.pos.x, z: r.pos.z, c: '#ff8800', s: 4 })) : []; },
+  },
+  {
+    title: 'El Golpe del Casino', start: { x: 368, z: -175 }, reward: 50000,
+    begin(m) {
+      HUD.say('<b>Tío Ramón:</b> Esta es la grande. El Casino Caribe guarda la plata de la temporada alta.', 5);
+      HUD.say('<b>Tío Ramón:</b> Párate en la puerta hasta que saquemos el dinero, después corre a la casa. La policía va a llegar rápido.', 6);
+      m.mk = new Marker(LOC.casino.x, LOC.casino.z, 2.2, 0x6cff6c);
+      m.step = 0; m.t = 0;
+    },
+    update(m, dt) {
+      const p = P();
+      if (m.step === 0) {
+        m.mk.update(G.time);
+        HUD.objective('Quédate en la <b>puerta del casino</b> mientras sacan el dinero');
+        G.objectivePos = { x: LOC.casino.x, z: LOC.casino.z };
+        if (!p.vehicle && m.mk.inside(p.pos)) { m.t += dt; HUD.progress(m.t / 10); if (Math.floor(m.t * 2) !== Math.floor((m.t - dt) * 2)) sfx('cash', 0.5); }
+        else HUD.progress(m.t / 10);
+        if (m.t >= 10) {
+          HUD.progress(null); m.mk.remove(); m.step = 1;
+          setWanted(4); HUD.big('¡ALARMA!', '#ff4444', 2.5);
+          m.mk = new Marker(LOC.save.x, LOC.save.z, 3, 0x3fa9ff);
+          HUD.say('<b>Tío Ramón:</b> ¡Tenemos el dinero! ¡Corre a la casa, rápido!', 4);
+        }
+      } else {
+        m.mk.update(G.time);
+        HUD.objective('Escapa a la <b>casa de seguridad</b>');
+        G.objectivePos = { x: LOC.save.x, z: LOC.save.z };
+        if (m.mk.inside(p.getPos(), 2)) { setWanted(0); return { ok: true }; }
+      }
+    },
+    end(m) { HUD.progress(null); if (m.mk) m.mk.remove(); },
+  },
+];
+
+function spawnPlane() {
+  if (G.plane && !G.plane.removed) G.plane.remove();
+  G.plane = new Vehicle('plane', LOC.plane.x, LOC.plane.z, LOC.plane.h);
+}
+
+let startMarker = null, shopMarker = null, saveMarker = null, saveCooldown = 0;
+export function initMissions() {
+  G.refreshStart = () => refreshStart();
+  shopMarker = new Marker(LOC.shop.x, LOC.shop.z, 1.4, 0xff5050);
+  saveMarker = new Marker(LOC.save.x, LOC.save.z, 1.4, 0x3fa9ff);
+  spawnPlane();
+  refreshStart();
+}
+export function refreshStart() {
+  if (startMarker) { startMarker.remove(); startMarker = null; }
+  G.nextMissionPos = null;
+  if (G.progress < MISSIONS.length && !G.mission) {
+    const s = MISSIONS[G.progress].start;
+    startMarker = new Marker(s.x, s.z, 1.8, 0xffd34d, 4);
+    G.nextMissionPos = { x: s.x, z: s.z };
+  }
+}
+
+export function failMission(reason) {
+  const m = G.mission;
+  if (!m) return;
+  m.def.end(m);
+  G.mission = null; G.objectivePos = null;
+  HUD.objective(''); HUD.timer(null); HUD.clearSay();
+  HUD.big('MISIÓN FALLIDA', '#ff4d4d', 4, reason || '');
+  sfx('fail');
+  refreshStart();
+}
+
+export function updateMissions(dt) {
+  const p = P();
+  shopMarker.update(G.time); saveMarker.update(G.time);
+  if (startMarker) startMarker.update(G.time);
+  if (G.plane && G.plane.dead && G.plane.deadTime > 15 && !(G.mission && G.mission.def === MISSIONS[2])) {
+    const pp = p.getPos();
+    if (Math.hypot(pp.x - LOC.plane.x, pp.z - LOC.plane.z) > 150) spawnPlane();
+  }
+  // tienda y guardado
+  saveCooldown -= dt;
+  if (!p.vehicle && !p.dead) {
+    if (shopMarker.inside(p.pos) && !G.uiOpen && saveCooldown <= 0) { G.openShop(); saveCooldown = 3; }
+    if (saveMarker.inside(p.pos) && saveCooldown <= 0 && !G.mission) {
+      saveCooldown = 6; G.save(); p.hp = 100;
+      HUD.big('PARTIDA GUARDADA', '#3fa9ff', 2, 'Salud restaurada');
+    }
+  }
+  if (!G.mission) {
+    G.objectivePos = null;
+    if (startMarker && !p.dead && startMarker.inside(p.getPos(), p.vehicle ? 1.5 : 0) && G.wanted === 0) {
+      const def = MISSIONS[G.progress];
+      startMarker.remove(); startMarker = null; G.nextMissionPos = null;
+      const m = { def };
+      G.mission = m;
+      HUD.big(def.title.toUpperCase(), '#ffd34d', 3, `Misión ${G.progress + 1} de ${MISSIONS.length}`);
+      def.begin(m);
+      m.blips = def.blips ? () => def.blips(m) : null;
+    } else if (startMarker && startMarker.inside(p.getPos(), 2) && G.wanted > 0) {
+      HUD.hint('Pierde a la policía antes de empezar una misión');
+    }
+    return;
+  }
+  const m = G.mission;
+  const r = m.def.update(m, dt);
+  if (r && r.fail) failMission(r.fail);
+  else if (r && r.ok) {
+    m.ok = true;
+    m.def.end(m);
+    G.mission = null; G.objectivePos = null;
+    HUD.objective(''); HUD.timer(null);
+    G.money += m.def.reward;
+    HUD.big('¡MISIÓN COMPLETADA!', '#ffd34d', 5, `+${fmtMoney(m.def.reward)}${r.extra ? ' · ' + r.extra : ''}`);
+    sfx('mission');
+    G.progress++;
+    if (G.progress >= MISSIONS.length) setTimeout(() => HUD.big('¡HISTORIA COMPLETADA!', '#7CFC00', 6, 'Punta Cana es tuya. Sigue explorando libremente.'), 5500);
+    G.save();
+    refreshStart();
+  }
+}
+export const MISSION_COUNT = MISSIONS.length;

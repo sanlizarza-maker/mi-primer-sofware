@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Punta Cana: Calle y Playa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: Inter, system-ui, sans-serif; color: #fff; user-select: none; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+  .title { font-family: Anton, Impact, sans-serif; letter-spacing: 1px; }
+  .outline { text-shadow: 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000, 0 3px 6px rgba(0,0,0,.6); }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #topRight { position: absolute; top: 18px; right: 24px; text-align: right; }
+  #clock { font-family: Anton, Impact, sans-serif; font-size: 26px; }
+  #money { font-family: Anton, Impact, sans-serif; font-size: 44px; color: #7ee081; line-height: 1.05; }
+  #stars { font-size: 34px; letter-spacing: 2px; }
+  .star { color: rgba(0,0,0,.45); -webkit-text-stroke: 1.5px rgba(255,255,255,.55); }
+  .star.on { color: #fff; -webkit-text-stroke: 1.5px #000; }
+  .star.blink { color: #8a8a8a; -webkit-text-stroke: 1.5px #000; }
+  #weapon { margin-top: 4px; font-family: Anton, Impact, sans-serif; font-size: 22px; }
+  #wammo { color: #ffd34d; margin-left: 8px; }
+  #minimapWrap { position: absolute; left: 24px; bottom: 24px; width: 220px; }
+  #minimap { width: 220px; height: 220px; display: block; filter: drop-shadow(0 4px 10px rgba(0,0,0,.6)); }
+  .bar { height: 9px; background: rgba(0,0,0,.6); border: 2px solid #000; margin-top: 6px; border-radius: 3px; overflow: hidden; }
+  .bar > div { height: 100%; width: 100%; transition: width .2s; }
+  #hp { background: #47d16c; }
+  #armor { background: #3fa9ff; }
+  #speedo { position: absolute; right: 30px; bottom: 26px; text-align: right; }
+  #spd { font-family: Anton, Impact, sans-serif; font-size: 64px; line-height: 1; }
+  #speedo .unit { font-family: Anton, Impact, sans-serif; font-size: 18px; color: #ffd34d; }
+  #vname { font-weight: 800; font-size: 15px; margin-top: 2px; }
+  #vhp { width: 170px; margin-left: auto; }
+  #vhp > div { background: #ff9f1c; }
+  #alt { font-weight: 800; font-size: 14px; color: #9fe3ff; margin-top: 4px; }
+  #objective { position: absolute; top: 18px; left: 24px; max-width: 440px; background: rgba(0,0,0,.55); padding: 10px 14px; border-left: 4px solid #ffd34d; font-size: 16px; display: none; border-radius: 4px; }
+  #timer { position: absolute; top: 74px; left: 24px; font-family: Anton, Impact, sans-serif; font-size: 40px; display: none; }
+  #race { position: absolute; top: 120px; left: 24px; font-family: Anton, Impact, sans-serif; font-size: 34px; color: #ffd34d; display: none; }
+  #arrow { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); text-align: center; display: none; }
+  #arrow > div { font-size: 34px; color: #ffd34d; line-height: 1; }
+  #arrowDist { font-weight: 800; font-size: 13px; }
+  #subtitle { position: absolute; bottom: 120px; left: 50%; transform: translateX(-50%); width: min(820px, 90vw); text-align: center; font-size: 20px; line-height: 1.4; opacity: 0; transition: opacity .3s; }
+  #subtitle b { color: #ffd34d; }
+  #big { position: absolute; top: 30%; left: 0; right: 0; text-align: center; font-family: Anton, Impact, sans-serif; font-size: 72px; opacity: 0; transition: opacity .5s; }
+  #big small { display: block; font-family: Inter, sans-serif; font-weight: 800; font-size: 22px; color: #fff; margin-top: 6px; }
+  #hint { position: absolute; top: 58%; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.6); padding: 8px 14px; border-radius: 6px; font-weight: 600; opacity: 0; transition: opacity .2s; white-space: nowrap; }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; display: none; }
+  #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
+  #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  #crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; }
+  #crosshair.aim { transform: scale(.7); }
+  #progress { position: absolute; top: 64%; left: 50%; width: 300px; margin-left: -150px; height: 14px; background: rgba(0,0,0,.6); border: 2px solid #000; display: none; }
+  #progressBar { height: 100%; width: 0; background: #6cff6c; }
+  #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 50%, rgba(200,0,0,.65) 100%); }
+  body.dying #game { filter: grayscale(1) brightness(.8); transition: filter 1s; }
+
+  /* Mapa grande */
+  #bigmap { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+  #bigmapc { width: min(88vh, 92vw); height: min(88vh, 92vw); border: 3px solid #000; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+
+  /* Menús */
+  .panel { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 30% 20%, rgba(255,140,60,.35), transparent 60%), linear-gradient(160deg, rgba(0,40,70,.88), rgba(0,0,0,.92)); z-index: 10; }
+  .card { width: min(980px, 94vw); max-height: 94vh; overflow: auto; padding: 32px 38px; }
+  #menu h1 { font-family: Anton, Impact, sans-serif; font-size: clamp(54px, 9vw, 110px); line-height: .9; margin: 0; color: #ffd34d; text-shadow: 4px 4px 0 #b4532a, 8px 8px 0 rgba(0,0,0,.4); }
+  #menu h2 { font-family: Anton, Impact, sans-serif; font-size: clamp(24px, 4vw, 44px); margin: 0 0 20px; color: #3fe0d0; letter-spacing: 3px; }
+  .btn { pointer-events: auto; font-family: Anton, Impact, sans-serif; font-size: 26px; padding: 12px 36px; border: none; background: #ffd34d; color: #111; cursor: pointer; border-radius: 6px; box-shadow: 0 5px 0 #b48a00; }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:disabled { opacity: .5; cursor: wait; }
+  .btn.sec { background: #2a3b4d; color: #fff; box-shadow: 0 5px 0 #111; font-size: 18px; padding: 10px 18px; }
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px 28px; margin: 26px 0 18px; font-size: 14.5px; }
+  .controls h3 { margin: 0 0 6px; font-family: Anton, Impact, sans-serif; letter-spacing: 1px; font-weight: 400; font-size: 20px; color: #ffd34d; }
+  .controls div p { margin: 3px 0; color: #dfe7ee; }
+  kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 4px; background: #fff; color: #111; font: 700 12px Inter, sans-serif; text-align: center; box-shadow: 0 2px 0 #888; margin-right: 2px; }
+  .row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .q button { pointer-events: auto; background: transparent; color: #fff; border: 2px solid #fff4; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 700; }
+  .q button.sel { background: #fff; color: #111; }
+  .note { font-size: 13px; color: #9fb3c4; margin-top: 18px; line-height: 1.5; }
+  #continueInfo { color: #7ee081; font-weight: 700; }
+  #pause .card { text-align: center; }
+  #pause h1 { font-family: Anton, Impact, sans-serif; font-size: 80px; margin: 0 0 10px; }
+  #shop .card { background: #10161d; border: 3px solid #8b0000; border-radius: 10px; max-width: 560px; }
+  #shop h1 { font-family: Anton, Impact, sans-serif; font-size: 48px; margin: 0; color: #ff5050; }
+  .shopRow { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #ffffff1a; gap: 16px; }
+  .shopRow small { display: block; color: #9fb3c4; }
+  .shopRow button { pointer-events: auto; min-width: 110px; padding: 8px 12px; border: none; border-radius: 6px; background: #7ee081; color: #0b2010; font-weight: 800; cursor: pointer; }
+  .shopRow button:disabled { background: #444; color: #999; cursor: not-allowed; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; background: #000; z-index: 20; font-family: Anton, Impact, sans-serif; font-size: 30px; padding: 20px; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden outline">
+  <div id="objective"></div>
+  <div id="timer"></div>
+  <div id="race"></div>
+  <div id="arrow"><div>▲</div><span id="arrowDist"></span></div>
+  <div id="topRight">
+    <div id="clock">10:00</div>
+    <div id="money">$0</div>
+    <div id="stars"></div>
+    <div id="weapon"><span id="wname"></span><span id="wammo"></span></div>
+  </div>
+  <div id="minimapWrap">
+    <canvas id="minimap" width="440" height="440"></canvas>
+    <div class="bar"><div id="hp"></div></div>
+    <div class="bar"><div id="armor"></div></div>
+  </div>
+  <div id="speedo"><div id="spd">0</div><div class="unit">KM/H</div><div id="vname"></div><div id="vhp" class="bar"><div></div></div><div id="alt"></div></div>
+  <div id="subtitle"></div>
+  <div id="big"></div>
+  <div id="hint"></div>
+  <div id="crosshair"></div>
+  <div id="progress"><div id="progressBar"></div></div>
+</div>
+<div id="hurt"></div>
+<div id="bigmap" class="hidden outline"><canvas id="bigmapc" width="1000" height="1000"></canvas><div style="margin-top:10px;font-weight:800">M para cerrar · M = misión · A = armería · C = casa · H = hospital</div></div>
+
+<div id="menu" class="panel">
+  <div class="card">
+    <h1>PUNTA CANA</h1>
+    <h2>CALLE Y PLAYA</h2>
+    <div class="row">
+      <button id="playBtn" class="btn" disabled>JUGAR</button>
+      <button id="newBtn" class="btn sec">Nueva partida</button>
+      <span id="continueInfo"></span>
+    </div>
+    <div class="row q" style="margin-top:16px">Gráficos:
+      <button data-q="alta">Alta</button><button data-q="media">Media</button><button data-q="baja">Baja (PC lenta)</button>
+    </div>
+    <div class="controls">
+      <div><h3>A pie</h3>
+        <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> caminar · <kbd>Shift</kbd> correr · <kbd>Espacio</kbd> saltar</p>
+        <p>Ratón: mirar · <b>Click izq.</b> disparar · <b>Click der.</b> apuntar</p>
+        <p><kbd>1</kbd>-<kbd>5</kbd> / rueda / <kbd>Q</kbd><kbd>E</kbd> cambiar arma · <kbd>R</kbd> recargar</p>
+        <p><kbd>F</kbd> subir / bajar de un vehículo (o robarlo)</p></div>
+      <div><h3>Carro</h3>
+        <p><kbd>W</kbd> acelerar · <kbd>S</kbd> frenar / reversa</p>
+        <p><kbd>A</kbd><kbd>D</kbd> girar · <kbd>Espacio</kbd> freno de mano (derrapar)</p>
+        <p><kbd>H</kbd> bocina · Ratón: mover cámara</p></div>
+      <div><h3>Avioneta</h3>
+        <p><kbd>W</kbd>/<kbd>S</kbd> potencia del motor</p>
+        <p><kbd>↑</kbd> subir nariz · <kbd>↓</kbd> bajar nariz</p>
+        <p><kbd>A</kbd><kbd>D</kbd> inclinar (girar) · <kbd>Q</kbd><kbd>E</kbd> timón · <kbd>Espacio</kbd> frenos</p></div>
+      <div><h3>Otros</h3>
+        <p><kbd>M</kbd> mapa · <kbd>T</kbd> adelantar la hora · <kbd>N</kbd> silenciar</p>
+        <p><kbd>Esc</kbd> pausa · La marca azul de la casa guarda la partida</p>
+        <p>Marca roja = armería (armas, chaleco, botiquín)</p></div>
+    </div>
+    <div class="note">Juego original de mundo abierto inspirado en el género de acción urbana. Los carros (Ferrino, Lambora, Aston Marlin, Tacona) son modelos ficticios. Necesitas teclado y ratón; funciona en Chrome, Edge o Firefox.</div>
+  </div>
+</div>
+
+<div id="pause" class="panel hidden"><div class="card"><h1>PAUSA</h1><button id="resumeBtn" class="btn">CONTINUAR</button><p class="note">Haz click para volver al juego.</p></div></div>
+
+<div id="shop" class="panel hidden"><div class="card">
+  <h1>ARMERÍA</h1><p>Tu dinero: <b id="shopMoney" style="color:#7ee081"></b></p>
+  <div id="shopList"></div>
+  <div style="margin-top:18px"><button id="shopClose" class="btn sec">Salir (Esc)</button></div>
+</div></div>
+
+<div id="loading">Construyendo Punta Cana…</div>
+<script src="game.js"></script>
+</body>
+</html>

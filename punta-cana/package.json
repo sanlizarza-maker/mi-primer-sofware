@@ -1,0 +1,12 @@
+{
+  "name": "punta-cana-calle-y-playa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Juego 3D de mundo abierto en Punta Cana (navegador, Three.js)",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=iife --minify --target=es2020 --outfile=game.js",
+    "dev": "esbuild src/main.js --bundle --format=iife --target=es2020 --outfile=game.js --sourcemap"
+  },
+  "dependencies": { "three": "^0.187.0" },
+  "devDependencies": { "esbuild": "^0.28.2" }
+}
