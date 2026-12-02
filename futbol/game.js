@@ -4,6 +4,7 @@
 //  FÚTBOL 3D — motor del juego (Three.js)
 // =====================================================================
 const V3 = THREE.Vector3;
+var postReady = false;
 const HL = 52.5, HW = 34, GW = 3.66, GH = 2.44, BR = 0.11, G = 9.81;
 const $ = s => document.querySelector(s);
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -23,7 +24,7 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } },
   set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
 };
-const settings = Object.assign({ duration: 4, difficulty: 1, sound: true, quality: 'high' }, store.get('f3d_settings') || {});
+const settings = Object.assign({ duration: 4, difficulty: 1, sound: true, quality: 'high', ambience: 'night', anaglyph: false }, store.get('f3d_settings') || {});
 const saveSettings = () => store.set('f3d_settings', settings);
 
 // =====================================================================
@@ -45,6 +46,17 @@ const Sfx = {
     const nb = ctx.createBuffer(1, ctx.sampleRate * 0.2, ctx.sampleRate), nd = nb.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     this.noise = nb;
+  },
+  setRain(v) {
+    if (!this.ctx) return;
+    if (!this.rainG) {
+      const ctx = this.ctx, b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const s = ctx.createBufferSource(); s.buffer = b; s.loop = true;
+      const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 2500;
+      this.rainG = ctx.createGain(); this.rainG.gain.value = 0; s.connect(f).connect(this.rainG).connect(ctx.destination); s.start();
+    }
+    this.rainG.gain.setTargetAtTime(settings.sound ? v : 0, this.ctx.currentTime, 0.8);
   },
   setCrowd(v, t = 0.6) { if (this.crowd) this.crowd.gain.setTargetAtTime(settings.sound ? v : 0, this.ctx.currentTime, t); },
   whistle(n = 1, long = false) {
@@ -98,6 +110,8 @@ function canvasTex(c, srgb = true) {
 function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
 
 // Cielo nocturno
+let starField = null;
+const glows = [], nets = [];
 (function sky() {
   const [c, x] = mkCanvas(4, 512);
   const g = x.createLinearGradient(0, 0, 0, 512);
@@ -111,7 +125,8 @@ function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = 
     pos[i * 3] = Math.cos(th) * Math.sin(ph) * 600; pos[i * 3 + 1] = Math.cos(ph) * 600; pos[i * 3 + 2] = Math.sin(th) * Math.sin(ph) * 600;
   }
   const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  scene.add(new THREE.Points(gg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.8 })));
+  starField = new THREE.Points(gg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.8 }));
+  scene.add(starField);
 })();
 
 // Luces
@@ -145,7 +160,7 @@ function makePitchTexture() {
   const M = 18, W = 115, H = 78, ox = 5, oy = 5;
   const [c, x] = mkCanvas(W * M, H * M);
   const n = 20;
-  for (let i = 0; i < n; i++) { x.fillStyle = i % 2 ? '#3d8a37' : '#347a30'; x.fillRect(i * c.width / n, 0, c.width / n + 1, c.height); }
+  for (let i = 0; i < n; i++) { x.fillStyle = i % 2 ? '#38803a' : '#2f6f31'; x.fillRect(i * c.width / n, 0, c.width / n + 1, c.height); }
   // ruido de hierba
   const img = x.getImageData(0, 0, c.width, c.height), d = img.data;
   for (let i = 0; i < d.length; i += 4) { const r = (Math.random() - 0.5) * 18; d[i] += r * 0.6; d[i + 1] += r; d[i + 2] += r * 0.5; }
@@ -207,9 +222,10 @@ function buildGoal(side) {
   });
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(r, r, GW * 2 + 2 * r, 12), white);
   bar.rotation.x = Math.PI / 2; bar.position.set(side * HL, GH, 0); bar.castShadow = true; g.add(bar);
-  const net = (w, h, rx, ry) => { const t = netBase.clone(); t.needsUpdate = true; t.repeat.set(w / 0.14, h / 0.14);
-    return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: 0.25, side: THREE.DoubleSide, opacity: 0.85 })); };
-  const nb = net(GW * 2, GH); nb.rotation.y = Math.PI / 2; nb.position.set(side * (HL + 2), GH / 2, 0); g.add(nb);
+  const net = (w, h, sx = 1, sy = 1) => { const t = netBase.clone(); t.needsUpdate = true; t.repeat.set(w / 0.14, h / 0.14);
+    return new THREE.Mesh(new THREE.PlaneGeometry(w, h, sx, sy), new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: 0.25, side: THREE.DoubleSide, opacity: 0.85 })); };
+  const nb = net(GW * 2, GH, 30, 12); nb.rotation.y = Math.PI / 2; nb.position.set(side * (HL + 2), GH / 2, 0); g.add(nb);
+  nets[side > 0 ? 0 : 1] = { mesh: nb, base: nb.geometry.attributes.position.array.slice(), side, hit: null };
   const nt = net(2, GW * 2); nt.rotation.x = Math.PI / 2; nt.position.set(side * (HL + 1), GH, 0); g.add(nt);
   [-GW, GW].forEach(z => { const ns = net(2, GH); ns.position.set(side * (HL + 1), GH / 2, z); g.add(ns); });
   scene.add(g);
@@ -316,7 +332,7 @@ const ROWS = 20;
     const head = new THREE.Mesh(new THREE.BoxGeometry(9, 5, 0.8), new THREE.MeshBasicMaterial({ color: 0xf3f7ff }));
     head.position.set(px, 45, pz); head.lookAt(0, 0, 0); scene.add(head);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
-    glow.scale.set(30, 30, 1); glow.position.set(px * 0.985, 45, pz * 0.985); scene.add(glow);
+    glow.scale.set(30, 30, 1); glow.position.set(px * 0.985, 45, pz * 0.985); scene.add(glow); glows.push(glow);
   });
 })();
 
@@ -480,17 +496,17 @@ function plainKitTexture(kit) {
 function buildPlayerMesh(kit, num, name, isGK) {
   const h = hash(name);
   const skin = skinMat(SKINS[h % SKINS.length]);
-  const hair = stdMat(HAIRS[(h >> 3) % HAIRS.length], 0.85);
+  const hair = stdMat(HAIRS[(h >>> 3) % HAIRS.length], 0.85);
   const shirt = new THREE.MeshStandardMaterial({ map: shirtWrapTexture(kit, num, name), roughness: 0.72 });
   const plain = new THREE.MeshStandardMaterial({ map: plainKitTexture(kit), roughness: 0.72, side: THREE.DoubleSide });
   const sleeveMat = kit.pattern === 'sleeves' ? stdMat(kit.s) : new THREE.MeshStandardMaterial({ color: kit.pattern === 'stripes' ? kit.s : kit.p, roughness: 0.72, side: THREE.DoubleSide });
   const shortsMat = new THREE.MeshStandardMaterial({ color: kit.shorts, roughness: 0.6, side: THREE.DoubleSide });
   const sockMat = stdMat(kit.socks, 0.8);
-  const bootMat = new THREE.MeshStandardMaterial({ color: ['#111111', '#f5f5f5', '#e11d48', '#22d3ee', '#facc15', '#f97316'][(h >> 7) % 6], roughness: 0.3, metalness: 0.2 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: ['#111111', '#f5f5f5', '#e11d48', '#22d3ee', '#facc15', '#f97316'][(h >>> 7) % 6], roughness: 0.3, metalness: 0.2 });
   const dark = stdMat('#1a1a1a', 0.4), white = stdMat('#f4f4f4', 0.3);
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const add = (g, m, parent, x = 0, y = 0, z = 0, cast = true) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = cast; parent.add(o); return o; };
-  const scale = 0.96 + ((h >> 11) % 9) / 100; // estatura variable
+  const scale = 0.96 + ((h >>> 11) % 9) / 100; // estatura variable
   root.scale.setScalar(scale);
 
   // cadera / parte superior (pivota en la cintura para inclinarse)
@@ -511,7 +527,7 @@ function buildPlayerMesh(kit, num, name, isGK) {
   add(geo.nose, skin, head, 0, 0.108, 0.108, false);
   add(geo.mouth, stdMat('#7a3b33', 0.6), head, 0, 0.063, 0.104, false);
   // peinados
-  const style = (h >> 5) % 6;
+  const style = (h >>> 5) % 6;
   if (style !== 4) {
     const cap = add(geo.hairCap, hair, head, 0, 0.125, -0.006, false); cap.scale.set(0.93, style === 1 ? 0.95 : 1.05, 1.02);
     if (style !== 1) add(geo.hairBack, hair, head, 0, 0.1, -0.004, false).scale.set(0.93, 1.08, 1.03);
@@ -519,7 +535,7 @@ function buildPlayerMesh(kit, num, name, isGK) {
   if (style === 2) for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; add(geo.curl, hair, head, Math.cos(a) * 0.075, 0.2 + Math.sin(i * 1.7) * 0.02, Math.sin(a) * 0.07 - 0.01, false); }
   if (style === 3) add(geo.curl, hair, head, 0, 0.19, -0.1, false).scale.set(1.1, 1.1, 1.1);
   if (style === 5) { const m = add(geo.brow, hair, head, 0, 0.235, -0.01, false); m.scale.set(1, 3, 13); }
-  if ((h >> 9) % 3 === 0) add(geo.beard, hair, head, 0, 0.11, 0.004, false).scale.set(0.95, 1.1, 1.02);
+  if ((h >>> 9) % 3 === 0) add(geo.beard, hair, head, 0, 0.11, 0.004, false).scale.set(0.95, 1.1, 1.02);
 
   // piernas: cadera -> rodilla -> tobillo
   const hips = [], knees = [], shoulders = [], elbows = [];
@@ -675,6 +691,7 @@ function disposeMatch() {
     p.mesh.root.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { if (m.map) m.map.dispose(); if (!Object.values(matCache).includes(m)) m.dispose(); }); });
   }));
   M = null;
+  Sfx.setRain(0);
 }
 
 function startMatch(userId, rivalId, opts = {}) {
@@ -707,6 +724,7 @@ function startMatch(userId, rivalId, opts = {}) {
   M.firstKick = Math.random() < 0.5 ? 0 : 1;
   setupKickoff(M.firstKick);
   Sfx.setCrowd(0.28, 1);
+  applyAmbience(settings.ambience);
   camTarget.set(0, 0, 0);
 }
 
@@ -758,6 +776,8 @@ function kickBall(p, v, power = 0.5) {
   ball.protectT = 0; ball.shot = false; ball.tried.clear();
   p.kickT = 0.32; M.restart = null;
   Sfx.kick(power);
+  spawnTurf(ball.pos.x, ball.pos.z, power);
+  if (power > 0.8) FX.shake = Math.max(FX.shake, 0.3);
 }
 function kickToPoint(p, tgt, lob) {
   const dx = tgt.x - ball.pos.x, dz = tgt.z - ball.pos.z, dist = Math.max(0.5, Math.hypot(dx, dz));
@@ -1245,6 +1265,7 @@ function goalScored(team) {
   M.scorers.push({ team, name, minute, scorerTeamName: M.teams[team].data.id, player: own ? null : k && k.name });
   banner('¡GOOOL!', `${name} ${minute}'  ·  ${M.teams[team].data.name}`);
   Sfx.cheer(); Sfx.whistle(1); crowdJump = 3.2;
+  hitNet(team === 0 ? 1 : -1, ball.pos.z, ball.pos.y); FX.shake = 0.55;
   updateScore();
 }
 
@@ -1387,9 +1408,204 @@ function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.fov = w / h < 1 ? 62 : 40; camera.updateProjectionMatrix();
+  if (postReady) setupPost();
 }
-addEventListener('resize', resize); resize();
-applyQuality();
+addEventListener('resize', resize);
+
+// =====================================================================
+//  EFECTOS: post-procesado (bloom, color, viñeta), 3D anaglifo,
+//  ambientes (noche/día/lluvia), red que se mueve, partículas, temblor
+// =====================================================================
+const FX = { on: false, shake: 0 };
+const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const fsScene = new THREE.Scene();
+const fsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+fsScene.add(fsQuad);
+const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const brightMat = new THREE.ShaderMaterial({
+  uniforms: { tSrc: { value: null }, uThr: { value: 1.0 } }, vertexShader: VS, depthTest: false, depthWrite: false,
+  fragmentShader: `uniform sampler2D tSrc; uniform float uThr; varying vec2 vUv;
+    void main(){ vec3 c = texture2D(tSrc, vUv).rgb; float l = max(max(c.r,c.g),c.b);
+      gl_FragColor = vec4(c * smoothstep(uThr, uThr * 1.6, l), 1.0); }` });
+const blurMat = new THREE.ShaderMaterial({
+  uniforms: { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } }, vertexShader: VS, depthTest: false, depthWrite: false,
+  fragmentShader: `uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;
+    void main(){ vec3 s = texture2D(tSrc, vUv).rgb * 0.227;
+      s += (texture2D(tSrc, vUv + uDir * 1.385).rgb + texture2D(tSrc, vUv - uDir * 1.385).rgb) * 0.316;
+      s += (texture2D(tSrc, vUv + uDir * 3.231).rgb + texture2D(tSrc, vUv - uDir * 3.231).rgb) * 0.070;
+      gl_FragColor = vec4(s, 1.0); }` });
+const finalMat = new THREE.ShaderMaterial({
+  uniforms: { tScene: { value: null }, tLeft: { value: null }, tB1: { value: null }, tB2: { value: null }, tB3: { value: null },
+    uBloom: { value: 0.55 }, uExp: { value: 1.1 }, uSat: { value: 0.98 }, uAna: { value: 0 }, uVig: { value: 0.35 }, uTime: { value: 0 } },
+  vertexShader: VS, depthTest: false, depthWrite: false,
+  fragmentShader: `uniform sampler2D tScene, tLeft, tB1, tB2, tB3; uniform float uBloom, uExp, uSat, uAna, uVig, uTime; varying vec2 vUv;
+    vec3 aces(vec3 x){ x *= uExp * 0.6; return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
+    vec3 grade(vec3 c){ float l = dot(c, vec3(0.2126,0.7152,0.0722)); c = mix(vec3(l), c, uSat);
+      c = c * c * (3.0 - 2.0 * c) * 0.15 + c * 0.85; return c; }
+    vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0/2.4)) - 0.055, step(0.0031308, c)); }
+    vec3 shade(vec3 hdr){ vec3 b = texture2D(tB1, vUv).rgb + texture2D(tB2, vUv).rgb * 0.8 + texture2D(tB3, vUv).rgb * 0.6;
+      return toSRGB(grade(aces(hdr + b * uBloom))); }
+    void main(){
+      vec3 c = shade(texture2D(tScene, vUv).rgb);
+      if (uAna > 0.5) { vec3 l = shade(texture2D(tLeft, vUv).rgb);
+        float gl = dot(l, vec3(0.299,0.587,0.114)); c = vec3(gl, c.g, c.b); }
+      vec2 d = vUv - 0.5; c *= 1.0 - uVig * smoothstep(0.35, 0.85, length(d * vec2(1.25, 1.0)));
+      float n = fract(sin(dot(vUv * 1000.0 + uTime, vec2(12.9898,78.233))) * 43758.5453);
+      c += (n - 0.5) / 255.0;
+      gl_FragColor = vec4(c, 1.0); }` });
+
+let rtMain = null, rtLeft = null, rtB = [];
+function makeRT(w, h, samples) {
+  const t = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: samples || 0 });
+  t.texture.minFilter = t.texture.magFilter = THREE.LinearFilter; return t;
+}
+function setupPost() {
+  [rtMain, rtLeft, ...rtB.flat()].forEach(t => t && t.dispose());
+  rtMain = rtLeft = null; rtB = [];
+  FX.on = settings.quality !== 'medium' && renderer.capabilities.isWebGL2;
+  renderer.toneMapping = FX.on ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+  if (!FX.on) return;
+  const sz = new THREE.Vector2(); renderer.getDrawingBufferSize(sz);
+  rtMain = makeRT(sz.x, sz.y, 4);
+  if (settings.anaglyph) rtLeft = makeRT(sz.x, sz.y, 4);
+  for (let i = 1; i <= 3; i++) { const w = Math.max(8, sz.x >> (i + 1)), h = Math.max(8, sz.y >> (i + 1)); rtB.push([makeRT(w, h), makeRT(w, h)]); }
+}
+function fsPass(mat, target) { fsQuad.material = mat; renderer.setRenderTarget(target); renderer.render(fsScene, fsCam); }
+const _right = new V3(), _camPos = new V3(), _look = new V3();
+function renderFrame(t) {
+  if (!FX.on) {
+    if (settings.anaglyph) { renderer.setRenderTarget(null); }
+    renderer.render(scene, camera); return;
+  }
+  if (settings.anaglyph && rtLeft) {
+    // 3D estéreo (gafas rojo/cian): cámara izquierda desplazada
+    _camPos.copy(camera.position);
+    camera.getWorldDirection(_look); _right.crossVectors(_look, camera.up).normalize();
+    const sep = 0.45;
+    const tgt = _camPos.clone().addScaledVector(_look, 24);
+    camera.position.addScaledVector(_right, -sep); camera.lookAt(tgt);
+    renderer.setRenderTarget(rtLeft); renderer.render(scene, camera);
+    camera.position.copy(_camPos).addScaledVector(_right, sep); camera.lookAt(tgt);
+    renderer.setRenderTarget(rtMain); renderer.render(scene, camera);
+    camera.position.copy(_camPos); camera.lookAt(tgt);
+  } else { renderer.setRenderTarget(rtMain); renderer.render(scene, camera); }
+  // bloom: brillo -> 3 niveles desenfocados
+  let src = rtMain.texture;
+  rtB.forEach(([a, b], i) => {
+    if (i === 0) { brightMat.uniforms.tSrc.value = src; fsPass(brightMat, a); }
+    else { blurMat.uniforms.tSrc.value = src; blurMat.uniforms.uDir.value.set(0, 0); fsPass(blurMat, a); }
+    blurMat.uniforms.tSrc.value = a.texture; blurMat.uniforms.uDir.value.set(1 / a.width, 0); fsPass(blurMat, b);
+    blurMat.uniforms.tSrc.value = b.texture; blurMat.uniforms.uDir.value.set(0, 1 / a.height); fsPass(blurMat, a);
+    src = a.texture;
+  });
+  const u = finalMat.uniforms;
+  u.tScene.value = rtMain.texture; u.tLeft.value = rtLeft ? rtLeft.texture : rtMain.texture;
+  u.tB1.value = rtB[0][0].texture; u.tB2.value = rtB[1][0].texture; u.tB3.value = rtB[2][0].texture;
+  u.uAna.value = settings.anaglyph && rtLeft ? 1 : 0; u.uTime.value = t % 10;
+  fsPass(finalMat, null);
+}
+
+// ---------- Ambientes ----------
+const AMB = {
+  night: { sky: ['#02040d', '#0b1838', '#25366a'], fog: 0x0e1a3a, sun: 2.8, sunCol: 0xfff6e8, hemi: 0.7, exp: 1.1, stars: true, glow: true, off: [-35, 85, 45], bloom: 0.6, thr: 1.1, rough: 0.88 },
+  day: { sky: ['#2c6fd1', '#69a7ec', '#cfe6ff'], fog: 0xa9c9ee, sun: 4.2, sunCol: 0xfff0d6, hemi: 1.1, exp: 1.0, stars: false, glow: false, off: [-70, 62, 38], bloom: 0.35, thr: 1.6, rough: 0.88 },
+  rain: { sky: ['#1a1f29', '#2b3442', '#4a5568'], fog: 0x3a4250, sun: 1.6, sunCol: 0xdfe8ff, hemi: 0.8, exp: 1.0, stars: false, glow: true, off: [-35, 85, 45], bloom: 0.75, thr: 0.9, rough: 0.45, rain: true },
+};
+let curAmb = null;
+function applyAmbience(name) {
+  if (name === 'random') name = ['night', 'day', 'rain'][(Math.random() * 3) | 0];
+  const a = AMB[name] || AMB.night; curAmb = name;
+  const [c, x] = mkCanvas(4, 512), g = x.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, a.sky[0]); g.addColorStop(0.55, a.sky[1]); g.addColorStop(1, a.sky[2]);
+  x.fillStyle = g; x.fillRect(0, 0, 4, 512);
+  if (scene.background && scene.background.dispose) scene.background.dispose();
+  scene.background = canvasTex(c);
+  scene.fog.color.set(a.fog); scene.fog.near = a.rain ? 90 : 220; scene.fog.far = a.rain ? 380 : 700;
+  sun.intensity = a.sun; sun.color.set(a.sunCol); hemi.intensity = a.hemi;
+  SUN_OFF.set(...a.off);
+  starField.visible = a.stars; glows.forEach(gw => gw.visible = a.glow);
+  finalMat.uniforms.uExp.value = a.exp; finalMat.uniforms.uBloom.value = a.bloom; brightMat.uniforms.uThr.value = a.thr;
+  renderer.toneMappingExposure = a.exp;
+  pitch.material.roughness = a.rough; pitch.material.envMapIntensity = a.rain ? 0.9 : 0.35;
+  rain.visible = !!a.rain; Sfx.setRain(a.rain && M ? 0.18 : 0);
+}
+
+// ---------- Lluvia ----------
+const RAIN_N = 2600;
+const rain = (() => {
+  const pos = new Float32Array(RAIN_N * 6);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xaab8cc, transparent: true, opacity: 0.38, fog: false }));
+  l.frustumCulled = false; l.visible = false; scene.add(l);
+  l.userData.drops = Array.from({ length: RAIN_N }, () => [rand(-40, 40), rand(0, 30), rand(-30, 30)]);
+  return l;
+})();
+function updateRain(dt) {
+  if (!rain.visible) return;
+  const c = camera.position, p = rain.geometry.attributes.position.array, d = rain.userData.drops;
+  for (let i = 0; i < RAIN_N; i++) {
+    const r = d[i]; r[1] -= 24 * dt; r[0] += 2 * dt;
+    if (r[1] < 0) { r[0] = rand(-40, 40); r[1] = rand(22, 32); r[2] = rand(-30, 18); }
+    const x = c.x + r[0], y = r[1], z = c.z - 18 + r[2];
+    p[i * 6] = x; p[i * 6 + 1] = y; p[i * 6 + 2] = z; p[i * 6 + 3] = x - 0.08; p[i * 6 + 4] = y + 0.55; p[i * 6 + 5] = z;
+  }
+  rain.geometry.attributes.position.needsUpdate = true;
+}
+
+// ---------- Partículas de césped ----------
+const TURF_N = 240;
+const turf = (() => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TURF_N * 3).fill(-999), 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x4f7f2e, size: 0.07, transparent: true, opacity: 0.95 }));
+  pts.frustumCulled = false; scene.add(pts);
+  pts.userData.p = Array.from({ length: TURF_N }, () => ({ x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, life: 0 }));
+  pts.userData.next = 0; return pts;
+})();
+function spawnTurf(x, z, power) {
+  const n = Math.round(6 + power * 14), P = turf.userData.p;
+  for (let i = 0; i < n; i++) {
+    const q = P[turf.userData.next = (turf.userData.next + 1) % TURF_N];
+    Object.assign(q, { x: x + rand(-0.15, 0.15), y: 0.05, z: z + rand(-0.15, 0.15), vx: rand(-1.5, 1.5), vy: rand(1.5, 3.5) * (0.5 + power), vz: rand(-1.5, 1.5), life: rand(0.5, 0.9) });
+  }
+}
+function updateTurf(dt) {
+  const P = turf.userData.p, a = turf.geometry.attributes.position.array;
+  for (let i = 0; i < TURF_N; i++) {
+    const q = P[i];
+    if (q.life > 0) { q.life -= dt; q.vy -= 9.8 * dt; q.x += q.vx * dt; q.y = Math.max(0.01, q.y + q.vy * dt); q.z += q.vz * dt; if (q.life <= 0) q.y = -999; }
+    a[i * 3] = q.x; a[i * 3 + 1] = q.y; a[i * 3 + 2] = q.z;
+  }
+  turf.geometry.attributes.position.needsUpdate = true;
+}
+
+// ---------- Red que se deforma ----------
+function hitNet(side, z, y) {
+  const n = nets[side > 0 ? 0 : 1]; if (!n) return;
+  n.hit = { lx: -z, ly: y - GH / 2, t: 0 };
+}
+function updateNets(dt) {
+  nets.forEach(n => {
+    if (!n.hit) return;
+    n.hit.t += dt;
+    const pos = n.mesh.geometry.attributes.position, b = n.base, t = n.hit.t;
+    const amp = 0.9 * Math.exp(-t * 2.2) * Math.cos(t * 9) * n.side;
+    for (let i = 0; i < pos.count; i++) {
+      const dx = b[i * 3] - n.hit.lx, dy = b[i * 3 + 1] - n.hit.ly;
+      pos.array[i * 3 + 2] = amp * Math.exp(-(dx * dx + dy * dy) / 1.4);
+    }
+    pos.needsUpdate = true;
+    if (t > 2.5) { n.hit = null; for (let i = 0; i < pos.count; i++) pos.array[i * 3 + 2] = 0; pos.needsUpdate = true; }
+  });
+}
+function shakeCamera(dt) {
+  if (FX.shake <= 0) return;
+  FX.shake = Math.max(0, FX.shake - dt * 0.8);
+  const s = FX.shake * FX.shake;
+  camera.position.x += (Math.random() - 0.5) * s * 0.9; camera.position.y += (Math.random() - 0.5) * s * 0.6;
+}
+
+postReady = true; resize(); applyQuality(); applyAmbience(settings.ambience);
 
 // ---------- Minimapa ----------
 const mini = $('#mini'), mx = mini.getContext('2d');
@@ -1422,8 +1638,9 @@ function frame(now) {
   animatePlayers(paused ? 0 : dt, clockT);
   if (M && !paused && (M.state === 'play' || M.state === 'goal')) recordFrame();
   animateCrowd(dt, clockT);
-  updateCamera(dt);
-  renderer.render(scene, camera);
+  updateCamera(dt); shakeCamera(dt);
+  updateRain(dt); updateTurf(dt); updateNets(dt);
+  renderFrame(clockT);
   if (M && !paused) drawMini();
 }
 requestAnimationFrame(frame);
@@ -1601,7 +1818,7 @@ $('#pQuit').onclick = () => { const c = M && M.career; paused = false; disposeMa
 
 function refreshMenu() {
   $('#mContinue').classList.toggle('hidden', !career);
-  $('#optGfx').value = settings.quality; $('#optDur').value = settings.duration; $('#optDiff').value = settings.difficulty; $('#optSound').checked = settings.sound;
+  $('#optAmb').value = settings.ambience; $('#optAna').checked = settings.anaglyph; $('#optGfx').value = settings.quality; $('#optDur').value = settings.duration; $('#optDiff').value = settings.difficulty; $('#optSound').checked = settings.sound;
 }
 $('#mQuick').onclick = () => openTeams('quick');
 $('#mLeague').onclick = () => openTeams('league');
@@ -1617,7 +1834,9 @@ $('#lgReset').onclick = () => {
   resetArmed = false; b.textContent = 'Abandonar liga';
   career = null; saveCareer(); showScreen('#scrMenu'); refreshMenu();
 };
-$('#optGfx').onchange = e => { settings.quality = e.target.value; saveSettings(); applyQuality(); };
+$('#optGfx').onchange = e => { settings.quality = e.target.value; if (settings.quality === 'medium') { settings.anaglyph = false; $('#optAna').checked = false; } saveSettings(); applyQuality(); };
+$('#optAmb').onchange = e => { settings.ambience = e.target.value; saveSettings(); applyAmbience(settings.ambience); };
+$('#optAna').onchange = e => { settings.anaglyph = e.target.checked; saveSettings(); if (settings.anaglyph && settings.quality === 'medium') { settings.quality = 'high'; $('#optGfx').value = 'high'; saveSettings(); } applyQuality(); };
 $('#optDur').onchange = e => { settings.duration = +e.target.value; saveSettings(); };
 $('#optDiff').onchange = e => { settings.difficulty = +e.target.value; saveSettings(); };
 $('#optSound').onchange = e => { settings.sound = e.target.checked; saveSettings(); if (!settings.sound) Sfx.setCrowd(0, 0.1); };

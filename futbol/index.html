@@ -133,8 +133,12 @@
       <label>Gráficos
         <select id="optGfx"><option value="high">Alta calidad</option><option value="medium">Media (más fluido)</option></select>
       </label>
-      <label class="muted" style="flex-direction:row;gap:8px;align-items:center;margin-top:18px"><input type="checkbox" id="optSound" checked> Sonido</label>
+      <label>Ambiente
+        <select id="optAmb"><option value="night">Noche</option><option value="day">Día soleado</option><option value="rain">Lluvia</option><option value="random">Aleatorio</option></select>
+      </label>
     </div>
+    <label class="muted" style="display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" id="optSound" checked> Sonido</label>
+    <label class="muted" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="optAna"> Modo 3D con gafas rojo/cian</label>
   </div>
 </div>
 
@@ -184,7 +188,6 @@
   </div>
 </div>
 
-<div id="vig"></div>
 <!-- HUD -->
 <div id="hud" class="hidden">
   <div id="score">
