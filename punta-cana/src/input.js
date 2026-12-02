@@ -1,5 +1,5 @@
 export const keys = {};
-export const mouse = { dx: 0, dy: 0, left: false, right: false, wheel: 0 };
+export const mouse = { dx: 0, dy: 0, left: false, right: false, wheel: 0, free: false };
 const pressed = new Set();
 let canvasEl = null;
 
@@ -12,7 +12,7 @@ export function initInput(canvas) {
   });
   addEventListener('keyup', (e) => { keys[e.code] = false; });
   addEventListener('mousemove', (e) => {
-    if (document.pointerLockElement === canvas) { mouse.dx += e.movementX || 0; mouse.dy += e.movementY || 0; }
+    if (document.pointerLockElement === canvas || (mouse.free && e.target === canvas)) { mouse.dx += e.movementX || 0; mouse.dy += e.movementY || 0; }
   });
   canvas.addEventListener('mousedown', (e) => {
     if (e.button === 0) { mouse.left = true; pressed.add('Mouse0'); }

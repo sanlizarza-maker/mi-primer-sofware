@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { G } from './state.js';
-import { initInput, endFrame, wasPressed, clearInput, keys } from './input.js';
+import { initInput, endFrame, wasPressed, clearInput, keys, mouse } from './input.js';
 import { buildWorld, createEnvironment, LOC, groundHeight } from './world.js';
 import { initEffects, updateEffects } from './effects.js';
 import { Player } from './player.js';
@@ -29,7 +29,7 @@ G.save = () => {
 // ---------- Renderizador ----------
 let renderer, env, clock;
 function setupRenderer() {
-  const q = localStorage.getItem('pcQuality') || 'alta';
+  let q = 'alta'; try { q = localStorage.getItem('pcQuality') || 'alta'; } catch { /* */ }
   G.quality = q;
   renderer = new THREE.WebGLRenderer({ canvas, antialias: q !== 'baja', powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, q === 'alta' ? 1.75 : q === 'media' ? 1.25 : 0.85));
@@ -50,7 +50,8 @@ function onResize() {
 }
 
 function lockPointer() {
-  try { const r = canvas.requestPointerLock && canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch { /* sin pointer lock */ }
+  if (mouse.free) return;
+  try { const r = canvas.requestPointerLock && canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { mouse.free = true; }); if (!canvas.requestPointerLock) mouse.free = true; } catch { mouse.free = true; }
 }
 
 // ---------- Tienda ----------
@@ -202,6 +203,7 @@ function startGame() {
   G.paused = false;
   lockPointer();
 }
+document.addEventListener('pointerlockerror', () => { mouse.free = true; });
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
   if (!locked && G.started && !G.uiOpen && !G.paused) { G.paused = true; $('pause').classList.remove('hidden'); clearInput(); }
@@ -239,10 +241,14 @@ function init() {
   $('playBtn').onclick = startGame;
   $('resumeBtn').onclick = startGame;
   $('shopClose').onclick = closeShop;
-  $('newBtn').onclick = () => { if (confirm('¿Borrar la partida guardada y empezar de cero?')) { localStorage.removeItem(SAVE_KEY); location.reload(); } };
+  $('newBtn').onclick = () => {
+    const b = $('newBtn');
+    if (b.dataset.sure) { try { localStorage.removeItem(SAVE_KEY); } catch { /* */ } location.reload(); }
+    else { b.dataset.sure = '1'; b.textContent = '¿Seguro? Click otra vez'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Nueva partida'; }, 3000); }
+  };
   document.querySelectorAll('[data-q]').forEach((b) => {
     if (b.dataset.q === G.quality) b.classList.add('sel');
-    b.onclick = () => { localStorage.setItem('pcQuality', b.dataset.q); location.reload(); };
+    b.onclick = () => { try { localStorage.setItem('pcQuality', b.dataset.q); } catch { /* */ } location.reload(); };
   });
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && G.uiOpen) closeShop(); });
   window.__G = G;
