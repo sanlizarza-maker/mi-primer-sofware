@@ -125,6 +125,9 @@ export function smoke(pos, dark = 0.25, size = 1) {
 export function fire(pos, size = 1) {
   fireP.emit(pos.x + rand(-0.5, 0.5) * size, pos.y, pos.z + rand(-0.5, 0.5) * size, rand(-0.3, 0.3), rand(2, 4), rand(-0.3, 0.3), rand(0.3, 0.6), size * rand(0.6, 1.1), 1, rand(0.35, 0.6), 0.1, 0.9, -0.5);
 }
+export function foam(pos, sp = 10, vx = 0, vz = 0) {
+  smokeP.emit(pos.x + rand(-0.3, 0.3), pos.y, pos.z + rand(-0.3, 0.3), vx + rand(-0.6, 0.6), rand(0.4, 1.0) + sp * 0.02, vz + rand(-0.6, 0.6), rand(0.5, 1.0), rand(0.25, 0.45) + sp * 0.008, 0.95, 0.97, 1, 0.5, 0.9, 3, 0.4);
+}
 export function exhaust(pos) {
   smokeP.emit(pos.x, pos.y, pos.z, rand(-0.3, 0.3), rand(0.2, 0.6), rand(-0.3, 0.3), 0.6, 0.25, 0.8, 0.8, 0.8, 0.25, 1.2);
 }

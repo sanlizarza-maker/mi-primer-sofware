@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { G } from './state.js';
-import { keys, mouse, wasPressed } from './input.js';
+import { keys, mouse, wasPressed, axes } from './input.js';
 import { makeHuman, animateHuman } from './models.js';
 import { groundHeight, BOUNDS, PIER, onPier, LOC } from './world.js';
 import { resolveCircle, pointInside } from './collision.js';
@@ -9,7 +9,7 @@ import { WEAPONS, fireWeapon } from './weapons.js';
 import { sfx, setEngine } from './audio.js';
 import { addCrime } from './combat.js';
 import { HUD } from './hud.js';
-import { circles } from './vehicles.js';
+import { circles, SHORE_X } from './vehicles.js';
 
 const v3 = new THREE.Vector3();
 
@@ -66,6 +66,17 @@ export class Player {
   exitVehicle() {
     const v = this.vehicle;
     if (!v) return;
+    if (v.isBoat) {
+      const nearPier = v.pos.x > PIER.x0 - 2 && v.pos.x < PIER.x1 + 2 && Math.abs(v.pos.z - PIER.z) < PIER.hw + 5;
+      if (nearPier) this.pos.set(clamp(v.pos.x, PIER.x0 + 2, PIER.x1 - 3), 0.8, PIER.z + Math.sign(v.pos.z - PIER.z || 1) * (PIER.hw - 1));
+      else if (v.pos.x < SHORE_X + 14 || v.dead) { const x = SHORE_X - 16; this.pos.set(x, groundHeight(x, v.pos.z), clamp(v.pos.z, BOUNDS.minZ, BOUNDS.maxZ)); }
+      else { HUD.hint('Acércate al muelle o a la orilla para bajarte'); return; }
+      this.vy = 0; this.heading = v.heading;
+      v.driver = null; this.vehicle = null; this.root.visible = true;
+      if (v.parts.rider) v.parts.rider.visible = false;
+      sfx('door', 0.6); setEngine(false, 0);
+      return;
+    }
     const sh = Math.sin(v.heading), ch = Math.cos(v.heading);
     const side = v.isPlane ? 3.2 : v.spec.W / 2 + 0.9;
     this.pos.set(v.pos.x + ch * side, v.pos.y, v.pos.z - sh * side);
@@ -96,7 +107,7 @@ export class Player {
 
     if (wasPressed('KeyF') || wasPressed('Enter')) {
       if (this.vehicle) {
-        if (this.vehicle.speed < 12 || this.vehicle.isPlane) this.exitVehicle();
+        if (this.vehicle.speed < 12 || this.vehicle.isPlane || this.vehicle.dead) this.exitVehicle();
         else HUD.hint('Frena para bajarte');
       } else {
         const v = this.nearestVehicle();
@@ -115,16 +126,16 @@ export class Player {
     if (v.isPlane) {
       c = {
         throttle: (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0),
-        pitch: (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0),
-        roll: (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0),
+        pitch: clamp((keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0) - axes.y, -1, 1),
+        roll: clamp((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + axes.x, -1, 1),
         yaw: (keys.KeyE ? 1 : 0) - (keys.KeyQ ? 1 : 0),
         brake: !!keys.Space,
       };
       setEngine(!v.dead, v.throttle, true);
     } else {
       c = {
-        throttle: (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0),
-        steer: (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0),
+        throttle: clamp((keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - axes.y * 1.25, -1, 1),
+        steer: clamp((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + axes.x * 1.2, -1, 1),
         handbrake: !!keys.Space,
       };
       setEngine(!v.dead, Math.min(1, Math.abs(v.fwdSpeed()) / v.spec.maxSpeed) * 0.9 + (c.throttle ? 0.1 : 0));
@@ -165,14 +176,15 @@ export class Player {
     this.punchT = (this.punchT || 0) - dt;
 
     // movimiento
-    const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
-    const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    const f = clamp((keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - axes.y, -1, 1);
+    const r = clamp((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + axes.x, -1, 1);
+    const stick = Math.hypot(axes.x, axes.y);
     const sy = Math.sin(this.camYaw), cy = Math.cos(this.camYaw);
     let mx = sy * f - cy * r, mz = cy * f + sy * r;
     const ml = Math.hypot(mx, mz);
     this.moving = ml > 0.01;
-    const sprint = keys.ShiftLeft || keys.ShiftRight;
-    const speed = this.aiming ? 2.6 : sprint ? 8.5 : 4.2;
+    const sprint = keys.ShiftLeft || keys.ShiftRight || stick > 0.92;
+    const speed = (this.aiming ? 2.6 : sprint ? 8.5 : 4.2) * (stick > 0.05 && stick < 0.92 ? Math.max(0.45, stick) : 1);
     if (this.moving) {
       mx /= ml; mz /= ml;
       this.pos.x += mx * speed * dt; this.pos.z += mz * speed * dt;
@@ -216,6 +228,8 @@ export class Player {
       if (d < 0.75 && d > 0.001) { const push = (0.75 - d) / 2; this.pos.x += (dx / d) * push; this.pos.z += (dz / d) * push; p.pos.x -= (dx / d) * push; p.pos.z -= (dz / d) * push; }
     }
     // límites
+    // en el muelle: no caerse por los lados (se mantiene dentro del muelle)
+    if (this.pos.x > BOUNDS.maxX && this.pos.x < PIER.x1 && Math.abs(this.pos.z - PIER.z) < PIER.hw + 1.5) this.pos.z = clamp(this.pos.z, PIER.z - PIER.hw + 0.5, PIER.z + PIER.hw - 0.5);
     const pierOk = onPier(this.pos.x, this.pos.z);
     this.pos.x = clamp(this.pos.x, BOUNDS.minX, pierOk ? PIER.x1 - 2 : BOUNDS.maxX);
     this.pos.z = clamp(this.pos.z, BOUNDS.minZ, BOUNDS.maxZ);
@@ -226,7 +240,7 @@ export class Player {
     if (!this.moving) { this.m.legL.rotation.x *= 0.8; this.m.legR.rotation.x *= 0.8; }
     if (this.punchT > 0) this.m.armR.rotation.x = -Math.PI / 2 * Math.sin((this.punchT / 0.25) * Math.PI);
     this.m.gun.visible = !w.melee;
-    this.m.gun.scale.set(w.id === 'pistol' ? 0.07 : 0.09, w.id === 'pistol' ? 0.3 : 0.6, 0.12);
+    this.m.gun.scale.set(w.id === 'pistol' ? 0.06 : 0.08, w.id === 'pistol' ? 0.24 : 0.55, 0.11);
   }
 
   startReload() {
@@ -254,7 +268,7 @@ export class Player {
     let tx, ty, tz, dist, side = 0;
     if (v) {
       tx = v.pos.x; ty = v.pos.y + (v.isPlane ? 2.5 : 1.5); tz = v.pos.z;
-      dist = v.isPlane ? 15 : 7.2 + v.speed * 0.025;
+      dist = v.isPlane ? 15 : (v.isBoat ? v.spec.L * 0.6 + 5 : 7.2) + v.speed * 0.025;
       if (this.camIdle > 1.2) {
         const target = v.isPlane ? v.heading : (v.fwdSpeed() < -2 ? wrapAngle(v.heading + Math.PI) : v.heading);
         this.camYaw = wrapAngle(this.camYaw + wrapAngle(target - this.camYaw) * Math.min(1, dt * 3));

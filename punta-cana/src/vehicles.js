@@ -1,22 +1,27 @@
 import * as THREE from 'three';
 import { G } from './state.js';
-import { makeCarModel, makePlaneModel, CAR_SPECS, burntMat, headMat } from './models.js';
-import { groundHeight, BOUNDS, PIER, WATER_Y } from './world.js';
+import { makeCarModel, makePlaneModel, makeBoatModel, CAR_SPECS, burntMat, headMat } from './models.js';
+import { groundHeight, BOUNDS, PIER, WATER_Y, waterUniforms } from './world.js';
 import { resolveCircle, pointInside } from './collision.js';
 import { clamp, wrapAngle, lerp } from './util.js';
 import { sfx } from './audio.js';
-import { smoke, fire, sparks, exhaust } from './effects.js';
+import { smoke, fire, sparks, exhaust, foam } from './effects.js';
 import { explodeAt, addCrime, camVolume } from './combat.js';
 
 const res = { hit: false, nx: 0, nz: 0 };
 const tmp = { x: 0, z: 0 };
+// Mismas olas que el shader del agua
+export function waveH(x, z, t) {
+  return Math.sin(x * 0.045 + t * 1.1) * 0.22 + Math.sin(z * 0.06 - t * 0.9) * 0.16 + Math.sin((x + z) * 0.11 + t * 1.7) * 0.07 + Math.sin((x - z) * 0.21 + t * 2.3) * 0.03;
+}
+export const SHORE_X = 506; // a partir de aquí el agua es navegable
 
 export class Vehicle {
   constructor(key, x, z, h, opts = {}) {
-    this.key = key; this.spec = CAR_SPECS[key]; this.isPlane = !!this.spec.plane;
-    this.parts = this.isPlane ? makePlaneModel() : makeCarModel(this.spec, opts.color);
+    this.key = key; this.spec = CAR_SPECS[key]; this.isPlane = !!this.spec.plane; this.isBoat = !!this.spec.boat;
+    this.parts = this.isPlane ? makePlaneModel() : this.isBoat ? makeBoatModel(this.spec, opts.color) : makeCarModel(this.spec, opts.color);
     this.root = this.parts.root; this.root.userData.entity = this;
-    this.pos = new THREE.Vector3(x, groundHeight(x, z), z);
+    this.pos = new THREE.Vector3(x, this.isBoat ? WATER_Y : groundHeight(x, z), z);
     this.heading = h; this.vel = new THREE.Vector3();
     this.steer = 0; this.hp = this.spec.hp; this.maxHp = this.spec.hp;
     this.dead = false; this.burn = -1; this.driver = null; this.ai = null; this.deadTime = 0;
@@ -30,7 +35,7 @@ export class Vehicle {
   fwdSpeed() { return this.vel.x * Math.sin(this.heading) + this.vel.z * Math.cos(this.heading); }
 
   update(dt, c) {
-    if (this.isPlane) this.updatePlane(dt, c); else this.updateCar(dt, c);
+    if (this.isPlane) this.updatePlane(dt, c); else if (this.isBoat) this.updateBoat(dt, c); else this.updateCar(dt, c);
     this.updateDamage(dt);
     this.sync();
   }
@@ -76,6 +81,67 @@ export class Vehicle {
     }
   }
 
+
+  updateBoat(dt, c) {
+    const s = this.spec;
+    const sh = Math.sin(this.heading), ch = Math.cos(this.heading);
+    let vf = this.vel.x * sh + this.vel.z * ch;
+    let vr = this.vel.x * -ch + this.vel.z * sh;
+    const thr = this.dead || !c ? 0 : c.throttle;
+    if (thr > 0) vf += s.accel * thr * Math.max(0, 1 - vf / s.maxSpeed) * dt;
+    else if (thr < 0) { if (vf > 0.5) vf += s.brake * thr * dt; else if (vf > -6) vf += s.accel * 0.4 * thr * dt; }
+    // resistencia del agua
+    vf -= vf * (0.35 + (c && c.handbrake ? 1.6 : 0)) * dt;
+    vr *= Math.exp(-s.grip * dt);
+    const shallow = this.pos.x < SHORE_X + 8;
+    if (shallow) { vf *= Math.exp(-1.5 * dt); }
+    const target = (c && !this.dead ? c.steer : 0);
+    this.steer += (target - this.steer) * Math.min(1, dt * 5);
+    const yaw = this.steer * s.steer * Math.min(1, Math.abs(vf) / 5) * Math.sign(vf || 1) * (1.15 - 0.4 * Math.min(1, Math.abs(vf) / s.maxSpeed));
+    // al girar la popa derrapa hacia fuera
+    vr += yaw * vf * 0.08 * dt;
+    this.heading = wrapAngle(this.heading - yaw * dt);
+    this.vel.x = sh * vf - ch * vr; this.vel.z = ch * vf + sh * vr;
+    this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
+    this.collideStatic();
+    this.collidePier();
+    // flotación sobre las olas
+    const t = waterUniforms.uTime.value, hl = s.L * 0.4, hw = s.W * 0.45;
+    const hF = waveH(this.pos.x + sh * hl, this.pos.z + ch * hl, t), hB = waveH(this.pos.x - sh * hl, this.pos.z - ch * hl, t);
+    const hR = waveH(this.pos.x - ch * hw, this.pos.z + sh * hw, t), hL = waveH(this.pos.x + ch * hw, this.pos.z - sh * hw, t);
+    const plane = Math.min(1, Math.max(0, vf) / (s.maxSpeed * 0.5));
+    const ty = WATER_Y + (hF + hB + hR + hL) / 4 - s.draft + plane * 0.12 - (this.dead ? Math.min(2.5, this.deadTime * 0.25) : 0);
+    this.pos.y = lerp(this.pos.y, ty, Math.min(1, dt * 6));
+    const bow = -plane * (1 - plane * 0.5) * 0.16;
+    this.tilt = lerp(this.tilt, Math.atan2(hB - hF, hl * 2) + bow, Math.min(1, dt * 5));
+    this.lean = lerp(this.lean, Math.atan2(hR - hL, hw * 2) * 0.8 + clamp(yaw * vf * 0.012, -0.3, 0.3), Math.min(1, dt * 5));
+    // estela
+    const sp = Math.abs(vf);
+    if (sp > 3 && !this.dead && Math.random() < Math.min(0.8, sp / 15) * (this.driver === 'player' ? 1 : 0.4)) {
+      const bx = this.pos.x - sh * s.L * 0.5, bz = this.pos.z - ch * s.L * 0.5;
+      foam({ x: bx, y: WATER_Y + 0.15, z: bz }, sp, -sh * sp * 0.15, -ch * sp * 0.15);
+      if (sp > 12 && Math.random() < 0.5) for (const sg of [-1, 1]) foam({ x: this.pos.x + sh * s.L * 0.3 + ch * sg * s.W * 0.55, y: WATER_Y + 0.1, z: this.pos.z + ch * s.L * 0.3 - sh * sg * s.W * 0.55 }, sp * 0.5, ch * sg * 2, -sh * sg * 2);
+    }
+    if (this.parts.rider) this.parts.rider.visible = this.driver === 'player';
+  }
+
+  collidePier() {
+    for (const cc of circles(this)) {
+      const r = cc.r;
+      if (cc.x < PIER.x0 - r || cc.x > PIER.x1 + r || Math.abs(cc.z - PIER.z) > PIER.hw + r) continue;
+      let px = 0, pz = 0;
+      if (cc.x > PIER.x1) px = PIER.x1 + r - cc.x;
+      else { const sg = cc.z > PIER.z ? 1 : -1; pz = PIER.z + sg * (PIER.hw + r) - cc.z; }
+      this.pos.x += px; this.pos.z += pz;
+      const l = Math.hypot(px, pz) || 1, nx = px / l, nz = pz / l;
+      const vn = this.vel.x * nx + this.vel.z * nz;
+      if (vn < 0) {
+        this.vel.x -= 1.4 * vn * nx; this.vel.z -= 1.4 * vn * nz;
+        if (-vn > 7) { this.damage((-vn - 7) * 10, this.driver === 'player' ? 'self' : null); sfx('crash', camVolume(this.pos.x, this.pos.y, this.pos.z) * 0.6); }
+      }
+    }
+  }
+
   collideStatic() {
     const sh = Math.sin(this.heading), ch = Math.cos(this.heading);
     const off = this.spec.L * 0.27, r = this.spec.W * 0.55;
@@ -89,18 +155,19 @@ export class Vehicle {
     }
     // límites del mapa
     const onP = this.pos.x > PIER.x0 && Math.abs(this.pos.z - PIER.z) < PIER.hw;
-    const maxX = onP ? PIER.x1 - 3 : BOUNDS.maxX;
+    const B = this.isBoat ? { minX: SHORE_X, maxX: 1500, minZ: -1500, maxZ: 1500 } : BOUNDS;
+    const maxX = this.isBoat ? B.maxX : onP ? PIER.x1 - 3 : BOUNDS.maxX;
     if (this.pos.x > maxX) { this.pos.x = maxX; nx -= 1; hit = true; }
-    if (this.pos.x < BOUNDS.minX) { this.pos.x = BOUNDS.minX; nx += 1; hit = true; }
-    if (this.pos.z > BOUNDS.maxZ) { this.pos.z = BOUNDS.maxZ; nz -= 1; hit = true; }
-    if (this.pos.z < BOUNDS.minZ) { this.pos.z = BOUNDS.minZ; nz += 1; hit = true; }
+    if (this.pos.x < B.minX) { this.pos.x = B.minX; nx += 1; hit = true; }
+    if (this.pos.z > B.maxZ) { this.pos.z = B.maxZ; nz -= 1; hit = true; }
+    if (this.pos.z < B.minZ) { this.pos.z = B.minZ; nz += 1; hit = true; }
     if (hit) {
       const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
       const vn = this.vel.x * nx + this.vel.z * nz;
       if (vn < 0) {
         this.vel.x -= 1.3 * vn * nx; this.vel.z -= 1.3 * vn * nz;
         this.vel.x *= 0.9; this.vel.z *= 0.9;
-        if (-vn > 7) {
+        if (-vn > (this.isBoat && this.pos.x < SHORE_X + 1 ? 99 : 7)) {
           this.damage((-vn - 7) * 14, this.driver === 'player' ? 'self' : null);
           sfx('crash', camVolume(this.pos.x, this.pos.y, this.pos.z) * Math.min(1, -vn / 25));
           sparks({ x: this.pos.x - nx * 2, y: this.pos.y + 0.6, z: this.pos.z - nz * 2 }, 10);
@@ -202,6 +269,7 @@ export class Vehicle {
     if (this.dead) return;
     this.dead = true; this.hp = 0; this.burn = -1; this.deadTime = 0;
     if (this.parts.bodyMesh) this.parts.bodyMesh.material = burntMat;
+    if (this.parts.rider) this.parts.rider.visible = false;
     this.vel.x *= 0.3; this.vel.z *= 0.3;
     if (this.spec.police && this.lastHitBy === 'player') addCrime(2);
     const src = this.lastHitBy === 'player' || this.driver === 'player' ? 'player' : null;
@@ -217,6 +285,7 @@ export class Vehicle {
     }
     this.root.rotation.set(0, this.heading, 0);
     this.parts.body.rotation.set(this.tilt, 0, this.lean);
+    if (this.isBoat) return;
     for (const w of this.parts.wheels) {
       w.spin.rotation.x = this.wheelSpin;
       if (w.front) w.pivot.rotation.y = -this.steer;

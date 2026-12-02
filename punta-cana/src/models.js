@@ -74,10 +74,12 @@ export const CAR_SPECS = {
   taxi: { name: 'Taxi Turístico', profile: 'sedan', color: 0xf2c200, maxSpeed: 50, accel: 11, brake: 24, grip: 7.5, steer: 0.55, hp: 800, W: 1.85, taxi: true },
   police: { name: 'Patrulla', profile: 'sedan', color: 0xf4f6f8, maxSpeed: 76, accel: 18, brake: 32, grip: 9, steer: 0.55, hp: 1100, W: 1.9, police: true },
   plane: { name: 'Avioneta Cessa 172', plane: true, hp: 700, thrust: 9.5, stall: 20, maxSpeed: 60 },
+  lancha: { name: 'Lancha Caribe 32', boat: true, color: 0xffffff, maxSpeed: 38, accel: 9, brake: 10, grip: 2.2, steer: 0.9, hp: 900, L: 7.2, W: 2.6, draft: 0.25 },
+  jetski: { name: 'Moto Acuática', boat: true, color: 0xff3b30, maxSpeed: 31, accel: 13, brake: 12, grip: 3.2, steer: 1.35, hp: 400, L: 3.2, W: 1.2, draft: 0.12 },
 };
 for (const k in CAR_SPECS) {
   const s = CAR_SPECS[k];
-  if (s.plane) continue;
+  if (s.plane || s.boat) continue;
   const p = PROFILES[s.profile];
   const xs = p.pts.map((q) => q[0]);
   s.L = Math.max(...xs) - Math.min(...xs);
@@ -254,43 +256,193 @@ export function makeBoat(color = 0xffffff) {
   return g;
 }
 
+
+// ---------- Lanchas y motos acuáticas ----------
+// Casco en V a partir de estaciones (z = largo, ancho y profundidad por estación)
+function hullGeometry(L, W, H, D) {
+  const N = 14, pos = [], idx = [];
+  const ring = 5;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N; // 0 popa, 1 proa
+    const z = -L / 2 + t * L;
+    const hw = (W / 2) * (t < 0.55 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - 0.55) / 0.45) ** 2)));
+    const deck = H + Math.max(0, t - 0.6) * 0.5;
+    const keel = -D * (0.75 + 0.25 * t) + Math.max(0, t - 0.8) * D * 2.6;
+    pos.push(-hw, deck, z, -hw * 0.82, keel * 0.25, z, 0, keel, z, hw * 0.82, keel * 0.25, z, hw, deck, z);
+  }
+  for (let i = 0; i < N; i++) for (let k = 0; k < ring - 1; k++) {
+    const a = i * ring + k, b = a + 1, c = a + ring, d = c + 1;
+    idx.push(a, b, c, b, d, c);
+  }
+  // espejo de popa
+  idx.push(0, 2, 1, 0, 4, 2, 2, 4, 3);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  const ng = g.toNonIndexed(); ng.computeVertexNormals();
+  return ng;
+}
+function deckGeometry(L, W, H) {
+  const s = new THREE.Shape(), N = 12;
+  const pts = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, z = -L / 2 + t * L;
+    const hw = (W / 2) * (t < 0.55 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - 0.55) / 0.45) ** 2)));
+    pts.push([hw, z]);
+  }
+  s.moveTo(-pts[0][0], pts[0][1]);
+  for (const [hw, z] of pts) s.lineTo(-hw * 0.96, z);
+  for (let i = pts.length - 1; i >= 0; i--) s.lineTo(pts[i][0] * 0.96, pts[i][1]);
+  const g = new THREE.ShapeGeometry(s).rotateX(Math.PI / 2);
+  g.translate(0, H - 0.02, 0);
+  return g;
+}
+const hullCache = {};
+export function makeBoatModel(spec, color) {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const key = spec.L + '_' + spec.W;
+  const jet = spec.L < 4;
+  const H = jet ? 0.45 : 0.9, D = jet ? 0.35 : 0.7;
+  if (!hullCache[key]) hullCache[key] = { hull: hullGeometry(spec.L, spec.W, H, D), deck: deckGeometry(spec.L, spec.W, H) };
+  const paint = paintMat(color ?? spec.color);
+  const hull = new THREE.Mesh(hullCache[key].hull, paint); hull.castShadow = true; body.add(hull);
+  const deckMat = jet ? stdMat(0x1b1f24, { roughness: 0.6 }) : stdMat(0xd8c3a0, { roughness: 0.8 });
+  const deck = new THREE.Mesh(hullCache[key].deck, deckMat); body.add(deck);
+  const stripe = stdMat(jet ? 0x111111 : 0x0b5fa5, { roughness: 0.4 });
+  const dark = stdMat(0x15181c, { roughness: 0.5, metalness: 0.3 });
+  const white = stdMat(0xf4f4f4, { roughness: 0.35 });
+  if (jet) {
+    const top = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 1.2, 4, 10).rotateX(Math.PI / 2), paint); top.scale.set(1, 0.55, 1); top.position.set(0, 0.55, 0.3); top.castShadow = true; body.add(top);
+    const seat = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.9, 4, 8).rotateX(Math.PI / 2), dark); seat.position.set(0, 0.82, -0.45); body.add(seat);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.5), dark); col.position.set(0, 0.95, 0.45); col.rotation.x = -0.5; body.add(col);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.8).rotateZ(Math.PI / 2), dark); bar.position.set(0, 1.18, 0.58); body.add(bar);
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.3).rotateX(Math.PI / 2), dark); nozzle.position.set(0, 0.15, -spec.L / 2); body.add(nozzle);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(spec.W * 0.98, 0.08, spec.L * 0.6), stripe); band.position.set(0, 0.32, 0.1); body.add(band);
+  } else {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(spec.W * 1.005, 0.14, spec.L * 0.62), stripe); band.position.set(0, 0.55, -0.6); body.add(band);
+    const cons = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 0.9), white); cons.position.set(0, H + 0.45, 0.4); cons.castShadow = true; body.add(cons);
+    const ws = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.5, 0.05), glassMat); ws.position.set(0, H + 1.1, 0.75); ws.rotation.x = -0.45; body.add(ws);
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 6, 16), dark); wheel.position.set(0.35, H + 1.0, -0.08); wheel.rotation.x = -0.6; body.add(wheel);
+    for (const x of [-0.5, 0.5]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.5, 0.55), stdMat(0xeeeeee, { roughness: 0.8 })); st.position.set(x, H + 0.25, -0.5); body.add(st); }
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(spec.W * 0.85, 0.45, 0.8), stdMat(0x2a9d8f, { roughness: 0.8 })); bench.position.set(0, H + 0.22, -spec.L / 2 + 0.9); body.add(bench);
+    const motor = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 0.55), dark); motor.position.set(0, H + 0.1, -spec.L / 2 - 0.25); motor.castShadow = true; body.add(motor);
+    const cowl = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.3, 0.62), white); cowl.position.set(0, H + 0.6, -spec.L / 2 - 0.25); body.add(cowl);
+    const rail = stdMat(0xcfd6dc, { metalness: 0.9, roughness: 0.25 });
+    for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, spec.L * 0.32).rotateX(Math.PI / 2), rail); r.position.set(sx * spec.W * 0.4, H + 0.35, spec.L * 0.22); body.add(r); }
+  }
+  // conductor (visible solo cuando lo maneja el jugador)
+  const rider = makeHuman({ shirt: 0x1f9e89, pants: 0xe9dcc0, skin: 0x8d5524, hair: 0x111111, cap: 0xffffff, female: false, shorts: false });
+  rider.legL.rotation.x = rider.legR.rotation.x = jet ? -1.3 : -1.45;
+  rider.kneeL.rotation.x = rider.kneeR.rotation.x = jet ? 1.5 : 1.45;
+  rider.armL.rotation.x = rider.armR.rotation.x = -0.9;
+  rider.foreL.rotation.x = rider.foreR.rotation.x = -0.5;
+  if (jet) rider.root.position.set(0, 0.05, -0.35); else rider.root.position.set(0.4, H - 0.45, -0.55);
+  rider.root.visible = false; body.add(rider.root);
+  return { root, body, bodyMesh: hull, wheels: [], rider: rider.root, color };
+}
+
 // ---------- Personas ----------
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const SKINS = [0x8d5524, 0xc68642, 0xe0ac69, 0x5c3a21, 0xf1c27d, 0x3d2210, 0xa0673a];
-const SHIRTS = [0xffffff, 0x2a9d8f, 0xe76f51, 0xf4a261, 0x264653, 0xe9c46a, 0x3a86ff, 0xff006e, 0x8338ec, 0x06d6a0, 0xffbe0b];
-const PANTS = [0x1d3557, 0x3d405b, 0xc2b280, 0x222222, 0x6b705c, 0xf1faee];
+const SHIRTS = [0xffffff, 0x2a9d8f, 0xe76f51, 0xf4a261, 0x264653, 0xe9c46a, 0x3a86ff, 0xff006e, 0x8338ec, 0x06d6a0, 0xffbe0b, 0xd62828];
+const PANTS = [0x1d3557, 0x3d405b, 0xc2b280, 0x222222, 0x6b705c, 0xf1faee, 0x2b4c7e];
 const HAIRS = [0x111111, 0x2b1b0f, 0x4a2c17, 0x8a6a3a, 0x222222];
+const SHOES = [0x111111, 0xffffff, 0x6b4a2b, 0xd62828, 0x1d3557];
+export const humanMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 });
+const _c = new THREE.Color();
+// Pieza con color por vértice, lista para unir
+function piece(geo, color, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 0) {
+  const g = (geo.index ? geo.toNonIndexed() : geo.clone());
+  g.deleteAttribute('uv');
+  const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, 0)), new THREE.Vector3(sx, sy, sz));
+  g.applyMatrix4(m);
+  _c.setHex(color);
+  const n = g.attributes.position.count, col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+const G_ = {
+  cap: (r, l) => new THREE.CapsuleGeometry(r, l, 3, 8),
+  sph: (r) => new THREE.SphereGeometry(r, 12, 9),
+  hair: (r) => new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+  cyl: (a, b, h) => new THREE.CylinderGeometry(a, b, h, 10),
+  box: () => unitBox,
+};
+function seg(parts, parent, x, y, z) {
+  const pivot = new THREE.Group(); pivot.position.set(x, y, z); parent.add(pivot);
+  const mesh = new THREE.Mesh(mergeGeometries(parts), humanMat);
+  mesh.castShadow = true; pivot.add(mesh); pivot.userData.mesh = mesh;
+  return pivot;
+}
 
 export function makeHuman(o = {}) {
   const shirt = o.shirt ?? pick(SHIRTS), pants = o.pants ?? pick(PANTS);
-  const skin = o.skin ?? pick(SKINS), hair = o.hair ?? pick(HAIRS);
+  const skin = o.skin ?? pick(SKINS), hair = o.hair ?? pick(HAIRS), shoe = o.shoe ?? pick(SHOES);
+  const female = o.female ?? Math.random() < 0.45;
+  const shorts = o.shorts ?? Math.random() < 0.4;
+  const sleeveless = !female && Math.random() < 0.2;
   const root = new THREE.Group();
-  const mk = (w, h, d, color, x, y, z, parent) => {
-    const m = new THREE.Mesh(unitBox, stdMat(color));
-    m.scale.set(w, h, d); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+  const sc = female ? 0.94 : 1;
+  // torso + cabeza
+  const tp = [
+    piece(G_.box(), pants, 0, 0.04, 0, 0.34, 0.2, 0.22),
+    piece(G_.cyl(female ? 0.18 : 0.21, female ? 0.15 : 0.17, 0.56), shirt, 0, 0.38, 0, 1, 1, 0.66),
+    piece(G_.sph(0.2), shirt, 0, 0.6, 0, 1.12, 0.4, 0.62),
+    piece(G_.cyl(0.055, 0.06, 0.12), skin, 0, 0.7, 0),
+    piece(G_.sph(0.125), skin, 0, 0.85, 0.005, 0.95, 1.12, 1),
+    piece(G_.sph(0.018), 0x111111, 0.045, 0.875, 0.112),
+    piece(G_.sph(0.018), 0x111111, -0.045, 0.875, 0.112),
+    piece(G_.box(), skin, 0, 0.845, 0.125, 0.03, 0.05, 0.04),
+    piece(G_.hair(0.133), hair, 0, 0.865, -0.005, 1, 1.05, 1.03),
+  ];
+  if (female) {
+    tp.push(piece(G_.box(), hair, 0, 0.76, -0.08, 0.22, 0.3, 0.08));
+    tp.push(piece(G_.sph(0.11), shirt, 0.07, 0.5, 0.1, 0.8, 0.8, 0.6), piece(G_.sph(0.11), shirt, -0.07, 0.5, 0.1, 0.8, 0.8, 0.6));
+  }
+  if (o.cap) { tp.push(piece(G_.cyl(0.14, 0.14, 0.07), o.cap, 0, 0.95, 0), piece(G_.box(), o.cap, 0, 0.925, 0.13, 0.22, 0.025, 0.14)); }
+  const torso = seg(tp, root, 0, 0.95, 0);
+  torso.scale.setScalar(sc);
+  // brazos
+  const arm = (sx) => {
+    const up = [piece(G_.cap(0.052, 0.2), sleeveless ? skin : skin, 0, -0.14, 0), piece(G_.sph(0.075), sleeveless ? skin : shirt, 0, -0.02, 0, 1, 1.1, 1)];
+    if (!sleeveless) up.push(piece(G_.cyl(0.068, 0.062, 0.14), shirt, 0, -0.08, 0));
+    const u = seg(up, torso, sx * (female ? 0.21 : 0.245), 0.58, 0);
+    const f = seg([piece(G_.cap(0.045, 0.19), skin, 0, -0.12, 0), piece(G_.sph(0.05), skin, 0, -0.27, 0.01, 0.9, 1.1, 0.8)], u, 0, -0.29, 0);
+    return { u, f };
   };
-  const legL = new THREE.Group(); legL.position.set(0.12, 0.95, 0); root.add(legL);
-  mk(0.21, 0.95, 0.25, pants, 0, -0.47, 0, legL);
-  const legR = new THREE.Group(); legR.position.set(-0.12, 0.95, 0); root.add(legR);
-  mk(0.21, 0.95, 0.25, pants, 0, -0.47, 0, legR);
-  const torso = new THREE.Group(); torso.position.y = 0.95; root.add(torso);
-  mk(0.5, 0.64, 0.28, shirt, 0, 0.33, 0, torso);
-  mk(0.26, 0.28, 0.27, skin, 0, 0.82, 0, torso);
-  mk(0.28, 0.09, 0.29, hair, 0, 0.99, -0.01, torso);
-  const armL = new THREE.Group(); armL.position.set(0.33, 0.6, 0); torso.add(armL);
-  mk(0.14, 0.64, 0.16, skin, 0, -0.3, 0, armL);
-  const armR = new THREE.Group(); armR.position.set(-0.33, 0.6, 0); torso.add(armR);
-  mk(0.14, 0.64, 0.16, skin, 0, -0.3, 0, armR);
-  const gun = mk(0.07, 0.3, 0.12, 0x111111, 0, -0.62, 0.06, armR);
-  gun.visible = false;
-  if (o.cap) mk(0.3, 0.08, 0.36, o.cap, 0, 1.04, 0.04, torso);
-  return { root, legL, legR, armL, armR, torso, gun };
+  const aL = arm(1), aR = arm(-1);
+  // piernas
+  const leg = (sx) => {
+    const t = seg([piece(G_.cap(0.078, 0.3), pants, 0, -0.22, 0)], root, sx * 0.1, 0.95, 0);
+    const legCol = shorts ? skin : pants;
+    const sp = [piece(G_.cap(0.062, 0.32), legCol, 0, -0.2, 0), piece(G_.box(), shoe, 0, -0.44, 0.045, 0.12, 0.08, 0.26)];
+    if (shorts) sp.push(piece(G_.cyl(0.082, 0.08, 0.06), pants, 0, -0.01, 0));
+    const k = seg(sp, t, 0, -0.45, 0);
+    return { t, k };
+  };
+  const lL = leg(1), lR = leg(-1);
+  const gun = new THREE.Mesh(unitBox, stdMat(0x111111, { metalness: 0.6, roughness: 0.4 }));
+  gun.scale.set(0.07, 0.3, 0.12); gun.position.set(0, -0.3, 0.05); gun.castShadow = true; gun.visible = false;
+  aR.f.add(gun);
+  const meshes = [];
+  root.traverse((c) => { if (c.isMesh && c !== gun) meshes.push(c); });
+  return {
+    root, torso, gun, legL: lL.t, legR: lR.t, kneeL: lL.k, kneeR: lR.k, armL: aL.u, armR: aR.u, foreL: aL.f, foreR: aR.f,
+    dispose() { for (const m of meshes) m.geometry.dispose(); },
+  };
 }
 
 export function animateHuman(m, phase, amp, aiming) {
   const s = Math.sin(phase) * amp;
   m.legL.rotation.x = s;
   m.legR.rotation.x = -s;
+  m.kneeL.rotation.x = Math.max(0, -Math.cos(phase)) * amp * 1.3;
+  m.kneeR.rotation.x = Math.max(0, Math.cos(phase)) * amp * 1.3;
   m.armL.rotation.x = -s * 0.8;
-  m.armR.rotation.x = aiming ? -Math.PI / 2 : s * 0.8;
+  m.foreL.rotation.x = -0.25 - amp * 0.4;
+  if (aiming) { m.armR.rotation.x = -Math.PI / 2; m.foreR.rotation.x = 0; }
+  else { m.armR.rotation.x = s * 0.8; m.foreR.rotation.x = -0.25 - amp * 0.4; }
+  m.torso.rotation.y = s * 0.12;
+  m.torso.position.y = 0.95 + Math.abs(Math.cos(phase)) * amp * 0.04;
 }

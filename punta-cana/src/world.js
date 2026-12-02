@@ -41,7 +41,7 @@ export function groundHeight(x, z) {
   if (x <= BEACH_X) return 0;
   return -(x - BEACH_X) * (3 / 160);
 }
-export function onPier(x, z) { return x > PIER.x0 && x < PIER.x1 - 2 && Math.abs(z - PIER.z) < PIER.hw - 0.5; }
+export function onPier(x, z) { return x > PIER.x0 && x < PIER.x1 - 2 && Math.abs(z - PIER.z) <= PIER.hw - 0.5; }
 export function isOnRoad(x, z, m = 0) {
   const h = RH + m;
   for (const r of ROADS) {
@@ -179,7 +179,7 @@ function makeMaterials() {
     lawn: new THREE.MeshStandardMaterial({ map: T.lawn, roughness: 1 }),
     parking: new THREE.MeshStandardMaterial({ map: T.parking, roughness: 0.9 }),
     runway: new THREE.MeshStandardMaterial({ map: T.runway, roughness: 0.9 }),
-    pool: new THREE.MeshStandardMaterial({ map: T.pool, roughness: 0.05, metalness: 0.1, emissive: 0x0a4d66, emissiveIntensity: 0.25 }),
+    pool: new THREE.MeshStandardMaterial({ map: T.pool, roughness: 0.45, metalness: 0.1, emissive: 0x0a4d66, emissiveIntensity: 0.25 }),
     cRed: new THREE.MeshStandardMaterial({ color: 0xa83224, roughness: 0.7, metalness: 0.3 }),
     cBlue: new THREE.MeshStandardMaterial({ color: 0x1f4e8c, roughness: 0.7, metalness: 0.3 }),
     cGreen: new THREE.MeshStandardMaterial({ color: 0x2d6a3e, roughness: 0.7, metalness: 0.3 }),
@@ -483,10 +483,16 @@ export function buildWorld() {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 4), MATS.wood); post.position.set(x, -1, PIER.z + s * (PIER.hw - 0.2)); scene.add(post);
   }
   G.boats = [];
-  for (const [x, z, rot, col] of [[520, 510, 0.0, 0xffffff], [565, 531, Math.PI, 0xf2f2f2], [500, 531, Math.PI, 0x111827]]) {
+  for (const [x, z, rot, col] of [[592, 507, 0.0, 0xffffff], [588, 533, Math.PI, 0x111827]]) {
     const b = makeBoat(col); b.position.set(x, WATER_Y - 0.4, z); b.rotation.y = rot + Math.PI / 2; scene.add(b); G.boats.push(b);
     addBox(x - 6, z - 2, x + 6, z + 2, 3);
   }
+  // lanchas y motos acuáticas manejables
+  parkingSpots.push(
+    { x: 530, z: 513.8, h: Math.PI / 2, spec: 'lancha' }, { x: 548, z: 514.8, h: Math.PI / 2, spec: 'jetski' },
+    { x: 534, z: 526.2, h: Math.PI / 2, spec: 'lancha' }, { x: 556, z: 525.2, h: Math.PI / 2, spec: 'jetski' },
+    { x: 512, z: -205, h: Math.PI / 2, spec: 'jetski' }, { x: 514, z: 262, h: Math.PI / 2, spec: 'jetski' }, { x: 516, z: -430, h: Math.PI / 2, spec: 'lancha' },
+  );
 
   flush(flatAcc, { shadow: false, hit: true });
   flush(acc, { shadow: true, hit: true });
@@ -617,14 +623,16 @@ export function createEnvironment(renderer) {
   const scene = G.scene;
   const sky = new Sky(); sky.scale.setScalar(3000); scene.add(sky);
   sky.material.uniforms.skyGain = { value: 0.5 };
-  sky.material.fragmentShader = 'uniform float skyGain;\n' + sky.material.fragmentShader.replace('gl_FragColor = vec4( texColor, 1.0 );', 'gl_FragColor = vec4( texColor * skyGain, 1.0 );');
+  sky.material.fragmentShader = 'uniform float skyGain;\n' + sky.material.fragmentShader.replace('gl_FragColor = vec4( texColor, 1.0 );', 'gl_FragColor = vec4( min( texColor * skyGain, vec3( 1.9 ) ), 1.0 );');
   const u = sky.material.uniforms;
   u.turbidity.value = 1.6; u.rayleigh.value = 3.2; u.mieCoefficient.value = 0.003; u.mieDirectionalG.value = 0.86;
   if (u.cloudCoverage) { u.cloudCoverage.value = 0.28; u.cloudDensity.value = 0.4; }
   const sun = new THREE.DirectionalLight(0xffffff, 3);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  const sc = sun.shadow.camera; sc.left = -90; sc.right = 90; sc.top = 90; sc.bottom = -90; sc.near = 1; sc.far = 700;
+  const sm = G.quality === 'ultra' ? 4096 : G.quality === 'media' ? 1024 : 2048;
+  sun.shadow.mapSize.set(sm, sm);
+  const ext = G.quality === 'ultra' ? 120 : 90;
+  const sc = sun.shadow.camera; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 1; sc.far = 700;
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x6b5a3a, 1.0);

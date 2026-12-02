@@ -166,6 +166,7 @@ export class Ped {
   }
   remove() {
     G.scene.remove(this.root);
+    if (this.m.dispose) this.m.dispose();
     const i = G.peds.indexOf(this); if (i >= 0) G.peds.splice(i, 1);
   }
 }
@@ -350,7 +351,7 @@ export function updateAI(dt) {
   for (let i = G.peds.length - 1; i >= 0; i--) {
     const p = G.peds[i];
     const d = Math.hypot(p.pos.x - pp.x, p.pos.z - pp.z);
-    if (d > 260 && !p.mission) { p.root.visible = false; } else p.root.visible = true;
+    p.root.visible = d < 170 || !!p.mission;
     if (d < 260 || p.mission) p.update(dt);
     if (p.mission) continue;
     const recycle = d > 250 || (p.needRespawn && d > 50) || (p.dead && p.deadTime > 40 && d > 30) || (p.dead && p.deadTime > 90);

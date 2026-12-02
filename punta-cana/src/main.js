@@ -12,6 +12,11 @@ import { initAudio, setEngine, setWaves, sfx, toggleMute } from './audio.js';
 import { WEAPONS } from './weapons.js';
 import { setWanted } from './combat.js';
 import { fmtMoney, clamp } from './util.js';
+import { isTouchDevice, initTouch, updateTouch, resetTouch } from './touch.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 const canvas = document.getElementById('game');
 const $ = (id) => document.getElementById(id);
@@ -27,12 +32,15 @@ G.save = () => {
 };
 
 // ---------- Renderizador ----------
-let renderer, env, clock;
+let renderer, env, clock, composer = null, bloom = null, headlight = null;
+const TOUCH = isTouchDevice();
 function setupRenderer() {
-  let q = 'alta'; try { q = localStorage.getItem('pcQuality') || 'alta'; } catch { /* */ }
+  let q = null; try { q = localStorage.getItem('pcQuality'); } catch { /* */ }
+  if (!q) q = TOUCH ? 'media' : 'alta';
   G.quality = q;
   renderer = new THREE.WebGLRenderer({ canvas, antialias: q !== 'baja', powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, q === 'alta' ? 1.75 : q === 'media' ? 1.25 : 0.85));
+  const dpr = { ultra: 2, alta: 1.75, media: TOUCH ? 1.5 : 1.25, baja: TOUCH ? 1 : 0.85 }[q] || 1.5;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, dpr));
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = q !== 'baja';
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -43,20 +51,47 @@ function setupRenderer() {
   G.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 4000);
   addEventListener('resize', onResize);
 }
+// Posprocesado (resplandor de luces) solo en Ultra / Alta
+function setupPost() {
+  if (G.quality !== 'ultra' && G.quality !== 'alta') return;
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(G.scene, G.camera));
+  const scale = G.quality === 'ultra' ? 0.5 : 0.35;
+  bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth * scale, innerHeight * scale), 0.4, 0.5, 2.2);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+}
 function onResize() {
   renderer.setSize(innerWidth, innerHeight);
+  if (composer) composer.setSize(innerWidth, innerHeight);
   G.camera.aspect = innerWidth / innerHeight;
   G.camera.updateProjectionMatrix();
 }
+// Faro del carro del jugador (siempre existe para no recompilar shaders)
+function setupHeadlight() {
+  if (G.quality === 'baja') return;
+  headlight = new THREE.SpotLight(0xfff1d6, 0, 70, 0.55, 0.45, 1.2);
+  G.scene.add(headlight, headlight.target);
+}
+function updateHeadlight() {
+  if (!headlight) return;
+  const v = G.player.vehicle;
+  const on = v && !v.dead && !v.isPlane && G.night > 0.35;
+  headlight.intensity = on ? 260 * Math.min(1, (G.night - 0.35) * 3) : 0;
+  if (!on) return;
+  const sh = Math.sin(v.heading), ch = Math.cos(v.heading), L = v.spec.L / 2;
+  headlight.position.set(v.pos.x + sh * L, v.pos.y + 0.9, v.pos.z + ch * L);
+  headlight.target.position.set(v.pos.x + sh * (L + 25), v.pos.y - 1, v.pos.z + ch * (L + 25));
+}
 
 function lockPointer() {
-  if (mouse.free) return;
+  if (mouse.free || G.touch) return;
   try { const r = canvas.requestPointerLock && canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { mouse.free = true; }); if (!canvas.requestPointerLock) mouse.free = true; } catch { mouse.free = true; }
 }
 
 // ---------- Tienda ----------
 function openShop() {
-  G.uiOpen = true; clearInput();
+  G.uiOpen = true; clearInput(); resetTouch();
   document.exitPointerLock && document.exitPointerLock();
   renderShop();
   $('shop').classList.remove('hidden');
@@ -155,7 +190,11 @@ function loop() {
   const focus = G.player.vehicle ? G.player.vehicle.pos : G.player.pos;
   env.update(G.hour, focus, G.time);
   G.pointScale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(G.camera.fov) / 2));
-  renderer.render(G.scene, G.camera);
+  if (G.started) updateHeadlight();
+  if (composer) {
+    bloom.threshold = 2.2 - G.night * 0.7; bloom.strength = 0.3 + G.night * 0.2;
+    composer.render();
+  } else renderer.render(G.scene, G.camera);
   endFrame();
 }
 
@@ -174,14 +213,15 @@ function step(dt) {
   updateCash(dt);
   handleDeath(dt);
   P.updateCamera(dt);
+  updateTouch();
   // sugerencias
   hintT -= dt;
   if (hintT <= 0) {
     let hint = '';
     if (!P.vehicle && !P.dead) {
       const v = P.nearestVehicle();
-      if (v) hint = `F · Subir al ${v.spec.name}`;
-    } else if (P.vehicle && P.vehicle.isPlane && P.vehicle.onGround && P.vehicle.airSpeed < 2) hint = 'W acelera · ↑ sube la nariz al despegar · F para bajar';
+      if (v) hint = G.touch ? `Toca SUBIR · ${v.spec.name}` : `F · Subir al ${v.spec.name}`;
+    } else if (P.vehicle && P.vehicle.isPlane && P.vehicle.onGround && P.vehicle.airSpeed < 2) hint = G.touch ? 'Mantén MOTOR + · joystick arriba para despegar' : 'W acelera · ↑ sube la nariz al despegar · F para bajar';
     HUD.hint(hint);
   }
   const pp = P.getPos();
@@ -193,16 +233,23 @@ function step(dt) {
 // ---------- Menú / pausa ----------
 function startGame() {
   initAudio();
+  document.body.classList.add('playing');
+  if (G.touch) {
+    resetTouch();
+    try { const el = document.documentElement; const r = el.requestFullscreen && el.requestFullscreen({ navigationUI: 'hide' }); if (r && r.then) r.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}); } catch { /* */ }
+  }
   $('menu').classList.add('hidden');
   $('hud').classList.remove('hidden');
   if (!G.started) {
     G.started = true;
     HUD.big('PUNTA CANA', '#ffd34d', 4, 'Calle y Playa');
-    if (G.progress === 0) HUD.say('Ve a la marca <b style="color:#ffd34d">amarilla</b> frente a la casa para empezar la historia. Pulsa <b>M</b> para ver el mapa.', 7);
+    if (G.progress === 0) HUD.say('Ve a la marca <b style="color:#ffd34d">amarilla</b> frente a la casa para empezar la historia. ' + (G.touch ? 'Toca <b>MAPA</b> para ver el mapa.' : 'Pulsa <b>M</b> para ver el mapa.'), 7);
   }
   G.paused = false;
+  $('pause').classList.add('hidden');
   lockPointer();
 }
+G.pauseGame = () => { if (!G.started || G.uiOpen) return; G.paused = true; $('pause').classList.remove('hidden'); clearInput(); resetTouch(); };
 document.addEventListener('pointerlockerror', () => { mouse.free = true; });
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
@@ -216,8 +263,12 @@ canvas.addEventListener('click', () => {
 function init() {
   setupRenderer();
   initInput(canvas);
+  if (TOUCH) initTouch();
+  addEventListener('touchstart', () => { if (!G.touch) { initTouch(); } }, { once: true, passive: true });
   buildWorld();
   env = createEnvironment(renderer);
+  setupPost();
+  setupHeadlight();
   initEffects();
   HUD.init();
   const save = loadSave();

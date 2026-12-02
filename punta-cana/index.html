@@ -91,6 +91,50 @@
   .shopRow button { pointer-events: auto; min-width: 110px; padding: 8px 12px; border: none; border-radius: 6px; background: #7ee081; color: #0b2010; font-weight: 800; cursor: pointer; }
   .shopRow button:disabled { background: #444; color: #999; cursor: not-allowed; }
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; background: #000; z-index: 20; font-family: Anton, Impact, sans-serif; font-size: 30px; padding: 20px; }
+
+  /* Táctil */
+  #touch { position: fixed; inset: 0; z-index: 5; display: none; touch-action: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  body.touch.playing #touch { display: block; }
+  #stick { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 3px solid rgba(255,255,255,.45); background: rgba(0,0,0,.18); display: none; pointer-events: none; }
+  #stick.on { display: block; }
+  #stickHint.off { display: none; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; border-radius: 50%; background: rgba(255,255,255,.7); transform: translate(-50%,-50%); }
+  #stickHint { position: absolute; left: 7vw; bottom: 9vh; width: 110px; height: 110px; border-radius: 50%; border: 2px dashed rgba(255,255,255,.3); pointer-events: none; display: flex; align-items: center; justify-content: center; font: 800 11px Inter, sans-serif; color: rgba(255,255,255,.55); text-align: center; }
+  .tbtn { position: absolute; width: 62px; height: 62px; border-radius: 50%; background: rgba(15,20,28,.55); border: 2px solid rgba(255,255,255,.55); color: #fff; display: flex; align-items: center; justify-content: center; font: 800 13px Inter, sans-serif; text-shadow: 0 1px 2px #000; touch-action: none; }
+  .tbtn.on { background: rgba(255,211,77,.75); color: #111; text-shadow: none; }
+  .tbtn.lock { background: rgba(63,169,255,.7); }
+  #tb_fire { right: 4vw; bottom: 12vh; width: 86px; height: 86px; font-size: 32px; border-color: #ff6b6b; }
+  #tb_aim { right: calc(4vw + 98px); bottom: 7vh; font-size: 26px; }
+  #tb_jump { right: calc(4vw + 12px); bottom: calc(12vh + 100px); font-size: 26px; }
+  #tb_wpn { right: calc(4vw + 90px); bottom: calc(7vh + 76px); font-size: 22px; }
+  #tb_reload { right: calc(4vw + 172px); bottom: 5vh; width: 50px; height: 50px; }
+  #tb_enter, #tb_exit { left: 12px; top: 180px; width: 100px; height: 46px; border-radius: 12px; background: rgba(255,211,77,.35); }
+  #tb_hbrake, #tb_pbrake { right: 4vw; bottom: 10vh; width: 96px; height: 70px; border-radius: 16px; }
+  #tb_horn { right: calc(4vw + 112px); bottom: 10vh; font-size: 24px; }
+  #tb_thrUp { right: 4vw; bottom: calc(10vh + 84px); width: 96px; height: 60px; border-radius: 14px; }
+  #tb_thrDn { right: calc(4vw + 108px); bottom: 10vh; width: 96px; height: 60px; border-radius: 14px; }
+  #tb_map { left: 12px; top: 136px; width: 54px; height: 34px; border-radius: 10px; font-size: 11px; }
+  #tb_pause { left: 72px; top: 136px; width: 40px; height: 34px; border-radius: 10px; }
+  body.touch #minimapWrap { left: 10px; top: 10px; bottom: auto; width: 120px; }
+  body.touch #minimap { width: 120px; height: 120px; }
+  body.touch .bar { height: 6px; margin-top: 3px; }
+  body.touch #objective { left: 140px; top: 10px; max-width: 42vw; font-size: 13px; padding: 6px 10px; }
+  body.touch #timer { left: 140px; top: 70px; font-size: 28px; }
+  body.touch #race { left: 140px; top: 104px; font-size: 24px; }
+  body.touch #topRight { top: 8px; right: 12px; }
+  body.touch #clock { font-size: 18px; }
+  body.touch #money { font-size: 28px; }
+  body.touch #stars { font-size: 20px; }
+  body.touch #weapon { font-size: 15px; }
+  body.touch #speedo { right: 12px; bottom: auto; top: 130px; }
+  body.touch #spd { font-size: 38px; }
+  body.touch #vhp { width: 110px; }
+  body.touch #subtitle { font-size: 15px; bottom: auto; top: 22vh; width: min(560px, 60vw); }
+  body.touch #big { font-size: 44px; }
+  body.touch #hint { top: 46%; font-size: 13px; }
+  body.touch #arrow { top: 8px; }
+  body.touch .controls { display: none; }
+  body.touch .touchHelp { display: block !important; }
 </style>
 </head>
 <body>
@@ -119,6 +163,7 @@
   <div id="crosshair"></div>
   <div id="progress"><div id="progressBar"></div></div>
 </div>
+<div id="touch"><div id="stickHint">MOVER<br>(arrastra)</div><div id="stick"><div id="knob"></div></div><div id="tbtns"></div></div>
 <div id="hurt"></div>
 <div id="bigmap" class="hidden outline"><canvas id="bigmapc" width="1000" height="1000"></canvas><div style="margin-top:10px;font-weight:800">M para cerrar · M = misión · A = armería · C = casa · H = hospital</div></div>
 
@@ -132,7 +177,7 @@
       <span id="continueInfo"></span>
     </div>
     <div class="row q" style="margin-top:16px">Gráficos:
-      <button data-q="alta">Alta</button><button data-q="media">Media</button><button data-q="baja">Baja (PC lenta)</button>
+      <button data-q="ultra">Ultra</button><button data-q="alta">Alta</button><button data-q="media">Media</button><button data-q="baja">Baja (PC lenta)</button>
     </div>
     <div class="controls">
       <div><h3>A pie</h3>
@@ -153,7 +198,8 @@
         <p><kbd>Esc</kbd> pausa · La marca azul de la casa guarda la partida</p>
         <p>Marca roja = armería (armas, chaleco, botiquín)</p></div>
     </div>
-    <div class="note">Juego original de mundo abierto inspirado en el género de acción urbana. Los carros (Ferrino, Lambora, Aston Marlin, Tacona) son modelos ficticios. Necesitas teclado y ratón; funciona en Chrome, Edge o Firefox.</div>
+    <div class="touchHelp note" style="display:none;font-size:14px;color:#dfe7ee">📱 <b>Celular:</b> pon el teléfono <b>horizontal</b>. Lado izquierdo de la pantalla = moverte (joystick). Arrastra el dedo en el lado derecho = mirar. Los botones cambian según vayas a pie, en carro, en bote o en avioneta. En la avioneta, el joystick inclina y sube/baja la nariz.</div>
+    <div class="note">Juego original de mundo abierto inspirado en el género de acción urbana. Los carros (Ferrino, Lambora, Aston Marlin, Tacona) son modelos ficticios. Se juega con teclado y ratón o con pantalla táctil; funciona en Chrome, Edge, Firefox y Safari.</div>
   </div>
 </div>
 
