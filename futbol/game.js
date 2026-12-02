@@ -19,8 +19,12 @@ const ALL = {};
 LEAGUES.forEach(l => l.teams.forEach(t => { t.league = l.id; ALL[t.id] = t; }));
 
 // ---------- Ajustes ----------
-const settings = Object.assign({ duration: 4, difficulty: 1, sound: true }, JSON.parse(localStorage.getItem('f3d_settings') || '{}'));
-const saveSettings = () => localStorage.setItem('f3d_settings', JSON.stringify(settings));
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } },
+  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
+};
+const settings = Object.assign({ duration: 4, difficulty: 1, sound: true }, store.get('f3d_settings') || {});
+const saveSettings = () => store.set('f3d_settings', settings);
 
 // =====================================================================
 //  AUDIO (sintetizado, sin archivos)
@@ -1165,8 +1169,8 @@ requestAnimationFrame(frame);
 //  LIGA
 // =====================================================================
 const CAREER_KEY = 'f3d_career';
-let career = JSON.parse(localStorage.getItem(CAREER_KEY) || 'null');
-const saveCareer = () => career ? localStorage.setItem(CAREER_KEY, JSON.stringify(career)) : localStorage.removeItem(CAREER_KEY);
+let career = store.get(CAREER_KEY);
+const saveCareer = () => store.set(CAREER_KEY, career);
 
 function makeFixtures(ids) {
   const n = ids.length, arr = ids.slice(), rounds = [];
@@ -1343,7 +1347,13 @@ $('#mHelp').onclick = () => showScreen('#scrHelp');
 $('#helpBack').onclick = () => showScreen('#scrMenu');
 $('#teamsBack').onclick = () => { if (selMode === 'quick' && selStep === 2) { selStep = 1; renderTeams(); } else showScreen('#scrMenu'); };
 $('#lgBack').onclick = () => { showScreen('#scrMenu'); refreshMenu(); };
-$('#lgReset').onclick = () => { if (confirm('¿Seguro que quieres abandonar la liga? Se borrará el progreso.')) { career = null; saveCareer(); showScreen('#scrMenu'); refreshMenu(); } };
+let resetArmed = false;
+$('#lgReset').onclick = () => {
+  const b = $('#lgReset');
+  if (!resetArmed) { resetArmed = true; b.textContent = '¿Seguro? Pulsa otra vez para borrar la liga'; setTimeout(() => { resetArmed = false; b.textContent = 'Abandonar liga'; }, 4000); return; }
+  resetArmed = false; b.textContent = 'Abandonar liga';
+  career = null; saveCareer(); showScreen('#scrMenu'); refreshMenu();
+};
 $('#optDur').onchange = e => { settings.duration = +e.target.value; saveSettings(); };
 $('#optDiff').onchange = e => { settings.difficulty = +e.target.value; saveSettings(); };
 $('#optSound').onchange = e => { settings.sound = e.target.checked; saveSettings(); if (!settings.sound) Sfx.setCrowd(0, 0.1); };
