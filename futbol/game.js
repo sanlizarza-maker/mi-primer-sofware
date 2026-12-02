@@ -436,6 +436,8 @@ const geo = {
   pupil: new THREE.SphereGeometry(0.0085, 8, 6),
   brow: new THREE.BoxGeometry(0.046, 0.011, 0.014),
   nose: new THREE.ConeGeometry(0.019, 0.05, 4),
+  noseS: new THREE.SphereGeometry(0.03, 12, 10),
+  chin: new THREE.SphereGeometry(0.06, 14, 10),
   ear: new THREE.SphereGeometry(0.026, 8, 6),
   mouth: new THREE.BoxGeometry(0.04, 0.008, 0.01),
   beard: new THREE.SphereGeometry(0.104, 20, 12, Math.PI * 0.1, Math.PI * 0.8, Math.PI * 0.52, Math.PI * 0.3),
@@ -452,6 +454,13 @@ function drawPattern(x, kit, w, h, wrap) {
   if (kit.pattern === 'stripes') { const n = wrap ? 9 : 5; for (let i = 0; i < n; i++) x.fillRect((i + 0.25) * w / n, 0, w / n / 2, h); }
   else if (kit.pattern === 'halves') { if (wrap) { x.fillRect(0, 0, w * 0.25, h); x.fillRect(w * 0.75, 0, w * 0.25, h); } else x.fillRect(w / 2, 0, w / 2, h); }
   else if (kit.pattern === 'hoops') { for (let i = 1; i < 9; i += 2) x.fillRect(0, i * h / 9, w, h / 9); }
+  else if (kit.pattern === 'band') x.fillRect(0, h * 0.3, w, h * 0.22); // franja horizontal (Boca)
+  else if (kit.pattern === 'sash') { // banda diagonal (River)
+    x.save(); x.strokeStyle = kit.s; x.lineWidth = wrap ? w * 0.075 : w * 0.22; x.lineCap = 'butt';
+    const seg = (a, b) => { x.beginPath(); x.moveTo(a, -10); x.lineTo(b, h + 10); x.stroke(); };
+    if (wrap) { seg(w * 0.88, w * 1.12); seg(-w * 0.12, w * 0.12); } else seg(w * 0.2, w * 0.8);
+    x.restore();
+  }
   else if (wrap) { x.fillRect(w * 0.245, 0, w * 0.012, h); x.fillRect(w * 0.743, 0, w * 0.012, h); } // franjas laterales
 }
 function fabric(x, w, h) {
@@ -494,15 +503,135 @@ function plainKitTexture(kit) {
   const [c, x] = mkCanvas(128, 64); drawPattern(x, kit, 128, 64, false); fabric(x, 128, 64); return canvasTex(c);
 }
 
+// ---------- Texturas realistas: cara, pelo, tejido, medias ----------
+function shadeHex(hex, f) { const [r, g, b] = hexRGB(hex); const c = v => clamp(Math.round(v * f), 0, 255); return `rgb(${c(r)},${c(g)},${c(b)})`; }
+function mixHex(a, b, t) { const A = hexRGB(a), B = hexRGB(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`; }
+const EYES = ['#4a2f1c', '#2b1a10', '#3b2a1a', '#5a7a3a', '#3d6e9e', '#1e130b'];
+// La textura cubre la mitad delantera de la cabeza (repeat.x = 2)
+function faceTexture(skinHex, hairHex, eyeHex, beard) {
+  const S = settings.quality === 'medium' ? 256 : 512, [c, x] = mkCanvas(S, S);
+  const X = f => f * S, Y = f => f * S;
+  x.fillStyle = skinHex; x.fillRect(0, 0, S, S);
+  // volumen: sombras suaves en sienes y bajo los pómulos
+  const rg = (cx, cy, r, col) => { const g = x.createRadialGradient(X(cx), Y(cy), 0, X(cx), Y(cy), X(r)); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, S, S); };
+  rg(0.36, 0.56, 0.09, 'rgba(200,80,70,0.13)'); rg(0.64, 0.56, 0.09, 'rgba(200,80,70,0.13)'); // mejillas
+  rg(0.5, 0.5, 0.05, 'rgba(255,255,255,0.10)'); // brillo nariz
+  rg(0.39, 0.47, 0.05, 'rgba(60,30,20,0.14)'); rg(0.61, 0.47, 0.05, 'rgba(60,30,20,0.14)'); // ojeras
+  // tabique
+  x.strokeStyle = 'rgba(60,30,20,0.16)'; x.lineWidth = X(0.012);
+  [-1, 1].forEach(s => { x.beginPath(); x.moveTo(X(0.5 + s * 0.022), Y(0.43)); x.quadraticCurveTo(X(0.5 + s * 0.03), Y(0.5), X(0.5 + s * 0.035), Y(0.545)); x.stroke(); });
+  // barba / sombra de afeitado: sigue la mandíbula (de patilla a patilla, bajo la boca) + bigote
+  if (beard) {
+    x.save();
+    const g = x.createLinearGradient(0, Y(0.5), 0, Y(0.62));
+    const col = beard === 2 ? shadeHex(hairHex, 0.85) : mixHex(skinHex, hairHex, 0.35);
+    x.globalAlpha = beard === 2 ? 0.85 : 0.45;
+    // máscara de la barba
+    x.beginPath();
+    x.moveTo(X(0.27), Y(0.48));
+    x.quadraticCurveTo(X(0.29), Y(0.62), X(0.4), Y(0.6));
+    x.quadraticCurveTo(X(0.5), Y(0.585), X(0.6), Y(0.6));
+    x.quadraticCurveTo(X(0.71), Y(0.62), X(0.73), Y(0.48));
+    x.lineTo(X(0.78), Y(0.42)); x.lineTo(X(0.78), Y(1)); x.lineTo(X(0.22), Y(1)); x.lineTo(X(0.22), Y(0.42)); x.closePath();
+    x.clip();
+    x.fillStyle = col; x.fillRect(0, 0, S, S);
+    // textura de pelo
+    for (let i = 0; i < S * 5; i++) { x.fillStyle = Math.random() < 0.5 ? shadeHex(hairHex, 0.6) : mixHex(skinHex, hairHex, 0.5); x.globalAlpha = 0.3; x.fillRect(Math.random() * S, Y(0.4) + Math.random() * Y(0.6), X(0.004), Y(0.009)); }
+    x.restore();
+    if (beard === 2) { // bigote
+      x.save(); x.globalAlpha = 0.8; x.fillStyle = shadeHex(hairHex, 0.85);
+      x.beginPath(); x.ellipse(X(0.5), Y(0.607), X(0.06), Y(0.011), 0, 0, Math.PI * 2); x.fill(); x.restore();
+    }
+  }
+  // labios
+  const lip = mixHex(skinHex, '#9a3f3a', 0.45);
+  x.fillStyle = lip;
+  x.beginPath(); x.ellipse(X(0.5), Y(0.627), X(0.05), Y(0.013), 0, 0, Math.PI * 2); x.fill();
+  x.strokeStyle = shadeHex(skinHex, 0.45); x.lineWidth = X(0.005);
+  x.beginPath(); x.moveTo(X(0.452), Y(0.625)); x.quadraticCurveTo(X(0.5), Y(0.632), X(0.548), Y(0.625)); x.stroke();
+  // ojos
+  [-1, 1].forEach(s => {
+    const cx = X(0.5 + s * 0.112), cy = Y(0.452), w = X(0.045), hgt = Y(0.017);
+    x.fillStyle = 'rgba(40,20,10,0.22)'; x.beginPath(); x.ellipse(cx, cy - hgt * 1.2, w * 1.1, hgt * 1.5, 0, Math.PI, 0); x.fill(); // párpado
+    x.fillStyle = '#efe9e0'; x.beginPath(); x.ellipse(cx, cy, w, hgt, 0, 0, Math.PI * 2); x.fill();
+    x.save(); x.beginPath(); x.ellipse(cx, cy, w, hgt, 0, 0, Math.PI * 2); x.clip();
+    x.fillStyle = eyeHex; x.beginPath(); x.arc(cx, cy, hgt * 1.05, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#080808'; x.beginPath(); x.arc(cx, cy, hgt * 0.5, 0, Math.PI * 2); x.fill();
+    x.fillStyle = 'rgba(255,255,255,0.9)'; x.beginPath(); x.arc(cx + hgt * 0.35, cy - hgt * 0.35, hgt * 0.25, 0, Math.PI * 2); x.fill();
+    x.restore();
+    x.strokeStyle = '#1a0f08'; x.lineWidth = X(0.008);
+    x.beginPath(); x.ellipse(cx, cy, w, hgt, 0, Math.PI * 1.05, Math.PI * 1.95); x.stroke(); // pestañas
+    // cejas
+    x.strokeStyle = shadeHex(hairHex, 0.9); x.lineWidth = X(0.016); x.lineCap = 'round';
+    x.beginPath(); x.moveTo(X(0.5 + s * 0.065), Y(0.385)); x.quadraticCurveTo(X(0.5 + s * 0.11), Y(0.36), X(0.5 + s * 0.16), Y(0.378)); x.stroke();
+  });
+  const t = canvasTex(c); t.repeat.set(2, 1); t.wrapS = THREE.ClampToEdgeWrapping; return t;
+}
+const hairTexCache = {};
+function hairTexture(hex) {
+  if (hairTexCache[hex]) return hairTexCache[hex];
+  const [c, x] = mkCanvas(256, 256);
+  x.fillStyle = hex; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2600; i++) {
+    x.strokeStyle = Math.random() < 0.5 ? shadeHex(hex, 0.6) : shadeHex(hex, 1.5); x.globalAlpha = rand(0.15, 0.45); x.lineWidth = rand(0.5, 1.5);
+    const px = Math.random() * 256, py = Math.random() * 256;
+    x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + rand(-4, 4), py + 8, px + rand(-6, 6), py + rand(14, 26)); x.stroke();
+  }
+  x.globalAlpha = 1;
+  return (hairTexCache[hex] = canvasTex(c));
+}
+const fabricBump = (() => {
+  const [c, x] = mkCanvas(128, 128);
+  x.fillStyle = '#808080'; x.fillRect(0, 0, 128, 128);
+  for (let yy = 0; yy < 128; yy += 4) for (let xx = (yy / 4) % 2 * 2; xx < 128; xx += 4) { x.fillStyle = '#b0b0b0'; x.fillRect(xx, yy, 2, 2); }
+  const t = canvasTex(c, false); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(14, 7); return t;
+})();
+const kitTexCache = {};
+function sockTexture(kit) {
+  const k = 'sock' + kit.socks + kit.s; if (kitTexCache[k]) return kitTexCache[k];
+  const [c, x] = mkCanvas(64, 128);
+  x.fillStyle = kit.socks; x.fillRect(0, 0, 64, 128);
+  const band = colDist(kit.socks, kit.s) > 60 ? kit.s : kit.p;
+  x.fillStyle = band; x.fillRect(0, 8, 64, 12); x.fillRect(0, 24, 64, 4);
+  fabric(x, 64, 128);
+  x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(0, 100, 64, 28); // zona de la bota
+  return (kitTexCache[k] = canvasTex(c));
+}
+function shortsTexture(kit) {
+  const k = 'shorts' + kit.shorts + kit.s + kit.p; if (kitTexCache[k]) return kitTexCache[k];
+  const [c, x] = mkCanvas(256, 64);
+  x.fillStyle = kit.shorts; x.fillRect(0, 0, 256, 64);
+  const st = colDist(kit.shorts, kit.s) > 60 ? kit.s : kit.p;
+  x.fillStyle = st; x.fillRect(256 * 0.24, 0, 8, 64); x.fillRect(256 * 0.74, 0, 8, 64);
+  x.fillRect(0, 0, 256, 5);
+  fabric(x, 256, 64);
+  const t = canvasTex(c); t.wrapS = THREE.RepeatWrapping; return (kitTexCache[k] = t);
+}
+const blobTex = (() => {
+  const [c, x] = mkCanvas(64, 64), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(0,0,0,0.6)'); g.addColorStop(0.5, 'rgba(0,0,0,0.25)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64); return canvasTex(c);
+})();
+const blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+const blobGeo = new THREE.PlaneGeometry(1.25, 1.25).rotateX(-Math.PI / 2);
+function clothMat(opts) {
+  return settings.quality === 'medium'
+    ? new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.72 }, opts))
+    : new THREE.MeshPhysicalMaterial(Object.assign({ roughness: 0.68, sheen: 0.7, sheenRoughness: 0.45, sheenColor: new THREE.Color(0xffffff), bumpMap: fabricBump, bumpScale: 0.5 }, opts));
+}
+
 function buildPlayerMesh(kit, num, name, isGK) {
   const h = hash(name);
   const skin = skinMat(SKINS[h % SKINS.length]);
-  const hair = stdMat(HAIRS[(h >>> 3) % HAIRS.length], 0.85);
-  const shirt = new THREE.MeshStandardMaterial({ map: shirtWrapTexture(kit, num, name), roughness: 0.72 });
+  const skinHex = SKINS[h % SKINS.length], hairHex = HAIRS[(h >>> 3) % HAIRS.length];
+  const hair = (matCache['hair' + hairHex] = matCache['hair' + hairHex] || new THREE.MeshStandardMaterial({ map: hairTexture(hairHex), roughness: 0.6, metalness: 0.05 }));
+  const beardKind = (h >>> 9) % 3 === 0 ? 2 : ((h >>> 13) % 2 ? 1 : 0);
+  const faceMat = new THREE.MeshStandardMaterial({ map: faceTexture(skinHex, hairHex, EYES[(h >>> 15) % EYES.length], beardKind), roughness: 0.68 });
+  const shirt = clothMat({ map: shirtWrapTexture(kit, num, name) });
   const plain = new THREE.MeshStandardMaterial({ map: plainKitTexture(kit), roughness: 0.72, side: THREE.DoubleSide });
   const sleeveMat = kit.pattern === 'sleeves' ? stdMat(kit.s) : new THREE.MeshStandardMaterial({ color: kit.pattern === 'stripes' ? kit.s : kit.p, roughness: 0.72, side: THREE.DoubleSide });
-  const shortsMat = new THREE.MeshStandardMaterial({ color: kit.shorts, roughness: 0.6, side: THREE.DoubleSide });
-  const sockMat = stdMat(kit.socks, 0.8);
+  const shortsMat = clothMat({ map: shortsTexture(kit), side: THREE.DoubleSide });
+  const sockMat = new THREE.MeshStandardMaterial({ map: sockTexture(kit), roughness: 0.85 });
   const bootMat = new THREE.MeshStandardMaterial({ color: ['#111111', '#f5f5f5', '#e11d48', '#22d3ee', '#facc15', '#f97316'][(h >>> 7) % 6], roughness: 0.3, metalness: 0.2 });
   const dark = stdMat('#1a1a1a', 0.4), white = stdMat('#f4f4f4', 0.3);
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
@@ -517,26 +646,19 @@ function buildPlayerMesh(kit, num, name, isGK) {
   add(geo.neck, skin, upper, 0, 0.66, 0);
   // cabeza
   const head = new THREE.Group(); head.position.y = 0.7; upper.add(head);
-  const hd = add(geo.head, skin, head, 0, 0.11, 0); hd.scale.set(0.9, 1.1, 1);
-  const jw = add(geo.jaw, skin, head, 0, 0.1, 0.012, false); jw.scale.set(0.95, 1.05, 1);
-  [-1, 1].forEach(s => {
-    add(geo.ear, skin, head, s * 0.1, 0.11, -0.005, false).scale.set(0.5, 1, 0.8);
-    add(geo.eye, stdMat('#e8e4dc', 0.4), head, s * 0.036, 0.13, 0.098, false).scale.set(1.25, 0.8, 0.6);
-    add(geo.pupil, stdMat('#2a1c12', 0.3), head, s * 0.036, 0.13, 0.105, false).scale.set(1, 1, 0.6);
-    const br = add(geo.brow, hair, head, s * 0.038, 0.158, 0.094, false); br.rotation.z = -s * 0.12;
-  });
-  add(geo.nose, skin, head, 0, 0.108, 0.108, false);
-  add(geo.mouth, stdMat('#7a3b33', 0.6), head, 0, 0.063, 0.104, false);
+  const hd = add(geo.head, faceMat, head, 0, 0.11, 0); hd.scale.set(0.9, 1.1, 1);
+  [-1, 1].forEach(s => { add(geo.ear, skin, head, s * 0.1, 0.11, -0.005, false).scale.set(0.45, 1, 0.75); });
+  add(geo.noseS, skin, head, 0, 0.1, 0.103, false).scale.set(0.55, 1.05, 0.75);
   // peinados
   const style = (h >>> 5) % 6;
   if (style !== 4) {
-    const cap = add(geo.hairCap, hair, head, 0, 0.125, -0.006, false); cap.scale.set(0.93, style === 1 ? 0.95 : 1.05, 1.02);
+    const cap = add(geo.hairCap, hair, head, 0, 0.122, -0.008, false); cap.scale.set(0.93, style === 1 ? 1.02 : 1.08, 1.02);
     if (style !== 1) add(geo.hairBack, hair, head, 0, 0.1, -0.004, false).scale.set(0.93, 1.08, 1.03);
   }
   if (style === 2) for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; add(geo.curl, hair, head, Math.cos(a) * 0.075, 0.2 + Math.sin(i * 1.7) * 0.02, Math.sin(a) * 0.07 - 0.01, false); }
   if (style === 3) add(geo.curl, hair, head, 0, 0.19, -0.1, false).scale.set(1.1, 1.1, 1.1);
   if (style === 5) { const m = add(geo.brow, hair, head, 0, 0.235, -0.01, false); m.scale.set(1, 3, 13); }
-  if ((h >>> 9) % 3 === 0) add(geo.beard, hair, head, 0, 0.11, 0.004, false).scale.set(0.95, 1.1, 1.02);
+
 
   // piernas: cadera -> rodilla -> tobillo
   const hips = [], knees = [], shoulders = [], elbows = [];
@@ -630,7 +752,7 @@ function poseVals(p, out, o) {
 }
 function applyVals(p, a, o) {
   const m = p.mesh;
-  m.root.position.set(a[o], a[o + 1], a[o + 2]); m.root.rotation.y = a[o + 3];
+  m.root.position.set(a[o], a[o + 1], a[o + 2]); m.root.rotation.y = a[o + 3]; p.blob.position.set(a[o], 0.015, a[o + 2]);
   m.body.rotation.z = a[o + 4]; m.upper.rotation.x = a[o + 5]; m.upper.rotation.y = a[o + 6]; o += 7;
   for (let i = 0; i < 2; i++) { m.hips[i].rotation.x = a[o++]; m.knees[i].rotation.x = a[o++]; m.shoulders[i].rotation.x = a[o++]; m.shoulders[i].rotation.z = a[o++]; }
   m.elbows[0].rotation.x = m.elbows[1].rotation.x = a[o++];
@@ -682,6 +804,7 @@ function makeTeam(data, idx, kit) {
       pos: new V3(), vel: new V3(), desired: new V3(), facing: idx === 0 ? Math.PI / 2 : -Math.PI / 2,
       phase: Math.random() * 6, kickT: 0, stun: 0, tackleCD: 0, decisionT: 0, holdT: 0, burstT: 0, burstV: new V3(), skillCD: 0,
       mesh: buildPlayerMesh(isGK ? kit.gk : kit, num, name, isGK) };
+    p.blob = new THREE.Mesh(blobGeo, blobMat); p.blob.renderOrder = 1; scene.add(p.blob);
     T.players.push(p);
   });
   return T;
@@ -690,7 +813,7 @@ function makeTeam(data, idx, kit) {
 function disposeMatch() {
   if (!M) return;
   M.teams.forEach(T => T.players.forEach(p => {
-    scene.remove(p.mesh.root);
+    scene.remove(p.mesh.root); scene.remove(p.blob);
     p.mesh.root.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { if (m.map) m.map.dispose(); if (!Object.values(matCache).includes(m)) m.dispose(); }); });
   }));
   M = null;
@@ -1424,6 +1547,7 @@ function animatePlayers(dt, t) {
     const y = posePlayer(p, dt, t, M.state === 'goal' && p.team === lastGoalTeam && !p.isGK);
     p.mesh.root.position.set(p.pos.x, y, p.pos.z);
     p.mesh.root.rotation.y = p.facing;
+    p.blob.position.set(p.pos.x, 0.015, p.pos.z);
   }));
   const c = M.controlled;
   if (c && M.state !== 'over') {
@@ -1857,6 +1981,8 @@ function shirtCSS(kit) {
   if (kit.pattern === 'halves') return `linear-gradient(90deg, ${p} 50%, ${s} 50%)`;
   if (kit.pattern === 'hoops') return `repeating-linear-gradient(0deg, ${p} 0 7px, ${s} 7px 14px)`;
   if (kit.pattern === 'sleeves') return `linear-gradient(90deg, ${s} 18%, ${p} 18% 82%, ${s} 82%)`;
+  if (kit.pattern === 'band') return `linear-gradient(180deg, ${p} 32%, ${s} 32% 58%, ${p} 58%)`;
+  if (kit.pattern === 'sash') return `linear-gradient(135deg, ${p} 38%, ${s} 38% 60%, ${p} 60%)`;
   return p;
 }
 const stars = r => '★'.repeat(clamp(Math.round((r - 70) / 4), 1, 5)) + '☆'.repeat(5 - clamp(Math.round((r - 70) / 4), 1, 5));

@@ -8,7 +8,7 @@
 //  POR, LD, DFC, DFC, LI, MC, MC, MC, ED, DC, EI
 //
 //  kit: { p: color principal, s: color secundario, pattern, shorts, socks }
-//  pattern: 'solid' | 'stripes' | 'halves' | 'sleeves' | 'hoops'
+//  pattern: 'solid' | 'stripes' | 'halves' | 'sleeves' | 'hoops' | 'band' | 'sash'
 // =====================================================================
 
 const LEAGUES = [
@@ -102,6 +102,29 @@ const LEAGUES = [
       { id: 'ata', name: 'Atalanta', short: 'ATA', rating: 82,
         kit: { p: '#1e71b8', s: '#111111', pattern: 'stripes', shorts: '#111111', socks: '#111111' },
         players: [[29,'Carnesecchi'],[16,'Bellanova'],[19,'Djimsiti'],[4,'Hien'],[77,'Zappacosta'],[15,'De Roon'],[13,'Ederson'],[17,'De Ketelaere'],[11,'Lookman'],[9,'Scamacca'],[24,'Samardžić']] },
+    ]
+  },
+  {
+    id: 'arg', name: 'Liga Argentina', country: 'Argentina', color: '#75aadb',
+    teams: [
+      { id: 'boc', name: 'Boca Juniors', short: 'BOC', rating: 80,
+        kit: { p: '#103f8f', s: '#f6c700', pattern: 'band', shorts: '#103f8f', socks: '#103f8f' },
+        players: [[1,'Marchesín'],[17,'Advíncula'],[40,'Di Lollo'],[32,'Ayrton Costa'],[23,'Lautaro Blanco'],[5,'Paredes'],[21,'Ander Herrera'],[8,'Palacios'],[7,'Zeballos'],[10,'Cavani'],[16,'Merentiel']] },
+      { id: 'riv', name: 'River Plate', short: 'RIV', rating: 80,
+        kit: { p: '#f5f5f5', s: '#e30613', pattern: 'sash', shorts: '#111111', socks: '#f5f5f5' },
+        players: [[1,'Armani'],[4,'Montiel'],[28,'Martínez Quarta'],[17,'Paulo Díaz'],[21,'Acuña'],[24,'Enzo Pérez'],[5,'Castaño'],[10,'Juanfer Quintero'],[7,'Maxi Salas'],[9,'Borja'],[11,'Colidio']] },
+      { id: 'rac', name: 'Racing Club', short: 'RAC', rating: 78,
+        kit: { p: '#75aadb', s: '#ffffff', pattern: 'stripes', shorts: '#111111', socks: '#ffffff' },
+        players: [[21,'Gabriel Arias'],[34,'Martirena'],[6,'Di Césare'],[2,'Sosa'],[15,'Gabriel Rojas'],[5,'Zuculini'],[23,'Almendra'],[10,'Solari'],[11,'Vergara'],[9,'Maravilla Martínez'],[7,'Salas']] },
+      { id: 'ind', name: 'Independiente', short: 'IND', rating: 76,
+        kit: { p: '#d50000', s: '#ffffff', pattern: 'solid', shorts: '#1a237e', socks: '#d50000' },
+        players: [[33,'Rodrigo Rey'],[4,'Vera'],[2,'Lomónaco'],[6,'Fedorco'],[3,'Valdez'],[23,'Marcone'],[20,'Loyola'],[10,'Cabral'],[7,'Montiel'],[9,'Ávalos'],[11,'Tarzia']] },
+      { id: 'slo', name: 'San Lorenzo', short: 'SLO', rating: 75,
+        kit: { p: '#1c2b6b', s: '#c8102e', pattern: 'stripes', shorts: '#1c2b6b', socks: '#1c2b6b' },
+        players: [[1,'Gill'],[4,'Herrera'],[2,'Romaña'],[6,'Campi'],[3,'Braida'],[5,'Tripichio'],[8,'Reali'],[10,'Barrios'],[7,'Cerutti'],[9,'Vombergar'],[11,'Cuello']] },
+      { id: 'est', name: 'Estudiantes', short: 'EST', rating: 77,
+        kit: { p: '#e30613', s: '#ffffff', pattern: 'stripes', shorts: '#111111', socks: '#e30613' },
+        players: [[25,'Muslera'],[4,'Meza'],[6,'Núñez'],[2,'Romero'],[3,'Benedetti'],[5,'Ascacíbar'],[8,'Amondarain'],[10,'Tiago Palacios'],[11,'Cetré'],[9,'Guido Carrillo'],[7,'Alexis Castro']] },
     ]
   },
 ];
