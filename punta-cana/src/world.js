@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { addBox, addCircle } from './collision.js';
 import { G } from './state.js';
 import { mulberry32, smoothstep, clamp } from './util.js';
-import { makeBoat, stdMat } from './models.js';
+import { makeBoat, stdMat, setCarEnv, headMat, tailMat } from './models.js';
 
 // ---------- Mapa ----------
 export const ROADS = [-450, -250, -50, 150, 350];
@@ -685,6 +685,8 @@ export function createEnvironment(renderer) {
     scene.environmentIntensity = 0.15 + day * 0.2;
     for (const m of nightMats) m.emissiveIntensity = G.night * 1.1;
     for (const m of lampMats) m.emissiveIntensity = G.night * 3;
+    headMat.emissiveIntensity = 0.6 + G.night * 2.4;
+    tailMat.emissiveIntensity = 0.8 + G.night * 1.2;
     waterUniforms.uTime.value = time;
     if (water) { water.position.x = Math.round(focus.x / 50) * 50; water.position.z = Math.round(focus.z / 50) * 50; farOcean.position.x = water.position.x; farOcean.position.z = water.position.z; }
     if (Math.abs(hour - lastEnv) > 0.25) {
@@ -692,6 +694,7 @@ export function createEnvironment(renderer) {
       envRT = pmrem.fromScene(skyScene, 0, 1, 2000);
       scene.environment = envRT.texture;
       lastEnv = hour;
+      setCarEnv(envRT.texture, 0.25 + day * 0.5);
     }
   }
   return { update, sun };

@@ -17,6 +17,23 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+
+// Corrección de color: un poco más de contraste y saturación + viñeta suave
+const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, sat: { value: 1.12 }, contrast: { value: 1.06 }, vig: { value: 0.32 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float sat, contrast, vig; varying vec2 vUv;
+    void main(){
+      vec4 c = texture2D(tDiffuse, vUv);
+      float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+      vec3 col = mix(vec3(l), c.rgb, sat);
+      col = (col - 0.5) * contrast + 0.5;
+      vec2 d = vUv - 0.5; col *= 1.0 - vig * dot(d, d) * 1.6;
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a);
+    }`,
+};
 
 const canvas = document.getElementById('game');
 const $ = (id) => document.getElementById(id);
@@ -54,12 +71,20 @@ function setupRenderer() {
 // Posprocesado (resplandor de luces) solo en Ultra / Alta
 function setupPost() {
   if (G.quality !== 'ultra' && G.quality !== 'alta') return;
-  composer = new EffectComposer(renderer);
+  const rt = new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: 4 });
+  composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(G.scene, G.camera));
+  if (G.quality === 'ultra') {
+    const ao = new GTAOPass(G.scene, G.camera, innerWidth, innerHeight);
+    ao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1, thickness: 1, scale: 1, samples: 12 });
+    ao.blendIntensity = 0.85;
+    composer.addPass(ao);
+  }
   const scale = G.quality === 'ultra' ? 0.5 : 0.35;
   bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth * scale, innerHeight * scale), 0.4, 0.5, 2.2);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
+  composer.addPass(new ShaderPass(GradeShader));
 }
 function onResize() {
   renderer.setSize(innerWidth, innerHeight);

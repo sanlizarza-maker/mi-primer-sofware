@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { G } from './state.js';
-import { makeCarModel, makePlaneModel, makeBoatModel, CAR_SPECS, burntMat, headMat } from './models.js';
+import { makeCarModel, makePlaneModel, makeBoatModel, CAR_SPECS, burntMat, headMat, tailMat, brakeMat } from './models.js';
 import { groundHeight, BOUNDS, PIER, WATER_Y, waterUniforms } from './world.js';
 import { resolveCircle, pointInside } from './collision.js';
 import { clamp, wrapAngle, lerp } from './util.js';
@@ -74,6 +74,9 @@ export class Vehicle {
     this.tilt = lerp(this.tilt, clamp(-acc * 0.004, -0.06, 0.06), Math.min(1, dt * 6));
     this.lean = lerp(this.lean, clamp(yaw * vf * 0.004, -0.09, 0.09), Math.min(1, dt * 6));
     this.wheelSpin += (vf * dt) / s.wheelR;
+    // luces de freno
+    const braking = !this.dead && ((thr < 0 && vf > 0.5) || (c && hb && Math.abs(vf) > 1));
+    if (this.parts.tails) this.parts.tails.material = braking ? brakeMat : tailMat;
     // agua profunda
     if (this.pos.y < WATER_Y - 0.6 && !this.dead) { this.hp = 0; this.burn = 0.01; }
     if (c && thr !== 0 && Math.random() < 0.3 && this.driver === 'player') {
