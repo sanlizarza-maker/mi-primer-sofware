@@ -137,8 +137,13 @@ export class Player {
         throttle: clamp((keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - axes.y * 1.25, -1, 1),
         steer: clamp((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + axes.x * 1.2, -1, 1),
         handbrake: !!keys.Space,
+        nitro: !!(keys.ShiftLeft || keys.ShiftRight),
       };
-      setEngine(!v.dead, Math.min(1, Math.abs(v.fwdSpeed()) / v.spec.maxSpeed) * 0.9 + (c.throttle ? 0.1 : 0));
+      // sonido con cambios de marcha
+      const ratio = Math.min(1.2, Math.abs(v.fwdSpeed()) / v.spec.maxSpeed) * (v.isBoat ? 3 : 6.2);
+      const gear = Math.min(v.isBoat ? 2 : 5, Math.floor(ratio));
+      const rpm = (v.isBoat ? 0.3 : 0.18) + Math.min(1, ratio - gear) * 0.7 + (c.throttle > 0 ? 0.08 : 0) + (v.boosting ? 0.1 : 0);
+      setEngine(!v.dead, Math.min(1.1, rpm));
       if (wasPressed('KeyH')) { sfx('horn', 1); G.honk = G.time; }
     }
     if (G.freeze && v.mission) c = v.isPlane ? { throttle: 0 } : { throttle: 0, steer: 0, handbrake: true };
@@ -269,9 +274,11 @@ export class Player {
     if (v) {
       tx = v.pos.x; ty = v.pos.y + (v.isPlane ? 2.5 : 1.5); tz = v.pos.z;
       dist = v.isPlane ? 15 : (v.isBoat ? v.spec.L * 0.6 + 5 : 7.2) + v.speed * 0.025;
-      if (this.camIdle > 1.2) {
-        const target = v.isPlane ? v.heading : (v.fwdSpeed() < -2 ? wrapAngle(v.heading + Math.PI) : v.heading);
-        this.camYaw = wrapAngle(this.camYaw + wrapAngle(target - this.camYaw) * Math.min(1, dt * 3));
+      if (this.camIdle > 0.9) {
+        let target = v.isPlane ? v.heading : (v.fwdSpeed() < -2 ? wrapAngle(v.heading + Math.PI) : v.heading);
+        // al derrapar la cámara sigue la trayectoria, no la trompa
+        if (!v.isPlane && v.speed > 8 && v.fwdSpeed() > 2) target = wrapAngle(target + wrapAngle(Math.atan2(v.vel.x, v.vel.z) - target) * 0.6);
+        this.camYaw = wrapAngle(this.camYaw + wrapAngle(target - this.camYaw) * Math.min(1, dt * 3.2));
         const tp = v.isPlane ? -0.12 - v.pitch * 0.5 : -0.16;
         this.camPitch += (tp - this.camPitch) * Math.min(1, dt * 2);
       }
@@ -292,6 +299,14 @@ export class Player {
       d = dist * (t - 0.08);
     }
     this.camPos.set(tx - fx * d, ty - fy * d, tz - fz * d);
+    // retraso suave de la cámara en vehículos (sensación de velocidad)
+    if (v && !v.isPlane && this.camSm && dt > 0) {
+      const k = Math.min(1, dt * 9);
+      this.camSm.lerp(this.camPos, k);
+      if (this.camSm.distanceTo(this.camPos) > 6) this.camSm.copy(this.camPos);
+      this.camPos.copy(this.camSm);
+    } else if (this.camSm) this.camSm.copy(this.camPos);
+    else this.camSm = this.camPos.clone();
     const gmin = groundHeight(this.camPos.x, this.camPos.z) + 0.4;
     if (this.camPos.y < gmin) this.camPos.y = gmin;
     cam.position.copy(this.camPos);
@@ -302,7 +317,7 @@ export class Player {
     }
     v3.set(tx + fx * 10, ty + fy * 10, tz + fz * 10);
     cam.lookAt(v3);
-    const fov = v && !v.isPlane ? 62 + Math.min(16, v.speed * 0.2) : this.aiming ? 50 : 62;
+    const fov = v && !v.isPlane ? 62 + Math.min(18, v.speed * 0.2) + (v.boosting ? 8 : 0) : this.aiming ? 50 : 62;
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 4);
     cam.updateProjectionMatrix();
   }

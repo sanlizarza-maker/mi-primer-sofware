@@ -1,5 +1,5 @@
 import { G } from './state.js';
-import { ROADS, RH, GMIN, GMAX, RUNWAY, PIER, LOC, BEACH_X } from './world.js';
+import { ROADS, RH, GMIN, GMAX, RUNWAY, PIER, LOC, BEACH_X, ROB_SITES } from './world.js';
 import { colliders } from './collision.js';
 import { WEAPONS } from './weapons.js';
 import { fmtMoney, clamp } from './util.js';
@@ -120,6 +120,7 @@ function blips() {
   if (G.objectivePos) out.push({ ...G.objectivePos, c: '#ffd34d', s: 7, edge: true, label: '' });
   if (!G.mission && G.nextMissionPos) out.push({ ...G.nextMissionPos, c: '#ffd34d', s: 9, edge: true, label: 'M' });
   out.push({ ...LOC.shop, c: '#ff5050', s: 7, label: 'A', edge: false });
+  for (const st of ROB_SITES) if (G.time >= (st.cool || 0)) out.push({ x: st.x, z: st.z, c: '#6cff6c', s: st.type === 'bank' ? 8 : 6, label: st.type === 'bank' ? 'B' : '$', edge: false });
   out.push({ ...LOC.save, c: '#3fa9ff', s: 7, label: 'C', edge: false });
   out.push({ ...LOC.hospital, c: '#ffffff', s: 6, label: 'H', edge: false });
   for (const v of G.vehicles) if (v.ai && v.ai.mode === 'police' && !v.dead) out.push({ x: v.pos.x, z: v.pos.z, c: Math.floor(G.time * 4) % 2 ? '#ff2a2a' : '#2a6bff', s: 4 });

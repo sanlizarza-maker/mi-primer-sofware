@@ -5,7 +5,7 @@ import { groundHeight, BOUNDS, PIER, WATER_Y, waterUniforms } from './world.js';
 import { resolveCircle, pointInside } from './collision.js';
 import { clamp, wrapAngle, lerp } from './util.js';
 import { sfx } from './audio.js';
-import { smoke, fire, sparks, exhaust, foam } from './effects.js';
+import { smoke, fire, sparks, exhaust, foam, dust, skidMark } from './effects.js';
 import { explodeAt, addCrime, camVolume } from './combat.js';
 
 const res = { hit: false, nx: 0, nz: 0 };
@@ -47,43 +47,73 @@ export class Vehicle {
     let vr = this.vel.x * -ch + this.vel.z * sh;
     const thr = this.dead || !c ? 0 : c.throttle;
     const hb = !c || this.dead ? true : !!c.handbrake;
+    // nitro (solo el jugador)
+    const boost = !!(c && c.nitro && this.nitro > 0 && thr > 0 && !this.dead);
+    if (this.nitro === undefined) this.nitro = 1;
+    this.nitro = boost ? Math.max(0, this.nitro - dt / 4) : Math.min(1, this.nitro + dt / 14);
+    this.boosting = boost;
+    const maxV = s.maxSpeed * (boost ? 1.22 : 1), acc = s.accel * (boost ? 1.9 : 1);
     if (thr > 0) {
       if (vf < -0.5) vf += s.brake * thr * dt;
-      else vf += s.accel * thr * Math.max(0, 1 - vf / s.maxSpeed) * dt;
+      // curva de potencia: fuerte abajo, se suaviza cerca de la velocidad máxima
+      else vf += acc * thr * Math.max(0, 1 - Math.pow(Math.max(0, vf) / maxV, 1.6)) * dt;
     } else if (thr < 0) {
       if (vf > 0.5) vf += s.brake * thr * dt;
       else if (vf > -s.maxSpeed * 0.3) vf += s.accel * 0.6 * thr * dt;
     } else {
-      const roll = 2.2 * dt;
+      const roll = 2.0 * dt;
       vf = Math.abs(vf) < roll ? 0 : vf - Math.sign(vf) * roll;
     }
-    vf -= vf * Math.abs(vf) * 0.0006 * dt;
-    if (hb) { const b = (c ? 9 : 14) * dt; vf = Math.abs(vf) < b ? 0 : vf - Math.sign(vf) * b; }
-    const grip = hb && c ? 1.8 : s.grip;
+    vf -= vf * Math.abs(vf) * 0.00045 * dt;
+    if (hb) { const b = (c ? 7 : 14) * dt; vf = Math.abs(vf) < b ? 0 : vf - Math.sign(vf) * b; }
+    // agarre: carga aerodinámica a alta velocidad, menos agarre si ya está derrapando
+    const slip = Math.abs(vr);
+    let grip = s.grip * (1 + Math.min(0.35, Math.abs(vf) / 90));
+    if (slip > 4) grip *= 0.55; // deslizando: el carro sigue derrapando
+    if (hb && c) grip = 1.3;
+    if (c && thr > 0.5 && Math.abs(c.steer) > 0.4 && Math.abs(vf) > 12 && s.grip < 8.5) grip *= 0.7; // los muscle derrapan con potencia
     vr *= Math.exp(-grip * dt);
-    const target = (c && !this.dead ? c.steer : 0) * s.steer / (1 + Math.abs(vf) / 28);
-    this.steer += (target - this.steer) * Math.min(1, dt * 8);
-    const yaw = (vf * Math.tan(this.steer) / 2.7) * (hb && c ? 1.4 : 1);
+    // dirección: más rápida, menos ángulo a alta velocidad
+    const steerIn = c && !this.dead ? c.steer : 0;
+    const target = steerIn * s.steer / (1 + Math.abs(vf) / 32);
+    this.steer += (target - this.steer) * Math.min(1, dt * (Math.abs(target) > Math.abs(this.steer) ? 9 : 12));
+    let yaw = (vf * Math.tan(this.steer) / 2.7) * (hb && c ? 1.55 : 1);
+    // asistencia de contravolante: si derrapa, el carro tiende a alinearse con su trayectoria
+    if (slip > 2 && Math.abs(vf) > 5 && !hb) yaw += clamp(vr * 0.12, -0.8, 0.8) * Math.sign(vf);
+    // al derrapar con freno de mano la cola sale hacia fuera
+    if (hb && c && Math.abs(vf) > 8) vr += yaw * vf * 0.05 * dt * 10;
     this.vel.x = sh * vf - ch * vr;
     this.vel.z = ch * vf + sh * vr;
     this.heading = wrapAngle(this.heading - yaw * dt);
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
     this.collideStatic();
     this.pos.y = groundHeight(this.pos.x, this.pos.z);
-    const acc = (vf - this.lastVf) / Math.max(dt, 1e-4); this.lastVf = vf;
-    this.tilt = lerp(this.tilt, clamp(-acc * 0.004, -0.06, 0.06), Math.min(1, dt * 6));
-    this.lean = lerp(this.lean, clamp(yaw * vf * 0.004, -0.09, 0.09), Math.min(1, dt * 6));
+    const accel = (vf - this.lastVf) / Math.max(dt, 1e-4); this.lastVf = vf;
+    this.tilt = lerp(this.tilt, clamp(-accel * 0.0045, -0.07, 0.07), Math.min(1, dt * 6));
+    this.lean = lerp(this.lean, clamp(yaw * vf * 0.0045 + vr * 0.004, -0.1, 0.1), Math.min(1, dt * 6));
     this.wheelSpin += (vf * dt) / s.wheelR;
     // luces de freno
     const braking = !this.dead && ((thr < 0 && vf > 0.5) || (c && hb && Math.abs(vf) > 1));
     if (this.parts.tails) this.parts.tails.material = braking ? brakeMat : tailMat;
+    // marcas de llanta y humo al derrapar
+    const skidding = !this.dead && (slip > 3.2 || (hb && c && Math.abs(vf) > 6) || (braking && thr < 0 && vf > 22));
+    this.skid = skidding ? Math.min(1, Math.max(slip / 10, Math.abs(vf) / 30)) : 0;
+    if (skidding && this.pos.y > -0.3) {
+      this.skidT = (this.skidT || 0) - dt;
+      if (this.skidT <= 0) {
+        this.skidT = 0.025;
+        const wx = s.W / 2 - 0.15, wr = s.L * 0.3;
+        for (const sg of [-1, 1]) skidMark(this.pos.x - sh * wr + ch * sg * wx, this.pos.y, this.pos.z - ch * wr - sh * sg * wx, this.heading);
+        if (this.driver === 'player' && Math.random() < 0.5) dust({ x: this.pos.x - sh * wr, y: this.pos.y + 0.3, z: this.pos.z - ch * wr }, 1);
+      }
+    }
     // agua profunda
     if (this.pos.y < WATER_Y - 0.6 && !this.dead) { this.hp = 0; this.burn = 0.01; }
     if (c && thr !== 0 && Math.random() < 0.3 && this.driver === 'player') {
       exhaust({ x: this.pos.x - sh * s.L * 0.5, y: this.pos.y + 0.35, z: this.pos.z - ch * s.L * 0.5 });
     }
+    if (boost) for (const sg of [-1, 1]) fire({ x: this.pos.x - sh * (s.L * 0.5 + 0.2) + ch * sg * (s.W / 2 - 0.55), y: this.pos.y + 0.4, z: this.pos.z - ch * (s.L * 0.5 + 0.2) - sh * sg * (s.W / 2 - 0.55) }, 0.35);
   }
-
 
   updateBoat(dt, c) {
     const s = this.spec;

@@ -48,6 +48,7 @@ export function fireWeapon(player) {
   const targets = [];
   for (const p of G.peds) if (p.pos.distanceTo(player.pos) < w.range + 10) targets.push(p.root);
   for (const v of G.vehicles) if (v.pos.distanceTo(player.pos) < w.range + 10 && v !== player.vehicle) targets.push(v.root);
+  for (const h of G.helis) if (!h.dead && h.pos.distanceTo(player.pos) < w.range + 60) targets.push(h.root);
   for (const t of targets) t.updateMatrixWorld(true);
   const camToPlayer = cam.position.distanceTo(player.pos) + 0.6;
   const n = w.pellets || 1;

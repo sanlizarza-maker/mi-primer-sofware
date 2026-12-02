@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { G } from './state.js';
 import { HUD } from './hud.js';
 import { Vehicle } from './vehicles.js';
-import { Ped } from './ai.js';
-import { LOC, RUNWAY, groundHeight } from './world.js';
+import { Ped, spawnTraffic } from './ai.js';
+import { LOC, RUNWAY, groundHeight, ROB_SITES } from './world.js';
 import { sfx } from './audio.js';
 import { setWanted, STAR_T } from './combat.js';
 import { fmtMoney } from './util.js';
@@ -220,6 +220,96 @@ const MISSIONS = [
       }
     },
     end(m) { HUD.progress(null); if (m.mk) m.mk.remove(); },
+  },
+  {
+    title: 'La Bóveda del Este', start: { x: -20, z: 30 }, reward: 60000, allowRob: 'banco',
+    begin(m) {
+      HUD.say('<b>Tío Ramón:</b> El Banco del Este recibe hoy el dinero de todos los hoteles. Entra, llena la bolsa y no te dejes agarrar.', 6);
+      HUD.say('<b>Tío Ramón:</b> Después ve a la marina. Te dejo una lancha: por mar no te pueden seguir los carros.', 6);
+      m.step = 0; m.t0 = G.lastRob ? G.lastRob.time : -1;
+    },
+    update(m) {
+      const p = P(), bank = ROB_SITES.find((s) => s.id === 'banco');
+      if (m.step === 0) {
+        const robbing = G.robbing && G.robbing();
+        HUD.objective(robbing ? 'Aguanta en la puerta del <b>banco</b> hasta llenar la bolsa' : `Ve al <b>Banco del Este</b> y róbalo (${G.touch ? 'botón ROBAR' : 'tecla G'}, con un arma)`);
+        if (!robbing) G.objectivePos = { x: bank.x, z: bank.z };
+        if (G.time < bank.cool && !(G.lastRob && G.lastRob.id === 'banco' && G.lastRob.time > m.t0)) bank.cool = 0;
+        if (G.lastRob && G.lastRob.id === 'banco' && G.lastRob.time > m.t0) {
+          m.step = 1; setWanted(5);
+          m.boat = ensureVehicle('lancha', 522, 540, Math.PI / 2, 0x111111);
+          HUD.say('<b>Tío Ramón:</b> ¡Tienes la plata! Toda la policía va para allá. ¡Corre a la lancha en la marina!', 5);
+        }
+      } else if (m.step === 1) {
+        if (m.boat.dead) return { fail: 'Destruyeron la lancha' };
+        HUD.objective('Llega a la <b>lancha</b> en la marina');
+        G.objectivePos = { x: m.boat.pos.x, z: m.boat.pos.z };
+        if (p.vehicle === m.boat) { m.step = 2; m.mk = new Marker(780, 300, 14, 0x3fa9ff, 6); m.mk.mesh.position.y = 1; HUD.say('<b>Tío Ramón:</b> Ahora mar adentro, al barco de pesca. Allá nadie te va a buscar.', 5); }
+      } else {
+        if (m.boat.dead) return { fail: 'Destruyeron la lancha' };
+        m.mk.update(G.time);
+        if (p.vehicle !== m.boat) { HUD.objective('Vuelve a la <b>lancha</b>'); G.objectivePos = { x: m.boat.pos.x, z: m.boat.pos.z }; return; }
+        HUD.objective('Llega al <b>barco de pesca</b> mar adentro');
+        G.objectivePos = { x: 780, z: 300 };
+        if (m.mk.inside(m.boat.pos, 2)) { setWanted(0); return { ok: true, extra: '¡El botín está a salvo!' }; }
+      }
+    },
+    end(m) { if (m.mk) m.mk.remove(); if (m.boat) m.boat.mission = false; },
+    blips(m) { return m.step === 2 ? [{ x: 780, z: 300, c: '#3fa9ff', s: 7, edge: true }] : []; },
+  },
+  {
+    title: 'Cacería del Cuervo', start: { x: 160.5, z: 40 }, reward: 35000,
+    begin(m) {
+      HUD.say('<b>Yeimy:</b> El jefe de Los Cuervos, “El Pinto”, anda por la ciudad en un Mustango negro. Viene a vengarse.', 6);
+      HUD.say('<b>Yeimy:</b> Sácalo de la calle: destruye su carro antes de que se escape. Él y su gente disparan.', 6);
+      const pp = P().getPos();
+      m.car = spawnTraffic(pp.x, pp.z, 90, 200, 'mustango', 'traffic');
+      if (!m.car) m.car = ensureVehicle('mustango', 153.5, -40, 0, 0x111111);
+      m.car.mission = true; if (m.car.ai) m.car.ai.panic = 1e9;
+      m.car.hp = m.car.maxHp = 2400;
+      m.time = 200; m.shoot = 2;
+    },
+    update(m, dt) {
+      const p = P(), c = m.car;
+      if (c.dead) return { ok: true, extra: 'El Pinto no va a molestar más' };
+      if (c.removed) return { fail: 'El Pinto se escapó' };
+      m.time -= dt; HUD.timer(m.time);
+      if (m.time <= 0) return { fail: 'El Pinto se escapó' };
+      const pp = p.getPos(), d = dist(pp, c.pos);
+      HUD.objective(`Destruye el <b>Mustango de El Pinto</b> · ${Math.round(c.hp / c.maxHp * 100)}%`);
+      G.objectivePos = { x: c.pos.x, z: c.pos.z };
+      if (d > 420) return { fail: 'El Pinto se escapó' };
+      // sus pistoleros te disparan cuando estás cerca
+      m.shoot -= dt;
+      if (d < 40 && m.shoot <= 0) {
+        m.shoot = 0.8;
+        const hit = Math.random() < (p.vehicle && p.vehicle.speed > 20 ? 0.15 : 0.3);
+        sfx('smg', 0.6);
+        if (hit) { if (p.vehicle) p.vehicle.damage(30, 'enemy'); else p.damage(7, 'gang'); }
+      }
+    },
+    end(m) { HUD.timer(null); if (m.car) { m.car.mission = false; if (m.car.ai) m.car.ai.panic = 5; } },
+    blips(m) { return m.car && !m.car.dead ? [{ x: m.car.pos.x, z: m.car.pos.z, c: '#ff3030', s: 6, edge: true }] : []; },
+  },
+  {
+    title: 'Prueba de Fuego', start: { x: 360.5, z: -100 }, reward: 100000,
+    begin(m) {
+      HUD.say('<b>Tío Ramón:</b> Última prueba, sobrino. Toda la policía de Punta Cana te va a buscar: cinco estrellas.', 6);
+      HUD.say('<b>Tío Ramón:</b> Aguanta vivo 90 segundos y después piérdelos. Si lo logras, la ciudad es tuya.', 6);
+      setWanted(5); m.t = 90; m.step = 0;
+    },
+    update(m, dt) {
+      if (m.step === 0) {
+        m.t -= dt; HUD.timer(m.t);
+        if (G.wanted < 5) setWanted(5);
+        HUD.objective('¡Sobrevive con <b>5 estrellas</b>!');
+        if (m.t <= 0) { m.step = 1; HUD.timer(null); HUD.say('<b>Tío Ramón:</b> ¡Aguantaste! Ahora piérdete de la policía.', 5); }
+      } else {
+        HUD.objective('Pierde a la <b>policía</b>');
+        if (G.wanted === 0) return { ok: true, extra: 'Eres una leyenda de Punta Cana' };
+      }
+    },
+    end() { HUD.timer(null); },
   },
 ];
 

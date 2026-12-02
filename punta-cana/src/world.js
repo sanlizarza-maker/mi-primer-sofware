@@ -29,6 +29,20 @@ export const LOC = {
   plane: { x: -600, z: -600, h: Math.PI / 2 },
 };
 export const parkingSpots = [];
+// Lugares que se pueden robar (D = puerta, f = hacia la calle)
+export const ROB_SITES = [
+  { id: 'colmado1', name: 'Colmado La Esquina', type: 'store', x: -200, z: 164.5, fx: 0, fz: -1, time: 9, cash: [900, 1800], stars: 2 },
+  { id: 'super1', name: 'Súper Bávaro', type: 'store', x: 200, z: -262.5, fx: 0, fz: 1, time: 11, cash: [1500, 2800], stars: 2 },
+  { id: 'colmado2', name: 'Colmado Don Pepe', type: 'store', x: -264.5, z: 0, fx: 1, fz: 0, time: 9, cash: [900, 1800], stars: 2 },
+  { id: 'banco', name: 'Banco del Este', type: 'bank', x: -7, z: 4, fx: -1, fz: 0, time: 26, cash: [18000, 30000], stars: 4 },
+];
+// Semáforos: ciclo de 34 s (eje z verde, amarillo, eje x verde, amarillo)
+export function lightState(axis) {
+  const t = G.time % 34;
+  if (axis === 'z') return t < 14 ? 'g' : t < 17 ? 'y' : 'r';
+  return t >= 17 && t < 31 ? 'g' : t >= 31 ? 'y' : 'r';
+}
+const tlMats = {};
 export const nightMats = [];
 export const lampMats = [];
 
@@ -284,8 +298,40 @@ function sign(text, x, y, z, w, h, rotY, bg = '#111', fg = '#fff', emissive = 0.
   return m;
 }
 
+// Tienda de barrio con techito, mostrador y letrero
+function storeFront(acc, site, wallKey, awnKey, bg, fg) {
+  const { x, z, fx, fz } = site, rx = -fz, rz = fx;
+  const P = (f, r) => [x + fx * f + rx * r, z + fz * f + rz * r];
+  const alongX = fx !== 0;
+  const box = (key, roofKey, f, r, w, d, h, y0 = 0, collide = true) => {
+    const [cx, cz] = P(f, r); const bw = alongX ? d : w, bd = alongX ? w : d;
+    boxGeo(acc, key, roofKey, cx, cz, bw, bd, h, y0);
+    if (collide) addBox(cx - bw / 2, cz - bd / 2, cx + bw / 2, cz + bd / 2, h + y0);
+  };
+  box(wallKey, 'roof', -8, 0, 14, 8, 5);
+  box(awnKey, awnKey, -2.3, 0, 14, 3.6, 0.15, 3.2, false);
+  box('wood', 'wood', -2.0, 0, 4.2, 0.8, 1.0);
+  for (const r of [-6.6, 6.6]) { const [px, pz] = P(-0.7, r); boxGeo(acc, 'wood', 'wood', px, pz, 0.2, 0.2, 3.2); addCircle(px, pz, 0.15, 3); }
+  const [sx, sz] = P(-3.95, 0);
+  sign(site.name.toUpperCase(), sx, 4.2, sz, 9, 1.3, Math.atan2(fx, fz), bg, fg, 0.9);
+  site.clerkPos = P(-3.1, 0);
+}
+function bankFront(acc, site) {
+  const { x, z } = site;
+  building(acc, 'hotel', x + 15, z, 26, 30, 14);
+  boxGeo(acc, 'gold', 'gold', x + 15, z, 27, 31, 0.8, 14);
+  boxGeo(acc, 'sidewalk', 'sidewalk', x + 0.5, z, 3, 16, 0.35);
+  for (const dz of [-7, -3.5, 3.5, 7]) { boxGeo(acc, 'gold', 'gold', x + 1.2, z + dz, 0.7, 0.7, 9); addCircle(x + 1.2, z + dz, 0.4, 9); }
+  boxGeo(acc, 'gold', 'gold', x + 1.2, z, 1.2, 17, 0.8, 9);
+  sign('BANCO DEL ESTE', x + 1.95 - 0.05, 11.2, z, 16, 2.6, -Math.PI / 2, '#0f3d2e', '#ffd700', 1.0);
+}
+
 // ---------- Lotes especiales ----------
 const SPECIALS = [
+  { x: -200, z: 200, build(acc) { storeFront(acc, ROB_SITES[0], 'house2', 'cRed', '#c8102e', '#ffffff'); addPalm(-230, 190); addPalm(-170, 230); } },
+  { x: 200, z: -300, build(acc) { storeFront(acc, ROB_SITES[1], 'house4', 'cBlue', '#0b5fa5', '#ffffff'); addPalm(230, -300); addPalm(170, -330); } },
+  { x: -300, z: 0, build(acc) { storeFront(acc, ROB_SITES[2], 'house3', 'cGreen', '#1b7a3a', '#fff3b0'); addPalm(-300, 30); } },
+  { x: 0, z: 0, build(acc) { bankFront(acc, ROB_SITES[3]); for (const [x, z] of [[-20, -30], [-20, 38], [40, -30], [40, 38]]) addPalm(x, z); } },
   { x: 210, z: 100, build(acc) { // casa de seguridad
     building(acc, 'house6', 215, 96, 26, 22, 8, 'roof');
     boxGeo(acc, 'wood', 'wood', 215, 96, 28, 24, 0.6, 8);
@@ -300,7 +346,8 @@ const SPECIALS = [
     flat(acc, 'parking', 110, -150, 141, -60, 0.1, 5);
     sign('SUPERCARROS PUNTA CANA', 105.1, 6, -104, 26, 4, Math.PI / 2, '#c8102e');
     for (const [x, z] of [[60, -140], [60, -65], [100, -140]]) addPalm(x, z);
-    [['lambora', -92], ['aston', -106], ['tacona', -120], ['ferrino', -134], ['lambora', -148]].forEach(([spec, z]) => parkingSpots.push({ x: 125, z, h: Math.PI / 2, spec }));
+    [['veloce', -92], ['porsa', -106], ['mustango', -120], ['ferrino', -134], ['lambora', -148]].forEach(([spec, z]) => parkingSpots.push({ x: 125, z, h: Math.PI / 2, spec }));
+    [['aston', -92], ['rango', -106], ['tacona', -120], ['lambora', -134]].forEach(([spec, z]) => parkingSpots.push({ x: 136, z, h: Math.PI / 2, spec }));
   } },
   { x: -100, z: 96, build(acc) { // armería
     building(acc, 'roof', -80, 96, 18, 14, 5);
@@ -388,7 +435,7 @@ function genLot(acc, lx0, lx1, lz0, lz1, theme) {
     for (let i = 0; i < n; i++) addPalm(rr(x0, x1), rr(z0, z1));
     if (type === 'plaza') { boxGeo(acc, 'roof', 'pool', cx, cz, 8, 8, 0.8); addBox(cx - 4, cz - 4, cx + 4, cz + 4, 0.8); }
   } else if (type === 'parking') {
-    parkingLot(acc, x0, z0, x1, z1, ['sedan', 'sedan', 'taxi', 'tacona', 'sedan', 'ferrino', 'aston', 'lambora', 'tacona']);
+    parkingLot(acc, x0, z0, x1, z1, ['sedan', 'sedan', 'taxi', 'tacona', 'sedan', 'rango', 'mustango', 'ferrino', 'aston', 'porsa', 'lambora', 'tacona', 'veloce']);
   }
 }
 
@@ -516,6 +563,26 @@ export function buildWorld() {
     if (Math.abs(z - PIER.z) < 8) continue;
     addPalm(x, z, 1.1);
   }
+  // semáforos en cada cruce y bancos/zafacones en las aceras
+  const tls = { z: [], x: [] };
+  for (const x of ROADS) for (const z of ROADS) {
+    tls.z.push([x + 9.6, z + 9.6], [x - 9.6, z - 9.6]); tls.x.push([x - 9.6, z + 9.6], [x + 9.6, z - 9.6]);
+    for (const [a, b] of [[x + 9.6, z + 9.6], [x - 9.6, z - 9.6], [x - 9.6, z + 9.6], [x + 9.6, z - 9.6]]) addCircle(a, b, 0.2, 5);
+  }
+  const benches = [], bins = [];
+  const nearSite = (a, b) => ROB_SITES.some((st) => Math.hypot(st.x - a, st.z - b) < 10) || Math.hypot(a - LOC.shop.x, b - LOC.shop.z) < 8;
+  for (const r of ROADS) for (let t = GMIN + 20; t <= GMAX; t += 40) {
+    let nearCross = false;
+    for (const c of ROADS) if (Math.abs(t - c) < 18) nearCross = true;
+    if (nearCross) continue;
+    for (const sg of [-1, 1]) {
+      const o = r + sg * 12.4;
+      if (!nearSite(o, t)) { benches.push([o, t, sg > 0 ? -Math.PI / 2 : Math.PI / 2]); addCircle(o, t, 0.5, 1); }
+      if (!nearSite(t, o)) { benches.push([t, o, sg > 0 ? Math.PI : 0]); addCircle(t, o, 0.5, 1); }
+      if (R() < 0.5) { bins.push([r + sg * 8.7, t + 6]); addCircle(r + sg * 8.7, t + 6, 0.3, 1); }
+    }
+  }
+  buildStreetProps(tls, benches, bins);
   buildPalms(); buildUmbrellas(); buildLamps();
   buildWater();
 }
@@ -575,6 +642,44 @@ function buildLamps() {
   const m = new THREE.Matrix4();
   lamps.forEach((l, i) => { m.makeTranslation(l.x, 0, l.z); im.setMatrixAt(i, m); });
   im.computeBoundingSphere(); G.scene.add(im);
+}
+
+function buildStreetProps(tls, benches, bins) {
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
+  // semáforos: poste + caja, y luces con materiales por eje (se encienden en main)
+  const metal = stdMat(0x2b2f33, { metalness: 0.6, roughness: 0.45 });
+  const poleG = mergeGeometries([new THREE.CylinderGeometry(0.1, 0.13, 5.2).translate(0, 2.6, 0).toNonIndexed(), new THREE.BoxGeometry(0.42, 1.25, 0.42).translate(0, 5.6, 0).toNonIndexed()]);
+  const all = tls.z.concat(tls.x);
+  const poles = new THREE.InstancedMesh(poleG, metal, all.length);
+  all.forEach(([a, b], i) => { m.makeTranslation(a, 0, b); poles.setMatrixAt(i, m); });
+  poles.castShadow = true; poles.computeBoundingSphere(); G.scene.add(poles);
+  const bulb = new THREE.SphereGeometry(0.15, 8, 6);
+  const cols = { r: [0xff2020, 6.0], y: [0xffb000, 5.6], g: [0x20ff60, 5.2] };
+  for (const axis of ['z', 'x']) for (const k of ['r', 'y', 'g']) {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: cols[k][0], emissiveIntensity: 0.1 });
+    tlMats[axis + k] = mat;
+    const im = new THREE.InstancedMesh(bulb, mat, tls[axis].length * 4);
+    let n = 0;
+    tls[axis].forEach(([a, b]) => { for (const [dx, dz] of [[0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) { m.makeTranslation(a + dx, cols[k][1], b + dz); im.setMatrixAt(n++, m); } });
+    im.computeBoundingSphere(); G.scene.add(im);
+  }
+  // bancos del parque
+  const wood = [new THREE.BoxGeometry(1.8, 0.08, 0.5).translate(0, 0.48, 0), new THREE.BoxGeometry(1.8, 0.4, 0.07).translate(0, 0.78, -0.24)];
+  const legs = [-0.75, 0.75].map((x) => new THREE.BoxGeometry(0.07, 0.48, 0.45).translate(x, 0.24, 0));
+  const bg = mergeGeometries([mergeGeometries(wood.map((g) => g.toNonIndexed())), mergeGeometries(legs.map((g) => g.toNonIndexed()))], true);
+  const bim = new THREE.InstancedMesh(bg, [stdMat(0x9a6a3a, { roughness: 0.8 }), metal], benches.length);
+  benches.forEach(([a, b, r], i) => { q.setFromEuler(e.set(0, r, 0)); m.compose(v.set(a, 0.06, b), q, one); bim.setMatrixAt(i, m); });
+  bim.castShadow = true; bim.computeBoundingSphere(); G.scene.add(bim);
+  const binG = new THREE.CylinderGeometry(0.28, 0.24, 0.9, 10).translate(0, 0.5, 0);
+  const binm = new THREE.InstancedMesh(binG, stdMat(0x2d6a4f, { roughness: 0.6 }), Math.max(1, bins.length));
+  bins.forEach(([a, b], i) => { m.makeTranslation(a, 0.05, b); binm.setMatrixAt(i, m); });
+  binm.castShadow = true; binm.computeBoundingSphere(); G.scene.add(binm);
+}
+export function updateTrafficLights() {
+  for (const axis of ['z', 'x']) {
+    const st = lightState(axis);
+    for (const k of ['r', 'y', 'g']) if (tlMats[axis + k]) tlMats[axis + k].emissiveIntensity = st === k ? 3.2 : 0.06;
+  }
 }
 
 // ---------- Agua ----------
@@ -695,6 +800,7 @@ export function createEnvironment(renderer) {
       scene.environment = envRT.texture;
       lastEnv = hour;
       setCarEnv(envRT.texture, 0.25 + day * 0.5);
+      MATS.glass.envMap = envRT.texture; MATS.glass.envMapIntensity = 0.35 + day * 0.65;
     }
   }
   return { update, sun };

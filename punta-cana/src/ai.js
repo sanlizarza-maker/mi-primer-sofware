@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { G } from './state.js';
-import { makeHuman, animateHuman, sirenRed, sirenBlue } from './models.js';
+import { makeHuman, animateHuman, sirenRed, sirenBlue, makeHeliModel } from './models.js';
 import { Vehicle, circles } from './vehicles.js';
-import { ROADS, SIDEWALKS, GMIN, GMAX, groundHeight, parkingSpots, LOC } from './world.js';
+import { ROADS, SIDEWALKS, GMIN, GMAX, groundHeight, parkingSpots, LOC, lightState, BEACH_X } from './world.js';
 import { resolveCircle, lineOfSight, pointInside } from './collision.js';
 import { rand, pick, clamp, wrapAngle } from './util.js';
 import { blood, muzzle, tracer, decal } from './effects.js';
 import { sfx, setSiren } from './audio.js';
-import { addCrime, camVolume, STAR_T } from './combat.js';
+import { addCrime, camVolume, STAR_T, explodeAt } from './combat.js';
+import { SHORE_X } from './vehicles.js';
 
 const SW_MIN = GMIN - 10.5, SW_MAX = GMAX + 10.5;
 const CIV_TARGET = 34, TRAFFIC_TARGET = 16;
@@ -30,7 +31,7 @@ export class Ped {
   }
   reset(opts = {}) {
     this.dead = false; this.fly = null; this.deadTime = 0; this.needRespawn = false; this.alert = false;
-    this.hp = opts.hp || (this.type === 'gang' ? 90 : 60);
+    this.hp = opts.hp || (this.type === 'gang' ? 90 : this.type === 'cop' ? 100 : 60);
     this.state = this.type === 'gang' ? 'enemy' : 'walk';
     this.timer = 0; this.shootCD = rand(0.8, 2);
     this.root.rotation.set(0, 0, 0);
@@ -41,8 +42,11 @@ export class Ped {
     if (this.dead) return;
     this.hp -= a;
     if (this.hp <= 0) { this.die(src, dir, explosive); return; }
-    if (this.type === 'civ') this.startFlee(src === 'player' ? G.player.getPos() : this.pos);
-    else this.alert = true;
+    if (this.type === 'civ') {
+      // algunos ciudadanos sacan un arma y se defienden
+      if (src === 'player' && !this.clerk && Math.random() < 0.3) { this.type = 'gang'; this.state = 'enemy'; this.alert = true; this.m.gun.visible = true; this.armed = true; }
+      else this.startFlee(src === 'player' ? G.player.getPos() : this.pos);
+    } else this.alert = true;
     if (src === 'player' && this.type === 'cop') addCrime(1);
   }
   hitByCar(v, sp) {
@@ -68,6 +72,29 @@ export class Ped {
     }
     for (const p of G.peds) if (!p.dead && p.type === 'civ' && p.pos.distanceTo(this.pos) < 25) p.startFlee(this.pos);
   }
+  // si un carro viene directo hacia él, se tira a un lado
+  watchCars() {
+    this.carChk = (this.carChk || 0) - 1;
+    if (this.carChk > 0) return;
+    this.carChk = 4;
+    for (const v of G.vehicles) {
+      const sp = v.speed;
+      if (sp < 7 || v.isPlane || v.isBoat) continue;
+      const ex = this.pos.x - v.pos.x, ez = this.pos.z - v.pos.z;
+      if (Math.abs(ex) > 30 || Math.abs(ez) > 30) continue;
+      const ux = v.vel.x / sp, uz = v.vel.z / sp;
+      const along = ex * ux + ez * uz;
+      if (along < 0 || along > sp * 1.3) continue;
+      const lat = ex * -uz + ez * ux;
+      if (Math.abs(lat) > 2.6) continue;
+      const side = lat >= 0 ? 1 : -1;
+      this.dodgeX = -uz * side; this.dodgeZ = ux * side; this.dodgeT = 0.45;
+      this.heading = Math.atan2(this.dodgeX, this.dodgeZ);
+      if (v.driver === 'player' && Math.random() < 0.6) { this.dodgeT = 0.45; this.fleeAfter = true; }
+      return;
+    }
+    if (this.fleeAfter && !(this.dodgeT > 0)) { this.fleeAfter = false; this.startFlee(G.player.getPos()); }
+  }
   startFlee(from) {
     if (this.type !== 'civ' || this.dead) return;
     this.state = 'flee'; this.timer = rand(6, 10); this.fleeFrom = { x: from.x, z: from.z };
@@ -91,7 +118,12 @@ export class Ped {
     }
     const prevx = this.pos.x, prevz = this.pos.z;
     let amp = 0.55, aim = false;
-    if (this.state === 'walk') this.walk(dt);
+    if (this.dodgeT > 0) {
+      // salto para esquivar un carro
+      this.dodgeT -= dt;
+      this.pos.x += this.dodgeX * 7 * dt; this.pos.z += this.dodgeZ * 7 * dt;
+      resolveCircle(this.pos, 0.35, 0.5); amp = 1.1;
+    } else if (this.state === 'walk') this.walk(dt);
     else if (this.state === 'flee') {
       this.timer -= dt;
       const dx = this.pos.x - this.fleeFrom.x, dz = this.pos.z - this.fleeFrom.z, l = Math.hypot(dx, dz) || 1;
@@ -102,6 +134,7 @@ export class Ped {
       amp = 1.0;
       if (this.timer <= 0) this.needRespawn = true;
     } else if (this.state === 'enemy') { aim = this.enemy(dt); }
+    if (this.type === 'civ' && !this.clerk && !(this.dodgeT > 0)) this.watchCars();
     const moved = Math.hypot(this.pos.x - prevx, this.pos.z - prevz);
     this.phase += moved * 2.6;
     this.pos.y = groundHeight(this.pos.x, this.pos.z);
@@ -139,33 +172,44 @@ export class Ped {
     if (P.dead) return false;
     const tp = P.getPos();
     const dx = tp.x - this.pos.x, dz = tp.z - this.pos.z, d = Math.hypot(dx, dz);
-    if (!this.alert && d < 45) this.alert = true;
-    if (!this.alert || d > 90) return false;
+    const cop = this.type === 'cop';
+    if (cop && G.wanted === 0) { this.alert = false; return false; }
+    if (!this.alert && (d < 45 || (cop && d < 110))) this.alert = true;
+    if (!this.alert || d > (cop ? 140 : 90)) return false;
     this.heading = Math.atan2(dx, dz);
     const los = lineOfSight(this.pos.x, this.pos.z, tp.x, tp.z);
+    const hurt = this.hp < (cop ? 50 : 35);
     let mv = 0;
-    if (d > 20 || !los) mv = 3.2; else if (d < 8) mv = -2;
-    const strafe = Math.sin(G.time * 0.8 + this.phase) * 1.5;
+    // herido: retrocede buscando cubrirse; sano: se acerca hasta tener línea de tiro
+    if (hurt && los && d < 35) mv = -3.5;
+    else if (d > 22 || !los) mv = cop ? 4.2 : 3.4;
+    else if (d < 8) mv = -2;
+    const strafe = Math.sin(G.time * (hurt ? 1.6 : 0.8) + this.phase) * (hurt ? 3 : 1.6);
     const sh = Math.sin(this.heading), ch = Math.cos(this.heading);
     this.pos.x += (sh * mv - ch * strafe) * dt; this.pos.z += (ch * mv + sh * strafe) * dt;
     resolveCircle(this.pos, 0.35, 0.5);
     this.shootCD -= dt;
-    if (this.shootCD <= 0 && los && d < 60) {
-      this.shootCD = rand(0.7, 1.4);
+    this.aimT = los ? (this.aimT || 0) + dt : 0;
+    if (this.shootCD <= 0 && los && d < 65) {
+      const lvl = cop ? G.wanted : 2;
+      this.shootCD = rand(0.6, 1.2) * (cop && G.wanted >= 4 ? 0.6 : 1);
       this.m.armR.updateMatrixWorld(true);
       const mp = this.m.gun.getWorldPosition(tv).clone();
       muzzle(mp);
-      const hitChance = clamp(0.55 - d / 110, 0.12, 0.5) * (P.vehicle ? 0.7 : 1) * (P.moving ? 0.75 : 1);
+      // más puntería mientras más tiempo te tienen en la mira y más estrellas tengas
+      const settle = Math.min(1, this.aimT / 2.5);
+      const hitChance = clamp(0.5 - d / 120 + settle * 0.15 + lvl * 0.03, 0.12, 0.65) * (P.vehicle ? 0.75 : 1) * (P.moving ? 0.8 : 1);
       const hit = Math.random() < hitChance;
       const end = new THREE.Vector3(tp.x + (hit ? 0 : rand(-2, 2)), tp.y + 1.2 + (hit ? 0 : rand(-1, 1)), tp.z + (hit ? 0 : rand(-2, 2)));
       tracer(mp, end);
-      sfx('shot', camVolume(this.pos.x, this.pos.y, this.pos.z) * 0.8);
-      if (hit) { if (P.vehicle) P.vehicle.damage(35, 'enemy'); else P.damage(7, 'gang'); }
+      sfx(cop && G.wanted >= 4 ? 'rifle' : 'shot', camVolume(this.pos.x, this.pos.y, this.pos.z) * 0.8);
+      const dmg = cop ? 6 + G.wanted * 1.5 : 7;
+      if (hit) { if (P.vehicle) P.vehicle.damage(dmg * 5, 'enemy'); else P.damage(dmg, cop ? 'police' : 'gang'); }
     }
     return true;
   }
   remove() {
-    G.scene.remove(this.root);
+    G.scene.remove(this.root); this.removed = true;
     if (this.m.dispose) this.m.dispose();
     const i = G.peds.indexOf(this); if (i >= 0) G.peds.splice(i, 1);
   }
@@ -210,7 +254,7 @@ function lane(a, b) {
 }
 const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
 
-function spawnTraffic(px, pz, minD, maxD, spec, mode = 'traffic') {
+export function spawnTraffic(px, pz, minD, maxD, spec, mode = 'traffic') {
   for (let t = 0; t < 25; t++) {
     const a = [Math.floor(Math.random() * NI), Math.floor(Math.random() * NI)];
     const b = pick(neighbors(a));
@@ -276,7 +320,15 @@ function trafficCtrl(v, dt) {
     }
   }
   ai.panic = Math.max(0, ai.panic - dt);
+  // disparos cerca: el conductor sale huyendo
+  for (const n of G.noises) if (G.time - n.t < 0.4 && Math.hypot(n.x - v.pos.x, n.z - v.pos.z) < n.r) { ai.panic = Math.max(ai.panic, 8); break; }
   let desired = ai.panic > 0 ? 24 : turning ? 7 : 13;
+  // semáforos: frena antes de la línea si no está en verde
+  if (ai.panic <= 0) {
+    const st = lightState(L.dx !== 0 ? 'x' : 'z');
+    const toLine = L.len - 13.5 - along;
+    if (st !== 'g' && toLine > -1 && toLine < 32 && !(st === 'y' && toLine < 8)) desired = Math.min(desired, Math.max(0, toLine * 0.8));
+  }
   const ob = obstacleAhead(v, ai.panic > 0 ? 9 : 15);
   if (ob > 0) {
     desired = ob < 7 ? 0 : Math.min(desired, (ob - 6) * 1.2);
@@ -292,17 +344,38 @@ function trafficCtrl(v, dt) {
 function policeCtrl(v, dt) {
   const ai = v.ai, P = G.player;
   if (G.wanted === 0 || P.dead) {
-    // patrulla tranquila
+    if (v.isBoat) return { throttle: 0, steer: 0, handbrake: true };
     return trafficCtrlSafe(v, dt);
   }
+  if (ai.mode === 'roadblock') return { throttle: 0, steer: 0, handbrake: true };
   const tp = P.getPos(), pv = P.vehicle ? P.vehicle.vel : tv.set(0, 0, 0);
-  const tx = tp.x + pv.x * 0.5, tz = tp.z + pv.z * 0.5;
+  const seen = G.lostTimer < 3;
+  let tx, tz;
+  const dReal = Math.hypot(tp.x - v.pos.x, tp.z - v.pos.z);
+  if (seen || dReal < 25) {
+    // intercepta: apunta a donde vas a estar, no a donde estás
+    const lead = clamp(dReal / Math.max(18, v.speed), 0.3, 1.6);
+    tx = tp.x + pv.x * lead; tz = tp.z + pv.z * lead;
+    // maniobra PIT: si va detrás de ti a alta velocidad, apunta a una esquina trasera y embiste
+    if (P.vehicle && dReal < 22 && P.vehicle.speed > 10) {
+      const ph = P.vehicle.heading, side = (ai.pitSide = ai.pitSide || (Math.random() < 0.5 ? 1 : -1));
+      tx = tp.x - Math.sin(ph) * 1.8 + Math.cos(ph) * side * 1.2 + pv.x * 0.25;
+      tz = tp.z - Math.cos(ph) * 1.8 - Math.sin(ph) * side * 1.2 + pv.z * 0.25;
+    }
+  } else {
+    // te perdieron de vista: van a la última posición conocida y buscan alrededor
+    const ls = G.lastSeen || tp;
+    const a = G.time * 0.25 + (ai.searchOff = ai.searchOff ?? Math.random() * 6);
+    tx = ls.x + Math.cos(a) * 45; tz = ls.z + Math.sin(a) * 45;
+  }
   const d = Math.hypot(tx - v.pos.x, tz - v.pos.z);
-  let desired = d > 30 ? v.spec.maxSpeed * 0.85 : d > 12 ? 14 : 0;
-  if (!P.vehicle && d < 25) desired = d > 8 ? 6 : 0;
+  let desired = d > 30 ? v.spec.maxSpeed * 0.95 : d > 12 ? Math.max(16, (P.vehicle ? P.vehicle.speed + 7 : 14)) : (P.vehicle && P.vehicle.speed > 6 ? P.vehicle.speed + 6 : 0);
+  if (!seen && dReal > 25) desired = Math.min(desired, 22);
+  if (!P.vehicle && dReal < 25) desired = dReal > 9 ? 6 : 0;
   if (ai.rev > 0) { ai.rev -= dt; return { throttle: -1, steer: ai.revSteer, handbrake: false }; }
-  const c = steerTo(v, tx, tz, desired, 2.6);
-  if (desired > 3 && v.speed < 1.2) { ai.stuck += dt; if (ai.stuck > 1.2) { ai.rev = 1.3; ai.revSteer = -c.steer || 1; ai.stuck = 0; } } else ai.stuck = 0;
+  const c = steerTo(v, tx, tz, desired, 2.8);
+  if (Math.abs(c.diff) > 0.9 && v.speed > 18) c.throttle = Math.min(c.throttle, -0.4);
+  if (desired > 3 && v.speed < 1.2) { ai.stuck += dt; if (ai.stuck > 1.0) { ai.rev = 1.1; ai.revSteer = -c.steer || 1; ai.stuck = 0; } } else ai.stuck = 0;
   if (desired === 0) c.handbrake = true;
   return c;
 }
@@ -342,7 +415,7 @@ export function initAI() {
 }
 function pickTrafficSpec() {
   const r = Math.random();
-  return r < 0.5 ? 'sedan' : r < 0.68 ? 'taxi' : r < 0.85 ? 'tacona' : r < 0.9 ? 'ferrino' : r < 0.95 ? 'aston' : 'lambora';
+  return r < 0.42 ? 'sedan' : r < 0.58 ? 'taxi' : r < 0.72 ? 'tacona' : r < 0.8 ? 'rango' : r < 0.85 ? 'mustango' : r < 0.89 ? 'ferrino' : r < 0.93 ? 'aston' : r < 0.96 ? 'porsa' : r < 0.985 ? 'lambora' : 'veloce';
 }
 
 export function updateAI(dt) {
@@ -393,13 +466,13 @@ export function updateAI(dt) {
     let c = null;
     if (ai && !v.dead) {
       if (ai.mode === 'traffic') c = trafficCtrl(v, dt);
-      else if (ai.mode === 'police') c = policeCtrl(v, dt);
+      else if (ai.mode === 'police' || ai.mode === 'roadblock') c = policeCtrl(v, dt);
       else if (ai.mode === 'race') c = raceCtrl(v, dt);
     }
     if (d < 400 || v.mission || (ai && ai.mode === 'race')) v.update(dt, c);
     // eliminar lejanos
     const far = d > (v.dead ? 120 : 330);
-    if (far && !v.mission && !v.spot && v !== G.plane && !(ai && ai.mode === 'race')) {
+    if ((far || (ai && ai.mode === 'roadblock' && d > 260)) && !v.mission && !v.spot && v !== G.plane && !(ai && ai.mode === 'race')) {
       if (!(ai && ai.mode === 'police' && G.wanted > 0 && d < 500)) v.remove();
     } else if (v.dead && v.deadTime > 60 && d > 60 && !v.mission) v.remove();
   }
@@ -409,10 +482,107 @@ export function updateAI(dt) {
 }
 
 // ================= POLICÍA / BUSCADO =================
-let bustT = 0, sirenFlip = 0;
+let bustT = 0, sirenFlip = 0, blockT = 0, heliT = 0;
+const isCop = (v) => v.ai && (v.ai.mode === 'police' || v.ai.mode === 'roadblock') && !v.dead;
+
+// ---------- Helicóptero ----------
+class Heli {
+  constructor(x, z) {
+    this.parts = makeHeliModel(); this.root = this.parts.root; this.root.userData.entity = this;
+    this.pos = new THREE.Vector3(x, 70, z); this.vel = new THREE.Vector3(); this.heading = 0;
+    this.hp = 700; this.dead = false; this.shootCD = 2; this.leave = 0; this.spin = 0;
+    G.scene.add(this.root); G.helis.push(this);
+  }
+  damage(a, src) {
+    if (this.dead) return;
+    this.hp -= a;
+    if (this.hp <= 0) { this.dead = true; this.fallV = 0; if (src === 'player') addCrime(3); HUD_say('¡Derribaste el helicóptero!'); }
+  }
+  update(dt) {
+    const P = G.player, tp = P.getPos();
+    this.parts.rotor.rotation.y += dt * 28;
+    if (this.dead) {
+      this.fallV += 18 * dt; this.pos.y -= this.fallV * dt; this.spin += dt * 4;
+      this.root.rotation.y += this.spin * dt * 3;
+      if (Math.random() < 0.6) fireFx(this.pos);
+      if (this.pos.y <= groundHeight(this.pos.x, this.pos.z) + 1) { explodeAt(this.pos.clone(), 'player', 1.6); this.remove(); }
+      this.root.position.copy(this.pos);
+      return;
+    }
+    // se va si bajan las estrellas
+    if (G.wanted < 4 || P.dead) this.leave += dt; else this.leave = 0;
+    let gx, gz, gy = 34;
+    if (this.leave > 0) { gx = this.pos.x + 300; gz = this.pos.z + 300; gy = 120; if (this.leave > 25) { this.remove(); return; } }
+    else {
+      const a = G.time * 0.35;
+      gx = tp.x + Math.cos(a) * 28; gz = tp.z + Math.sin(a) * 28;
+      gy = Math.max(gy, groundHeight(tp.x, tp.z) + 30);
+    }
+    const dx = gx - this.pos.x, dy = gy - this.pos.y, dz = gz - this.pos.z;
+    const maxV = 42;
+    this.vel.x += clamp(dx * 0.8 - this.vel.x, -14, 14) * dt; this.vel.z += clamp(dz * 0.8 - this.vel.z, -14, 14) * dt;
+    const sp = Math.hypot(this.vel.x, this.vel.z); if (sp > maxV) { this.vel.x *= maxV / sp; this.vel.z *= maxV / sp; }
+    this.vel.y = clamp(dy, -8, 8);
+    this.pos.addScaledVector(this.vel, dt);
+    const look = Math.atan2(tp.x - this.pos.x, tp.z - this.pos.z);
+    this.heading = wrapAngle(this.heading + wrapAngle(look - this.heading) * Math.min(1, dt * 2));
+    this.root.position.copy(this.pos);
+    this.root.rotation.set(0, this.heading, 0);
+    const sh = Math.sin(this.heading), ch = Math.cos(this.heading);
+    const vfw = this.vel.x * sh + this.vel.z * ch, vrt = this.vel.x * -ch + this.vel.z * sh;
+    this.parts.body.rotation.set(clamp(vfw * 0.012, -0.35, 0.35), 0, clamp(-vrt * 0.012, -0.35, 0.35));
+    // reflector de noche, apuntando al jugador
+    const beam = this.parts.beam;
+    beam.material.opacity = G.night > 0.4 ? 0.1 : 0;
+    if (beam.material.opacity > 0) { beam.lookAt(tp.x, tp.y, tp.z); beam.rotateX(Math.PI / 2); }
+    // disparos desde la puerta
+    const d = Math.hypot(tp.x - this.pos.x, tp.z - this.pos.z);
+    this.shootCD -= dt;
+    if (this.leave === 0 && d < 95 && this.shootCD <= 0 && !P.dead) {
+      this.shootCD = rand(0.35, 0.7);
+      const mp = new THREE.Vector3(this.pos.x, this.pos.y - 1, this.pos.z);
+      const fast = P.vehicle && P.vehicle.speed > 25;
+      const hit = Math.random() < (fast ? 0.1 : 0.2);
+      tracer(mp, new THREE.Vector3(tp.x + (hit ? 0 : rand(-3, 3)), tp.y + 1, tp.z + (hit ? 0 : rand(-3, 3))));
+      sfx('smg', camVolume(mp.x, mp.y, mp.z, 220) * 0.8);
+      if (hit) { if (P.vehicle) P.vehicle.damage(40, 'police'); else P.damage(9, 'police'); }
+    }
+  }
+  remove() { G.scene.remove(this.root); const i = G.helis.indexOf(this); if (i >= 0) G.helis.splice(i, 1); this.removed = true; }
+}
+let HUD_say = () => {}, fireFx = () => {};
+export function setPoliceHooks(say, fx) { HUD_say = say; fireFx = fx; }
+
+// Barricada en la calle por donde vas
+function spawnRoadblock(P) {
+  const v = P.vehicle; if (!v || v.isBoat || v.isPlane || v.speed < 10) return false;
+  const ux = v.vel.x / v.speed, uz = v.vel.z / v.speed;
+  const alongX = Math.abs(ux) > Math.abs(uz);
+  const road = ROADS.reduce((b, r) => (Math.abs(r - (alongX ? v.pos.z : v.pos.x)) < Math.abs(b - (alongX ? v.pos.z : v.pos.x)) ? r : b), ROADS[0]);
+  if (Math.abs(road - (alongX ? v.pos.z : v.pos.x)) > 9) return false;
+  const ahead = 150;
+  let px = alongX ? v.pos.x + Math.sign(ux) * ahead : road, pz = alongX ? road : v.pos.z + Math.sign(uz) * ahead;
+  // no en un cruce
+  for (const c of ROADS) { if (alongX && Math.abs(px - c) < 14) px += Math.sign(ux) * 18; if (!alongX && Math.abs(pz - c) < 14) pz += Math.sign(uz) * 18; }
+  if (px < GMIN - 5 || px > GMAX + 5 || pz < GMIN - 5 || pz > GMAX + 5) return false;
+  const units = [];
+  for (const o of [-3.6, 3.6]) {
+    const x = alongX ? px : road + o, z = alongX ? road + o : pz;
+    const car = new Vehicle(G.wanted >= 4 ? 'policeSuv' : 'police', x, z, alongX ? (o > 0 ? 0 : Math.PI) : (o > 0 ? Math.PI / 2 : -Math.PI / 2));
+    car.ai = { mode: 'roadblock', shootCD: rand(0.5, 1.5), stuck: 0, rev: 0 };
+    units.push(car);
+  }
+  for (const o of [-1, 1]) {
+    const x = alongX ? px - Math.sign(ux) * 3 : road + o * 6.5, z = alongX ? road + o * 6.5 : pz - Math.sign(uz) * 3;
+    const cop = new Ped(x, z, { type: 'cop' }); cop.state = 'enemy'; cop.alert = true; cop.m.gun.visible = true;
+  }
+  return true;
+}
+
 export function updateWanted(dt) {
   const P = G.player, pp = P.getPos();
-  const police = G.vehicles.filter((v) => v.ai && v.ai.mode === 'police' && !v.dead);
+  const police = G.vehicles.filter(isCop);
+  for (let i = G.helis.length - 1; i >= 0; i--) G.helis[i].update(dt);
   sirenFlip += dt;
   const on = G.wanted > 0;
   const ph = Math.floor(sirenFlip * 6) % 2;
@@ -420,46 +590,81 @@ export function updateWanted(dt) {
   sirenBlue.emissiveIntensity = on ? (ph ? 0.1 : 3) : 0;
   let nearest = 1e9;
   for (const v of police) nearest = Math.min(nearest, Math.hypot(v.pos.x - pp.x, v.pos.z - pp.z));
+  for (const h of G.helis) if (!h.dead) nearest = Math.min(nearest, Math.hypot(h.pos.x - pp.x, h.pos.z - pp.z) * 1.5);
   setSiren(on ? clamp(1 - nearest / 150, 0, 1) : 0, G.time);
   if (G.wanted <= 0 || P.dead) { bustT = 0; return; }
   // ¿te ven?
   let seen = false;
   for (const v of police) {
     const d = Math.hypot(v.pos.x - pp.x, v.pos.z - pp.z);
-    if (d < 90 && lineOfSight(v.pos.x, v.pos.z, pp.x, pp.z, 2)) { seen = true; break; }
+    if (d < 110 && lineOfSight(v.pos.x, v.pos.z, pp.x, pp.z, 2)) { seen = true; break; }
   }
-  for (const p of G.peds) if (p.type === 'cop' && !p.dead && p.pos.distanceTo(pp) < 60) seen = true;
-  if (seen) G.lostTimer = 0; else G.lostTimer += dt;
-  if (G.lostTimer > 10 + G.wanted * 3) {
+  for (const p of G.peds) if (p.type === 'cop' && !p.dead && p.pos.distanceTo(pp) < 70) seen = true;
+  for (const h of G.helis) if (!h.dead && h.leave === 0 && Math.hypot(h.pos.x - pp.x, h.pos.z - pp.z) < 140) seen = true;
+  if (seen) { G.lostTimer = 0; G.lastSeen = { x: pp.x, z: pp.z }; } else G.lostTimer += dt;
+  // cuesta más perderlos
+  if (G.lostTimer > 12 + G.wanted * 5) {
     G.wanted--; G.crime = STAR_T[G.wanted]; G.lostTimer = 0;
   }
   // refuerzos
-  const want = [0, 1, 2, 3, 4, 6][G.wanted];
+  const want = [0, 2, 3, 5, 7, 9][G.wanted];
   polT -= dt;
-  if (police.length < want && polT <= 0) {
-    polT = 3;
-    const v = spawnTraffic(pp.x, pp.z, 110, 230, 'police', 'police');
-    if (!v) polT = 0.5;
+  const atSea = P.vehicle && P.vehicle.isBoat;
+  if (police.filter((v) => v.ai.mode === 'police' && !v.isBoat).length < want && polT <= 0 && !atSea) {
+    polT = 2;
+    const v = spawnTraffic(pp.x, pp.z, 100, 220, G.wanted >= 4 && Math.random() < 0.5 ? 'policeSuv' : 'police', 'police');
+    if (!v) polT = 0.4;
   }
-  // disparos de la policía
+  // lanchas de la policía si estás en el mar
+  if (atSea && polT <= 0 && police.filter((v) => v.isBoat).length < Math.min(3, G.wanted)) {
+    polT = 4;
+    const a = Math.random() * Math.PI * 2, x = Math.max(SHORE_X + 20, pp.x + Math.cos(a) * 140), z = pp.z + Math.sin(a) * 140;
+    const b = new Vehicle('lancha', x, z, Math.atan2(pp.x - x, pp.z - z), { color: 0x0b3d91 });
+    b.ai = { mode: 'police', shootCD: rand(1, 2), stuck: 0, rev: 0 };
+  }
+  // barricadas
+  blockT -= dt;
+  if (G.wanted >= 3 && blockT <= 0 && P.vehicle && !atSea) { blockT = spawnRoadblock(P) ? 28 : 3; }
+  // helicóptero
+  heliT -= dt;
+  if (G.wanted >= 4 && G.helis.filter((h) => !h.dead && h.leave === 0).length < (G.wanted >= 5 ? 2 : 1) && heliT <= 0) {
+    heliT = 20;
+    const a = Math.random() * Math.PI * 2;
+    new Heli(pp.x + Math.cos(a) * 250, pp.z + Math.sin(a) * 250);
+  }
+  // policías que se bajan de la patrulla si estás a pie
+  if (!P.vehicle) for (const v of police) {
+    if (v.isBoat || v.ai.deployed || v.speed > 2) continue;
+    if (Math.hypot(v.pos.x - pp.x, v.pos.z - pp.z) > 40) continue;
+    v.ai.deployed = true;
+    if (G.peds.filter((p) => p.type === 'cop' && !p.dead).length > 10) continue;
+    for (const sg of [-1, 1]) {
+      const sh = Math.sin(v.heading), ch = Math.cos(v.heading);
+      const cop = new Ped(v.pos.x + ch * sg * 2, v.pos.z - sh * sg * 2, { type: 'cop' });
+      cop.state = 'enemy'; cop.alert = true; cop.m.gun.visible = true;
+    }
+  }
+  // disparos desde las patrullas
   for (const v of police) {
     const d = Math.hypot(v.pos.x - pp.x, v.pos.z - pp.z);
     v.ai.shootCD -= dt;
-    if (G.wanted >= 2 && d < 45 && v.ai.shootCD <= 0 && lineOfSight(v.pos.x, v.pos.z, pp.x, pp.z, 1.5)) {
-      v.ai.shootCD = rand(0.5, 1.1) * (G.wanted >= 4 ? 0.6 : 1);
+    if (G.wanted >= 2 && d < 50 && v.ai.shootCD <= 0 && lineOfSight(v.pos.x, v.pos.z, pp.x, pp.z, 1.5)) {
+      v.ai.shootCD = rand(0.5, 1.0) * (G.wanted >= 4 ? 0.55 : 1);
       const mp = new THREE.Vector3(v.pos.x, v.pos.y + 1.3, v.pos.z);
       muzzle(mp);
-      const fast = P.vehicle && P.vehicle.speed > 20;
-      const hit = Math.random() < (fast ? 0.12 : 0.24);
+      const fast = P.vehicle && P.vehicle.speed > 22;
+      const hit = Math.random() < (fast ? 0.14 : 0.28) * (1 + G.wanted * 0.08);
       tracer(mp, new THREE.Vector3(pp.x + (hit ? 0 : rand(-2, 2)), pp.y + 1.2, pp.z + (hit ? 0 : rand(-2, 2))));
-      sfx('shot', camVolume(mp.x, mp.y, mp.z) * 0.7);
-      if (hit) { if (P.vehicle) P.vehicle.damage(30, 'police'); else P.damage(6, 'police'); }
+      sfx(G.wanted >= 4 ? 'rifle' : 'shot', camVolume(mp.x, mp.y, mp.z) * 0.7);
+      if (hit) { if (P.vehicle) P.vehicle.damage(28 + G.wanted * 4, 'police'); else P.damage(5 + G.wanted, 'police'); }
     }
   }
   // arresto
   let close = false;
-  for (const v of police) if (Math.hypot(v.pos.x - pp.x, v.pos.z - pp.z) < 7 && v.speed < 4) close = true;
+  // a pie solo te esposa un policía a pie (las patrullas sueltan agentes)
+  if (P.vehicle) for (const v of police) if (!v.isBoat && Math.hypot(v.pos.x - pp.x, v.pos.z - pp.z) < 7 && v.speed < 4) close = true;
   for (const p of G.peds) if (p.type === 'cop' && !p.dead && p.pos.distanceTo(pp) < 2.5) close = true;
+  // atrapado en el carro: rodeado y casi detenido
   const slow = !P.vehicle || P.vehicle.speed < 1.5;
   if (close && slow) bustT += dt; else bustT = Math.max(0, bustT - dt);
   if (bustT > 2.2) { bustT = 0; G.busted = true; }

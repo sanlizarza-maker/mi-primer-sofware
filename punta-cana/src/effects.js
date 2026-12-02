@@ -65,6 +65,16 @@ class Particles {
 }
 
 let fireP, smokeP, tracers, flashLight, decals = [], decalIdx = 0;
+let skids = null, skIdx = 0;
+const SKN = 600, skM = new THREE.Matrix4(), skQ = new THREE.Quaternion(), skS = new THREE.Vector3(1, 1, 1), skP = new THREE.Vector3(), skY = new THREE.Vector3(0, 1, 0);
+export function skidMark(x, y, z, heading) {
+  if (!skids) return;
+  skQ.setFromAxisAngle(skY, heading); skP.set(x, y + 0.11, z);
+  skM.compose(skP, skQ, skS);
+  skids.setMatrixAt(skIdx, skM); skIdx = (skIdx + 1) % SKN;
+  skids.count = Math.max(skids.count, skIdx === 0 ? SKN : skIdx);
+  skids.instanceMatrix.needsUpdate = true;
+}
 const TR = 64;
 let trPos, trCol, trLife, trGeo, trIdx = 0;
 
@@ -80,6 +90,9 @@ export function initEffects() {
   G.scene.add(tracers);
   flashLight = new THREE.PointLight(0xffaa55, 0, 40, 2);
   G.scene.add(flashLight);
+  // marcas de llanta: una sola malla instanciada (anillo circular)
+  skids = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.26, 0.55).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0a0a0a, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), SKN);
+  skids.count = 0; skids.frustumCulled = false; G.scene.add(skids);
   const dg = new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2);
   for (let i = 0; i < 40; i++) {
     const m = new THREE.Mesh(dg, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));

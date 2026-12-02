@@ -22,6 +22,8 @@ const BTNS = [
   ['exit', 'BAJAR', 'car plane boat', 'KeyF'],
   ['hbrake', 'FRENO', 'car boat', 'Space'],
   ['horn', '📯', 'car', 'KeyH'],
+  ['nitro', 'NITRO', 'car', 'ShiftLeft'],
+  ['rob', 'ROBAR', 'foot', 'KeyG'],
   ['thrUp', 'MOTOR +', 'plane', 'KeyW'],
   ['thrDn', 'MOTOR −', 'plane', 'KeyS'],
   ['pbrake', 'FRENOS', 'plane', 'Space'],
@@ -123,5 +125,6 @@ export function updateTouch() {
   if (m === 'foot') {
     const near = !G.player.dead && G.player.nearestVehicle();
     document.getElementById('tb_enter').style.display = near ? '' : 'none';
+    document.getElementById('tb_rob').style.display = G.nearRob ? '' : 'none';
   }
 }

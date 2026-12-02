@@ -38,6 +38,8 @@
   #vname { font-weight: 800; font-size: 15px; margin-top: 2px; }
   #vhp { width: 170px; margin-left: auto; }
   #vhp > div { background: #ff9f1c; }
+  #nitroWrap { width: 170px; margin-left: auto; }
+  body.touch #nitroWrap { width: 110px; }
   #alt { font-weight: 800; font-size: 14px; color: #9fe3ff; margin-top: 4px; }
   #objective { position: absolute; top: 18px; left: 24px; max-width: 440px; background: rgba(0,0,0,.55); padding: 10px 14px; border-left: 4px solid #ffd34d; font-size: 16px; display: none; border-radius: 4px; }
   #timer { position: absolute; top: 74px; left: 24px; font-family: Anton, Impact, sans-serif; font-size: 40px; display: none; }
@@ -110,6 +112,8 @@
   #tb_reload { right: calc(4vw + 172px); bottom: 5vh; width: 50px; height: 50px; }
   #tb_enter, #tb_exit { left: 12px; top: 180px; width: 100px; height: 46px; border-radius: 12px; background: rgba(255,211,77,.35); }
   #tb_hbrake, #tb_pbrake { right: 4vw; bottom: 10vh; width: 96px; height: 70px; border-radius: 16px; }
+  #tb_nitro { right: calc(4vw + 6px); bottom: calc(10vh + 84px); width: 84px; height: 54px; border-radius: 14px; border-color: #ff9f1c; }
+  #tb_rob { left: 12px; top: 232px; width: 100px; height: 46px; border-radius: 12px; background: rgba(110,220,110,.35); }
   #tb_horn { right: calc(4vw + 112px); bottom: 10vh; font-size: 24px; }
   #tb_thrUp { right: 4vw; bottom: calc(10vh + 84px); width: 96px; height: 60px; border-radius: 14px; }
   #tb_thrDn { right: calc(4vw + 108px); bottom: 10vh; width: 96px; height: 60px; border-radius: 14px; }
@@ -156,7 +160,7 @@
     <div class="bar"><div id="hp"></div></div>
     <div class="bar"><div id="armor"></div></div>
   </div>
-  <div id="speedo"><div id="spd">0</div><div class="unit">KM/H</div><div id="vname"></div><div id="vhp" class="bar"><div></div></div><div id="alt"></div></div>
+  <div id="speedo"><div id="spd">0</div><div class="unit">KM/H</div><div id="vname"></div><div id="vhp" class="bar"><div></div></div><div id="nitroWrap" class="bar" style="display:none"><div id="nitroBar"></div></div><div id="alt"></div></div>
   <div id="subtitle"></div>
   <div id="big"></div>
   <div id="hint"></div>
@@ -188,7 +192,7 @@
       <div><h3>Carro</h3>
         <p><kbd>W</kbd> acelerar · <kbd>S</kbd> frenar / reversa</p>
         <p><kbd>A</kbd><kbd>D</kbd> girar · <kbd>Espacio</kbd> freno de mano (derrapar)</p>
-        <p><kbd>H</kbd> bocina · Ratón: mover cámara</p></div>
+        <p><kbd>Shift</kbd> nitro · <kbd>H</kbd> bocina · Ratón: mover cámara</p></div>
       <div><h3>Avioneta</h3>
         <p><kbd>W</kbd>/<kbd>S</kbd> potencia del motor</p>
         <p><kbd>↑</kbd> subir nariz · <kbd>↓</kbd> bajar nariz</p>

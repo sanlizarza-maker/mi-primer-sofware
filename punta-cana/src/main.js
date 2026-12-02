@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { G } from './state.js';
 import { initInput, endFrame, wasPressed, clearInput, keys, mouse } from './input.js';
-import { buildWorld, createEnvironment, LOC, groundHeight } from './world.js';
+import { buildWorld, createEnvironment, LOC, groundHeight, updateTrafficLights } from './world.js';
+import { initRobbery, updateRobbery } from './robbery.js';
+import { fire } from './effects.js';
 import { initEffects, updateEffects } from './effects.js';
 import { Player } from './player.js';
-import { initAI, updateAI } from './ai.js';
+import { initAI, updateAI, setPoliceHooks } from './ai.js';
 import { vehicleInteractions } from './vehicles.js';
 import { HUD } from './hud.js';
 import { initMissions, updateMissions, failMission } from './missions.js';
-import { initAudio, setEngine, setWaves, sfx, toggleMute } from './audio.js';
+import { initAudio, setEngine, setWaves, sfx, toggleMute, setSkid } from './audio.js';
 import { WEAPONS } from './weapons.js';
 import { setWanted } from './combat.js';
 import { fmtMoney, clamp } from './util.js';
@@ -249,8 +251,15 @@ function step(dt) {
     } else if (P.vehicle && P.vehicle.isPlane && P.vehicle.onGround && P.vehicle.airSpeed < 2) hint = G.touch ? 'Mantén MOTOR + · joystick arriba para despegar' : 'W acelera · ↑ sube la nariz al despegar · F para bajar';
     HUD.hint(hint);
   }
+  updateRobbery(dt);
+  updateTrafficLights();
   const pp = P.getPos();
   setWaves(clamp(1 - Math.abs(pp.x - 495) / 120, 0, 1));
+  const pv = P.vehicle;
+  setSkid(pv && !pv.isPlane && !pv.isBoat ? pv.skid || 0 : 0);
+  const nb = $('nitroBar');
+  if (pv && !pv.isPlane && !pv.isBoat) { nb.parentNode.style.display = 'block'; nb.style.width = Math.round((pv.nitro ?? 1) * 100) + '%'; nb.style.background = pv.boosting ? '#ff9f1c' : '#3fe0d0'; }
+  else nb.parentNode.style.display = 'none';
   if (G.boats) G.boats.forEach((b, i) => { b.position.y = -1.4 + Math.sin(G.time * 1.3 + i) * 0.15; b.rotation.z = Math.sin(G.time + i) * 0.03; });
   HUD.update(dt);
 }
@@ -309,6 +318,8 @@ function init() {
   G.player.camYaw = G.player.heading;
   initAI();
   initMissions();
+  initRobbery();
+  setPoliceHooks((t) => HUD.big(t, '#ffd34d', 2.5), (p) => fire({ x: p.x, y: p.y, z: p.z }, 1.5));
   clock = new THREE.Timer(); clock.connect && clock.connect(document);
   G.player.updateCamera(0.016);
   loop();

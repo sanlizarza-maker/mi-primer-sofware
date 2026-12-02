@@ -1,5 +1,5 @@
 // Sonido sintetizado con WebAudio (no usa archivos externos)
-let ctx = null, master = null, noiseBuf = null;
+let ctx = null, master = null, noiseBuf = null, skidGain = null;
 let engOsc, engOsc2, engGain, engFilter, sirenOsc, sirenGain, waveGain, propGain, propOsc;
 let muted = false;
 
@@ -31,6 +31,11 @@ export function initAudio() {
     sirenOsc = ctx.createOscillator(); sirenOsc.type = 'triangle'; sirenOsc.frequency.value = 700;
     sirenGain = ctx.createGain(); sirenGain.gain.value = 0;
     sirenOsc.connect(sirenGain); sirenGain.connect(master); sirenOsc.start();
+    // chirrido de llantas
+    const ss = ctx.createBufferSource(); ss.buffer = noiseBuf; ss.loop = true;
+    const sf = ctx.createBiquadFilter(); sf.type = 'bandpass'; sf.frequency.value = 1900; sf.Q.value = 6;
+    skidGain = ctx.createGain(); skidGain.gain.value = 0;
+    ss.connect(sf); sf.connect(skidGain); skidGain.connect(master); ss.start();
     // olas
     const ws = ctx.createBufferSource(); ws.buffer = noiseBuf; ws.loop = true;
     const wf = ctx.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 350;
@@ -103,6 +108,10 @@ export function setSiren(level, time) {
   const t = ctx.currentTime;
   sirenGain.gain.setTargetAtTime(muted ? 0 : level * 0.06, t, 0.1);
   sirenOsc.frequency.setTargetAtTime(Math.sin(time * 3) > 0 ? 960 : 720, t, 0.05);
+}
+export function setSkid(v) {
+  if (!ctx || !skidGain) return;
+  skidGain.gain.setTargetAtTime(muted ? 0 : v * 0.35, ctx.currentTime, 0.06);
 }
 export function setWaves(v) {
   if (!ctx) return;

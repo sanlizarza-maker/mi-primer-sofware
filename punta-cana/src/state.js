@@ -13,4 +13,5 @@ export const G = {
   pointScale: { value: 600 },
   plane: null,
   quality: 'alta',
+  helis: [], lastSeen: null, nearRob: null,
 };
