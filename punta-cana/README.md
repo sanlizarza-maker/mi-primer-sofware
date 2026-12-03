@@ -32,6 +32,7 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
 - **Base militar Costa Este** (esquina noroeste, ✪ en el mapa): muros con alambre de púas, portón con barrera, torres de vigilancia, hangares, cuarteles, helipuerto, radar y arsenal. Si entras, suena la alarma, te ponen 3 estrellas y los soldados disparan. Adentro hay **tanques** (la torreta sigue a la cámara, click = cañonazo que explota), **jeeps militares** y un arsenal con rifle, subfusil, escopeta, munición y chaleco.
 - Carros nuevos: **McLara 720X**, **Volta Model E** (eléctrico, acelera muy rápido) y la **Moto Yamaja R6** (se inclina en las curvas). Todos los carros tienen interior visible con conductor, vidrios polarizados, luces LED, manijas cromadas y placas.
 - Gráficos: cientos de árboles, arbustos y buganvilias, edificios con cornisas y franjas, ventanas con luz cálida de noche, círculos de luz bajo los postes y noches más claras.
+- Edificios con relieve real (texturas con normal map y reflejos): ventanas hundidas con marco, muros cortina de vidrio con montantes, persianas en las casas, balcones con baranda de vidrio en los hoteles, vestíbulos de vidrio con marquesina, aires acondicionados, tinacos, antenas y paneles solares en las azoteas. Calles, aceras y césped con relieve, más nubes, imagen más nítida y corrección de color de cine. En **Ultra** se añade oclusión ambiental (sombras de contacto).
 - Protagonista: **Marcos «El Tiguere» Reyes** (gorra blanca, gafas oscuras y cadena de oro).
 - Tráiler de presentación con tomas por la isla, textos y música.
 - Ciudad con hoteles, torres de vidrio, casas de colores, playa con palmas y sombrillas, mar con olas, marina con yates y aeropuerto con techos de cana.
@@ -51,13 +52,13 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
 - Personajes con articulaciones (rodillas, codos), hombres y mujeres, ropa variada.
 - Playa con bañistas: gente en traje de baño y bikini tomando sol en toallas o paseando por la orilla (huyen si hay tiros).
 - Calidad Ultra / Alta con resplandor de luces (bloom), sombras finas y faros del carro de noche.
-- Armas: puños, pistola, subfusil, escopeta y rifle, cada una con su modelo en la mano y rueda de armas para elegir. Armería para comprar armas, munición, chaleco y botiquín.
+- Armas: puños, pistola, subfusil, escopeta, rifle, **machete**, **francotirador** (mira con zoom), **lanzacohetes** (el cohete vuela y explota) y **granadas** (rebotan y explotan a los 2.5 s). Cada una con su modelo en la mano y rueda de armas para elegir. Armería para comprar armas, munición, chaleco y botiquín; la armería de la base militar regala francotirador, cohetes y granadas.
 - Peatones que esquivan carros y huyen de los tiros (algunos están armados y responden), tráfico con IA.
 - Policía más difícil: 5 estrellas, cortan el paso y hacen maniobra PIT, te buscan donde te vieron por última vez, barricadas (3+ estrellas), helicóptero que dispara (4+ estrellas, se puede derribar), patrullas SWAT y lanchas policiales en el mar.
 - 12 misiones de historia (incluye el golpe al banco, la cacería de El Pinto y sobrevivir a 5 estrellas), dinero, guardado automático en el navegador.
 
 ## Controles
-- **A pie:** WASD, Shift correr, Espacio saltar, click izq. disparar, click der. apuntar, **mantén Tab = rueda de armas** (mueve el ratón hacia el arma y suelta; el juego va en cámara lenta), 1-5 / rueda del ratón / Q-E cambiar rápido, R recargar, F subir/bajar, G robar (en una marca verde).
+- **A pie:** WASD, Shift correr, Espacio saltar, click izq. disparar, click der. apuntar, **mantén Tab = rueda de armas** (mueve el ratón hacia el arma y suelta; el juego va en cámara lenta), 1-9 / rueda del ratón / Q-E cambiar rápido, R recargar, F subir/bajar, G robar (en una marca verde).
 - **Carro / moto:** W/S acelerar/frenar, A/D girar, Espacio freno de mano, Shift nitro, H bocina.
 - **Tanque:** igual que el carro; la torreta gira hacia donde mira la cámara y el click izquierdo dispara el cañón (en el celular, botón 💥).
 - **Avioneta / jet:** W/S motor, ↑/↓ nariz, A/D inclinar, Q/E timón, Espacio frenos. Si sueltas todo, el avión se nivela solo.

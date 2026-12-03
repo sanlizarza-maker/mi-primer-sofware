@@ -13,6 +13,10 @@ export const ICONS = {
   smg: '<path d="M10 14h12l4-3h46v4h12v4H72v4H52l-4 3h-8l2-3H32l-4 14h-8l4-14h-4l-4-4H10z"/><path d="M44 23h7l-3 15h-7z"/><rect x="34" y="7" width="10" height="4"/>',
   shotgun: '<path d="M4 18l22-5h14v-2h56v5H40v5h28v5H44v-2h-4l-6 4H24L6 26z"/><path d="M28 23l4 10h-7l-4-9z"/>',
   rifle: '<path d="M4 15l20-3h8v-1h38v4h18v2h10v3H88v2H70v3H54l-6 3h-4l-4 12h-8l4-12h-4l-6-3h-2L6 27z"/><path d="M52 26l9 1-6 12h-8z"/><rect x="40" y="6" width="16" height="4"/><rect x="46" y="10" width="4" height="2"/>',
+  machete: '<path d="M8 22h22v-5H8z"/><path d="M30 16c20-4 44-6 64-2-6 8-30 12-64 11z"/><rect x="5" y="18" width="5" height="3"/>',
+  sniper: '<path d="M2 18l18-3h10v-1h44v3h24v3H74v2H58l-4 3h-4l-3 10h-7l3-10h-4l-6-3h-3L4 28z"/><rect x="34" y="6" width="24" height="6" rx="3"/><rect x="40" y="12" width="3" height="3"/><rect x="50" y="12" width="3" height="3"/><path d="M60 22l8 0-4 12h-3z"/>',
+  rpg: '<rect x="10" y="15" width="70" height="9" rx="2"/><path d="M80 12l16 7-16 8z"/><path d="M36 24h7l-2 12h-6zM52 24h6l-2 9h-6z"/><rect x="30" y="9" width="10" height="6"/>',
+  grenade: '<ellipse cx="50" cy="25" rx="13" ry="14"/><rect x="45" y="6" width="10" height="7"/><path d="M55 8h9v4h-9z"/><path d="M38 22h24M38 28h24M50 12v26" stroke="#000" stroke-opacity=".35" stroke-width="2"/>',
 };
 export const iconSvg = (id, cls = '') => `<svg class="${cls}" viewBox="0 0 100 40" fill="currentColor">${ICONS[id]}</svg>`;
 

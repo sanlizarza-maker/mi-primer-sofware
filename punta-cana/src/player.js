@@ -24,9 +24,9 @@ export class Player {
     this.heading = LOC.spawn.h; this.vy = 0; this.onGround = true;
     this.maxHp = 200; this.hp = 200; this.armor = 0; this.dead = false; this.vehicle = null; this.sinceHurt = 99;
     this.camYaw = this.heading; this.camPitch = -0.18; this.camIdle = 0;
-    this.owned = [true, true, false, false, false];
-    this.clip = [0, 12, 0, 0, 0];
-    this.ammo = [0, 48, 0, 0, 0];
+    this.owned = WEAPONS.map((w, i) => i < 2);
+    this.clip = WEAPONS.map((w, i) => (i === 1 ? 12 : 0));
+    this.ammo = WEAPONS.map((w, i) => (i === 1 ? 48 : 0));
     this.weapon = 1; this.cool = 0; this.reload = 0;
     this.phase = 0; this.aiming = false; this.moving = false;
     this.camPos = new THREE.Vector3();
@@ -110,7 +110,7 @@ export class Player {
     this.sinceHurt += dt;
     if (this.sinceHurt > 6 && this.hp < this.maxHp * 0.5) this.hp = Math.min(this.maxHp * 0.5, this.hp + 6 * dt);
     // cámara con ratón
-    const sens = 0.0023;
+    const sens = G.scoped ? 0.0006 : 0.0023;
     if (mouse.dx || mouse.dy) this.camIdle = 0; else this.camIdle += dt;
     this.camYaw = wrapAngle(this.camYaw - mouse.dx * sens);
     this.camPitch = clamp(this.camPitch - mouse.dy * sens, -1.2, 0.6);
@@ -172,7 +172,7 @@ export class Player {
   footUpdate(dt) {
     // armas
     if (mouse.wheel) this.cycleWeapon(mouse.wheel > 0 ? 1 : -1);
-    for (let i = 0; i < 5; i++) if (wasPressed('Digit' + (i + 1)) && this.owned[i]) this.selectWeapon(i);
+    for (let i = 0; i < WEAPONS.length; i++) if (wasPressed('Digit' + (i + 1)) && this.owned[i]) this.selectWeapon(i);
     if (wasPressed('KeyQ')) this.cycleWeapon(-1);
     if (wasPressed('KeyE')) this.cycleWeapon(1);
     const w = WEAPONS[this.weapon];
@@ -278,8 +278,9 @@ export class Player {
   }
   selectWeapon(i) { if (this.owned[i] && i !== this.weapon) { this.weapon = i; this.reload = 0; this.cool = 0.3; this.swapT = 0.35; G.weaponFlash = 1.6; } }
   cycleWeapon(d) {
-    for (let k = 1; k <= 5; k++) {
-      const i = (this.weapon + d * k + 50) % 5;
+    const N = WEAPONS.length;
+    for (let k = 1; k <= N; k++) {
+      const i = (this.weapon + d * k + N * 10) % N;
       if (this.owned[i]) { this.selectWeapon(i); return; }
     }
   }
@@ -343,8 +344,10 @@ export class Player {
     }
     v3.set(tx + fx * 10, ty + fy * 10, tz + fz * 10);
     cam.lookAt(v3);
-    const fov = v && !v.isPlane ? 62 + Math.min(18, v.speed * 0.2) + (v.boosting ? 8 : 0) : this.aiming ? 50 : 62;
-    cam.fov += (fov - cam.fov) * Math.min(1, dt * 4);
+    const scoped = !v && this.aiming && WEAPONS[this.weapon].scope;
+    G.scoped = scoped;
+    const fov = v && !v.isPlane ? 62 + Math.min(18, v.speed * 0.2) + (v.boosting ? 8 : 0) : scoped ? 14 : this.aiming ? 50 : 62;
+    cam.fov += (fov - cam.fov) * Math.min(1, dt * (scoped ? 10 : 4));
     cam.updateProjectionMatrix();
   }
 

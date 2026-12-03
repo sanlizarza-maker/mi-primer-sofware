@@ -91,38 +91,121 @@ export function speckle(ctx, w, h, base, amp, count) {
     ctx.fillRect(R() * w, R() * h, 1 + R() * 2, 1 + R() * 2);
   }
 }
-function facade(kind, emissive) {
-  return canvasTex(512, 512, (ctx) => {
-    const lit = (warm) => (R() < 0.38 ? (warm ? `rgb(255,${200 + R() * 40 | 0},${120 + R() * 60 | 0})` : `rgb(${200 + R() * 40 | 0},225,255)`) : '#000');
-    if (emissive) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 512, 512); }
-    else if (kind === 'hotel') { speckle(ctx, 512, 512, '#efe7d6', 0.08, 3000); }
-    else if (kind === 'glass') {
-      const g = ctx.createLinearGradient(0, 0, 512, 512); g.addColorStop(0, '#1b3a5a'); g.addColorStop(0.5, '#3d6d93'); g.addColorStop(1, '#16304b');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 512);
-    } else { speckle(ctx, 512, 512, '#f6f3ec', 0.06, 2500); }
-    for (let f = 0; f < 8; f++) for (let b = 0; b < 8; b++) {
-      const x = b * 64, y = f * 64;
-      if (kind === 'hotel') {
-        if (emissive) { ctx.fillStyle = lit(true); ctx.fillRect(x + 10, y + 12, 44, 34); continue; }
-        const g = ctx.createLinearGradient(x, y + 12, x, y + 46); g.addColorStop(0, '#2c4a63'); g.addColorStop(1, '#7aa3c2');
-        ctx.fillStyle = g; ctx.fillRect(x + 10, y + 12, 44, 34);
-        ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 4, y + 50, 56, 6);
-        ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(x + 4, y + 38); ctx.lineTo(x + 60, y + 38); ctx.stroke();
-        for (let k = 0; k < 8; k++) { ctx.beginPath(); ctx.moveTo(x + 6 + k * 7.5, y + 38); ctx.lineTo(x + 6 + k * 7.5, y + 50); ctx.stroke(); }
-      } else if (kind === 'glass') {
-        if (emissive) { ctx.fillStyle = lit(false); ctx.fillRect(x + 2, y + 2, 60, 60); continue; }
-        ctx.strokeStyle = '#9fb6c8'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, 62, 62);
-        ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(x + 2, y + 2, 30, 60);
-      } else {
-        if (emissive) { ctx.fillStyle = lit(true); ctx.fillRect(x + 20, y + 16, 24, 30); continue; }
-        ctx.fillStyle = '#34536b'; ctx.fillRect(x + 20, y + 16, 24, 30);
-        ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 31, y + 16, 2, 30); ctx.fillRect(x + 20, y + 30, 24, 2);
-        ctx.fillStyle = '#7a5230'; ctx.fillRect(x + 11, y + 16, 8, 30); ctx.fillRect(x + 45, y + 16, 8, 30);
-        ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(x + 18, y + 46, 28, 3);
+// Mapa de normales a partir de un lienzo de alturas (gris): da relieve real con la luz (marcos, juntas, grietas)
+function normalFromHeight(hc, strength = 2, repeat = true) {
+  const w = hc.width, h = hc.height, src = hc.getContext('2d').getImageData(0, 0, w, h).data;
+  const out = document.createElement('canvas'); out.width = w; out.height = h;
+  const oc = out.getContext('2d'), img = oc.createImageData(w, h), d = img.data;
+  const H = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const dx = (H(x - 1, y) - H(x + 1, y)) * strength, dy = (H(x, y - 1) - H(x, y + 1)) * strength;
+    const l = Math.hypot(dx, dy, 1), i = (y * w + x) * 4;
+    d[i] = (dx / l * 0.5 + 0.5) * 255; d[i + 1] = (-dy / l * 0.5 + 0.5) * 255; d[i + 2] = (1 / l * 0.5 + 0.5) * 255; d[i + 3] = 255;
+  }
+  oc.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(out);
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+function plainTex(c, repeat = true) {
+  const t = new THREE.CanvasTexture(c); if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+// Fachadas con 4 mapas: color, luces de noche, relieve y rugosidad/metal (los vidrios reflejan el cielo)
+function facadeSet(kind) {
+  const S = 1024, C = 128;
+  const mk = () => { const c = document.createElement('canvas'); c.width = c.height = S; return [c, c.getContext('2d')]; };
+  const [cc, col] = mk(), [ec, em] = mk(), [hc, hgt] = mk(), [rc, rgh] = mk();
+  // rugosidad en G, metal en B
+  const RM = (r, m) => `rgb(0,${Math.round(r * 255)},${Math.round(m * 255)})`;
+  em.fillStyle = '#000'; em.fillRect(0, 0, S, S);
+  hgt.fillStyle = '#8a8a8a'; hgt.fillRect(0, 0, S, S);
+  const lit = (warm) => (R() < 0.38 ? (warm ? `rgb(255,${200 + R() * 40 | 0},${120 + R() * 60 | 0})` : `rgb(${200 + R() * 40 | 0},225,255)`) : '#000');
+  const grain = (base, amp, n) => { speckle(col, S, S, base, amp, n); for (let i = 0; i < n / 3; i++) { const v = R(); hgt.fillStyle = `rgba(${v > 0.5 ? 255 : 0},${v > 0.5 ? 255 : 0},${v > 0.5 ? 255 : 0},0.08)`; hgt.fillRect(R() * S, R() * S, 2, 2); } };
+  if (kind === 'glass') {
+    const g = col.createLinearGradient(0, 0, S, S); g.addColorStop(0, '#1d3d5e'); g.addColorStop(0.5, '#3e6f96'); g.addColorStop(1, '#173250');
+    col.fillStyle = g; col.fillRect(0, 0, S, S);
+    rgh.fillStyle = RM(0.05, 0.85); rgh.fillRect(0, 0, S, S);
+  } else {
+    grain(kind === 'hotel' ? '#efe7d6' : '#f6f3ec', 0.07, 9000);
+    rgh.fillStyle = RM(0.88, 0); rgh.fillRect(0, 0, S, S);
+    // manchas de humedad y desgaste suaves
+    for (let i = 0; i < 40; i++) { col.fillStyle = `rgba(90,80,60,${0.02 + R() * 0.03})`; col.beginPath(); col.ellipse(R() * S, R() * S, 20 + R() * 80, 40 + R() * 120, 0, 0, 7); col.fill(); }
+  }
+  for (let f = 0; f < 8; f++) for (let b = 0; b < 8; b++) {
+    const x = b * C, y = f * C;
+    if (kind === 'hotel') {
+      // ventanal empotrado con marco, balcón con baranda
+      const wx = x + 20, wy = y + 22, ww = 88, wh = 70;
+      hgt.fillStyle = '#c8c8c8'; hgt.fillRect(wx - 6, wy - 6, ww + 12, wh + 12); // marco saliente
+      hgt.fillStyle = '#303030'; hgt.fillRect(wx, wy, ww, wh); // vidrio hundido
+      col.fillStyle = '#d9d2c2'; col.fillRect(wx - 6, wy - 6, ww + 12, wh + 12);
+      const g = col.createLinearGradient(wx, wy, wx, wy + wh); g.addColorStop(0, '#22384b'); g.addColorStop(0.6, '#4f7898'); g.addColorStop(1, '#86aac4');
+      col.fillStyle = g; col.fillRect(wx, wy, ww, wh);
+      col.fillStyle = 'rgba(255,255,255,0.85)'; col.fillRect(wx + ww / 2 - 1.5, wy, 3, wh); // parteluz
+      hgt.fillStyle = '#b0b0b0'; hgt.fillRect(wx + ww / 2 - 1.5, wy, 3, wh);
+      rgh.fillStyle = RM(0.06, 0.4); rgh.fillRect(wx, wy, ww, wh);
+      rgh.fillStyle = RM(0.4, 0.8); rgh.fillRect(wx + ww / 2 - 1.5, wy, 3, wh);
+      em.fillStyle = lit(true); em.fillRect(wx, wy, ww, wh);
+      // losa del balcón y baranda de barrotes
+      col.fillStyle = '#ffffff'; col.fillRect(x + 6, y + 100, C - 12, 12); hgt.fillStyle = '#ffffff'; hgt.fillRect(x + 6, y + 100, C - 12, 12);
+      col.fillStyle = 'rgba(255,255,255,0.95)'; hgt.fillStyle = '#e0e0e0';
+      col.fillRect(x + 6, y + 74, C - 12, 3); hgt.fillRect(x + 6, y + 74, C - 12, 3);
+      for (let k = 0; k < 14; k++) { col.fillRect(x + 9 + k * 8, y + 74, 2, 26); hgt.fillRect(x + 9 + k * 8, y + 74, 2, 26); }
+      col.fillStyle = 'rgba(0,0,0,0.18)'; col.fillRect(x + 6, y + 112, C - 12, 6); // sombra bajo la losa
+    } else if (kind === 'glass') {
+      // muro cortina: paneles de vidrio con montantes de aluminio salientes
+      hgt.fillStyle = '#e8e8e8'; hgt.fillRect(x, y, C, 6); hgt.fillRect(x, y, 6, C);
+      hgt.fillStyle = '#d0d0d0'; hgt.fillRect(x + C / 2 - 2, y, 4, C);
+      col.fillStyle = '#9fb6c8'; col.fillRect(x, y, C, 6); col.fillRect(x, y, 6, C);
+      col.fillStyle = '#8aa1b3'; col.fillRect(x + C / 2 - 2, y, 4, C);
+      col.fillStyle = 'rgba(0,0,0,0.25)'; col.fillRect(x, y + 6, C, 22); // franja opaca del forjado
+      rgh.fillStyle = RM(0.35, 0.95); rgh.fillRect(x, y, C, 6); rgh.fillRect(x, y, 6, C); rgh.fillRect(x + C / 2 - 2, y, 4, C);
+      col.fillStyle = `rgba(255,255,255,${0.02 + R() * 0.06})`; col.fillRect(x + 6, y + 28, C / 2 - 8, C - 28);
+      em.fillStyle = lit(false); em.fillRect(x + 6, y + 28, C - 6, C - 28);
+    } else {
+      // casa: ventana con marco, persianas de madera, alféizar y dintel
+      const wx = x + 40, wy = y + 30, ww = 48, wh = 60;
+      hgt.fillStyle = '#bdbdbd'; hgt.fillRect(wx - 5, wy - 8, ww + 10, wh + 16);
+      hgt.fillStyle = '#2a2a2a'; hgt.fillRect(wx, wy, ww, wh);
+      col.fillStyle = '#ffffff'; col.fillRect(wx - 5, wy - 8, ww + 10, wh + 16);
+      const g = col.createLinearGradient(wx, wy, wx, wy + wh); g.addColorStop(0, '#24394a'); g.addColorStop(1, '#6b93b0');
+      col.fillStyle = g; col.fillRect(wx, wy, ww, wh);
+      col.fillStyle = '#ffffff'; col.fillRect(wx + ww / 2 - 1.5, wy, 3, wh); col.fillRect(wx, wy + wh / 2 - 1.5, ww, 3);
+      rgh.fillStyle = RM(0.07, 0.35); rgh.fillRect(wx, wy, ww, wh);
+      em.fillStyle = lit(true); em.fillRect(wx, wy, ww, wh);
+      // persianas
+      for (const sx of [wx - 22, wx + ww + 5]) {
+        col.fillStyle = '#7a5230'; col.fillRect(sx, wy - 2, 17, wh + 4);
+        rgh.fillStyle = RM(0.7, 0); rgh.fillRect(sx, wy - 2, 17, wh + 4);
+        for (let k = 0; k < 10; k++) { col.fillStyle = 'rgba(0,0,0,0.25)'; col.fillRect(sx, wy + k * 6.4, 17, 1.5); hgt.fillStyle = k % 2 ? '#d0d0d0' : '#a0a0a0'; hgt.fillRect(sx, wy - 2 + k * 6.4, 17, 6.4); }
       }
+      hgt.fillStyle = '#ffffff'; hgt.fillRect(wx - 8, wy + wh + 4, ww + 16, 6); // alféizar
+      col.fillStyle = '#f2f2f2'; col.fillRect(wx - 8, wy + wh + 4, ww + 16, 6);
+      col.fillStyle = 'rgba(0,0,0,0.16)'; col.fillRect(wx - 6, wy + wh + 10, ww + 12, 5);
     }
-  });
+  }
+  const map = plainTex(cc); map.colorSpace = THREE.SRGBColorSpace;
+  const emap = plainTex(ec); emap.colorSpace = THREE.SRGBColorSpace;
+  return { map, emap, nmap: normalFromHeight(hc, kind === 'glass' ? 3 : 4), rmap: plainTex(rc) };
+}
+// relieve para el suelo: asfalto con grietas y parches, baldosas con juntas, césped irregular
+function groundNormal(kind) {
+  const S = kind === 'sidewalk' ? 256 : 512;
+  const c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d');
+  x.fillStyle = '#808080'; x.fillRect(0, 0, S, S);
+  const dots = kind === 'grass' ? 9000 : 16000;
+  for (let i = 0; i < dots; i++) { const v = R(); x.fillStyle = `rgba(${v > 0.5 ? 255 : 0},${v > 0.5 ? 255 : 0},${v > 0.5 ? 255 : 0},${kind === 'grass' ? 0.25 : 0.18})`; x.fillRect(R() * S, R() * S, 1 + R() * 2, 1 + R() * 2); }
+  if (kind === 'asphalt') {
+    x.strokeStyle = 'rgba(0,0,0,0.6)'; x.lineWidth = 1.5;
+    for (let k = 0; k < 7; k++) { x.beginPath(); let px = R() * S, py = R() * S; x.moveTo(px, py); for (let j = 0; j < 9; j++) { px += (R() - 0.5) * 50; py += (R() - 0.5) * 50; x.lineTo(px, py); } x.stroke(); }
+    for (let k = 0; k < 4; k++) { x.fillStyle = 'rgba(255,255,255,0.12)'; x.fillRect(R() * S, R() * S, 40 + R() * 80, 30 + R() * 60); }
+  } else if (kind === 'sidewalk') {
+    x.fillStyle = '#202020'; x.fillRect(0, 0, S, 3); x.fillRect(0, 0, 3, S); x.fillRect(S / 2 - 1.5, 0, 3, S); x.fillRect(0, S / 2 - 1.5, S, 3);
+  } else if (kind === 'grass') {
+    for (let i = 0; i < 60; i++) { x.fillStyle = `rgba(${R() > 0.5 ? 255 : 0},0,0,0.06)`; x.beginPath(); x.ellipse(R() * S, R() * S, 10 + R() * 40, 10 + R() * 30, 0, 0, 7); x.fill(); }
+  }
+  return normalFromHeight(c, kind === 'sidewalk' ? 3 : 1.6);
 }
 
 let T = null;
@@ -177,31 +260,33 @@ function makeTextures() {
     c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 2;
     for (let i = 0; i < 12; i++) { c.beginPath(); c.arc(R() * w, R() * h, 6 + R() * 12, 0, Math.PI * 1.2); c.stroke(); }
   });
-  T.hotel = facade('hotel', false); T.hotelE = facade('hotel', true);
-  T.glass = facade('glass', false); T.glassE = facade('glass', true);
-  T.house = facade('house', false); T.houseE = facade('house', true);
+  T.F = { hotel: facadeSet('hotel'), glass: facadeSet('glass'), house: facadeSet('house') };
+  T.nAsphalt = groundNormal('asphalt'); T.nSidewalk = groundNormal('sidewalk'); T.nGrass = groundNormal('grass');
 }
 
 export let MATS = null;
 function makeMaterials() {
-  const wall = (map, emap, opts = {}) => {
-    const m = new THREE.MeshStandardMaterial({ map, emissiveMap: emap, emissive: 0xffd9a8, emissiveIntensity: 0, roughness: 0.8, ...opts });
+  const wall = (F, opts = {}) => {
+    const m = new THREE.MeshStandardMaterial({ map: F.map, emissiveMap: F.emap, normalMap: F.nmap, roughnessMap: F.rmap, metalnessMap: F.rmap, roughness: 1, metalness: 1,
+      emissive: 0xffd9a8, emissiveIntensity: 0, envMapIntensity: 1.2, ...opts });
+    m.normalScale.set(1.2, 1.2);
     nightMats.push(m); return m;
   };
+  const ground = (map, nmap, opts = {}) => { const m = new THREE.MeshStandardMaterial({ map, normalMap: nmap, roughness: 0.92, ...opts }); m.normalScale.set(0.8, 0.8); return m; };
   MATS = {
-    hotel: wall(T.hotel, T.hotelE),
-    glass: wall(T.glass, T.glassE, { roughness: 0.12, metalness: 0.75 }),
+    hotel: wall(T.F.hotel),
+    glass: wall(T.F.glass, { envMapIntensity: 1.6 }),
     roof: new THREE.MeshStandardMaterial({ map: T.concrete, roughness: 0.95 }),
     tile: new THREE.MeshStandardMaterial({ color: 0xb4532a, roughness: 0.85 }),
     thatch: new THREE.MeshStandardMaterial({ map: T.thatch, roughness: 1 }),
     wood: new THREE.MeshStandardMaterial({ map: T.wood, roughness: 0.9 }),
-    road: new THREE.MeshStandardMaterial({ map: T.road, roughness: 0.92 }),
-    inter: new THREE.MeshStandardMaterial({ map: T.inter, roughness: 0.92 }),
-    asphalt: new THREE.MeshStandardMaterial({ map: T.asphalt, roughness: 0.92 }),
-    sidewalk: new THREE.MeshStandardMaterial({ map: T.sidewalk, roughness: 0.9 }),
-    lawn: new THREE.MeshStandardMaterial({ map: T.lawn, roughness: 1 }),
-    parking: new THREE.MeshStandardMaterial({ map: T.parking, roughness: 0.9 }),
-    runway: new THREE.MeshStandardMaterial({ map: T.runway, roughness: 0.9 }),
+    road: ground(T.road, T.nAsphalt, { roughness: 0.82 }),
+    inter: ground(T.inter, T.nAsphalt, { roughness: 0.82 }),
+    asphalt: ground(T.asphalt, T.nAsphalt, { roughness: 0.85 }),
+    sidewalk: ground(T.sidewalk, T.nSidewalk, { roughness: 0.88 }),
+    lawn: ground(T.lawn, T.nGrass, { roughness: 1 }),
+    parking: ground(T.parking, T.nAsphalt, { roughness: 0.85 }),
+    runway: ground(T.runway, T.nAsphalt, { roughness: 0.85 }),
     pool: new THREE.MeshStandardMaterial({ map: T.pool, roughness: 0.45, metalness: 0.1, emissive: 0x0a4d66, emissiveIntensity: 0.25 }),
     cRed: new THREE.MeshStandardMaterial({ color: 0xa83224, roughness: 0.7, metalness: 0.3 }),
     cBlue: new THREE.MeshStandardMaterial({ color: 0x1f4e8c, roughness: 0.7, metalness: 0.3 }),
@@ -210,7 +295,16 @@ function makeMaterials() {
     trim: new THREE.MeshStandardMaterial({ color: 0xe9e4da, roughness: 0.7 }),
   };
   const pastel = ['#ffd1dc', '#bde0fe', '#caffbf', '#fff3b0', '#ffc8a2', '#e0c3fc', '#ffffff'];
-  pastel.forEach((c, i) => { MATS['house' + i] = wall(T.house, T.houseE, { color: new THREE.Color(c) }); });
+  pastel.forEach((c, i) => { MATS['house' + i] = wall(T.F.house, { color: new THREE.Color(c) }); });
+  // detalles de edificios: metal de los aires acondicionados y tinacos, baranda de vidrio, paneles solares
+  MATS.metal = new THREE.MeshStandardMaterial({ color: 0xb8bcc2, roughness: 0.45, metalness: 0.8 });
+  MATS.darkMetal = new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.5, metalness: 0.7 });
+  MATS.tank = new THREE.MeshStandardMaterial({ color: 0x1f2a36, roughness: 0.6 });
+  MATS.solar = new THREE.MeshStandardMaterial({ color: 0x14243d, roughness: 0.15, metalness: 0.6 });
+  MATS.railGlass = new THREE.MeshStandardMaterial({ color: 0x9cc6dc, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.45, depthWrite: false });
+  MATS.awning = new THREE.MeshStandardMaterial({ color: 0x1d6f6a, roughness: 0.8, side: THREE.DoubleSide });
+  MATS.lobby = new THREE.MeshStandardMaterial({ color: 0x5d7684, roughness: 0.06, metalness: 0.55, emissive: 0xffd9a0, emissiveIntensity: 0, envMapIntensity: 1.6 });
+  nightMats.push(MATS.lobby);
 }
 
 // ---------- Acumuladores de geometría ----------
@@ -285,6 +379,47 @@ function building(acc, key, x, z, w, d, h, roofKey = 'roof') {
     if (h > 14 && key !== 'glass') for (let y = 11.2; y < h - 4; y += 11.2) boxGeo(acc, 'trim', 'trim', x, z, w + 0.35, d + 0.35, 0.3, y, 4, 4);
   }
   if (h > 12 && R() < 0.75) boxGeo(acc, 'roof', 'roof', x + rr(-w / 5, w / 5), z + rr(-d / 5, d / 5), rr(3, 7), rr(3, 7), rr(2, 3.5), h);
+  buildingDetails(acc, key, x, z, w, d, h);
+}
+const cylG = new THREE.CylinderGeometry(1, 1, 1, 14);
+function cylinder(acc, key, x, y, z, r, h) { appendGeo(acc, key, cylG, new THREE.Matrix4().compose(new THREE.Vector3(x, y + h / 2, z), new THREE.Quaternion(), new THREE.Vector3(r, h, r))); }
+function tilted(acc, key, x, y, z, w, hh, d, rx) { appendGeo(acc, key, new THREE.BoxGeometry(1, 1, 1), new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, 0)), new THREE.Vector3(w, hh, d))); }
+// Balcones, vestíbulo de vidrio, aires acondicionados, tinacos, antenas y paneles solares
+function buildingDetails(acc, key, x, z, w, d, h) {
+  if (h < 4) return;
+  const top = h > 5 ? h + 0.9 : h;
+  const house = key.startsWith('house');
+  // balcones salientes en los hoteles (uno por piso, en las dos fachadas largas)
+  if (key === 'hotel' && h >= 10) {
+    const alongX = w >= d, L = (alongX ? w : d) - 1.2;
+    for (let y = 3.5 + 0.7; y < h - 2; y += 3.5) for (const sg of [-1, 1]) {
+      const off = (alongX ? d : w) / 2 + 0.6;
+      const bx = alongX ? x : x + sg * off, bz = alongX ? z + sg * off : z;
+      const bw = alongX ? L : 1.2, bd = alongX ? 1.2 : L;
+      boxGeo(acc, 'trim', 'trim', bx, bz, bw, bd, 0.18, y, 4, 4);
+      const rx = alongX ? x : x + sg * (off + 0.55), rz = alongX ? z + sg * (off + 0.55) : z;
+      boxGeo(acc, 'railGlass', 'railGlass', rx, rz, alongX ? L : 0.05, alongX ? 0.05 : L, 1.0, y + 0.18, 4, 4);
+      boxGeo(acc, 'metal', 'metal', rx, rz, alongX ? L : 0.07, alongX ? 0.07 : L, 0.06, y + 1.18, 4, 4);
+    }
+  }
+  // vestíbulo de vidrio oscuro y marquesina en torres y hoteles grandes
+  if ((key === 'glass' || key === 'hotel') && h > 18) {
+    boxGeo(acc, 'lobby', 'lobby', x, z, w + 0.12, d + 0.12, 3.6, 0.9, 4, 4);
+    const front = w >= d;
+    boxGeo(acc, 'trim', 'trim', front ? x : x - w / 2 - 1.4, front ? z - d / 2 - 1.4 : z, front ? Math.min(w * 0.5, 14) : 2.8, front ? 2.8 : Math.min(d * 0.5, 14), 0.3, 4.6, 4, 4);
+  }
+  // azotea
+  const n = house ? (R() < 0.6 ? 1 : 0) : 1 + Math.floor(R() * Math.min(5, w * d / 120));
+  for (let i = 0; i < n; i++) {
+    const ax = x + rr(-w / 2 + 2, w / 2 - 2), az = z + rr(-d / 2 + 2, d / 2 - 2);
+    boxGeo(acc, 'metal', 'darkMetal', ax, az, 1.6, 1.1, 0.95, top, 4, 4);
+    boxGeo(acc, 'darkMetal', 'darkMetal', ax, az + 0.56, 1.0, 0.04, 0.6, top + 0.18, 4, 4); // rejilla del ventilador
+  }
+  if (!house && h < 40 && R() < 0.7) { const tx = x + rr(-w / 3, w / 3), tz = z + rr(-d / 3, d / 3); cylinder(acc, 'tank', tx, top, tz, 0.9, 1.6); cylinder(acc, 'tank', tx + 2.2, top, tz, 0.9, 1.6); }
+  if (house && R() < 0.75) cylinder(acc, 'tank', x + rr(-w / 4, w / 4), top, z + rr(-d / 4, d / 4), 0.6, 1.2);
+  if (house && R() < 0.5) for (let k = 0; k < 2; k++) tilted(acc, 'solar', x - w / 4 + k * 2.2, top + 0.6, z - d / 4, 2, 0.08, 1.4, -0.45);
+  if (h > 40) { const ax = x + rr(-w / 5, w / 5), az = z + rr(-d / 5, d / 5); boxGeo(acc, 'darkMetal', 'darkMetal', ax, az, 0.3, 0.3, rr(8, 16), top, 4, 4); }
+  if (h > 25 && !house) for (let i = 0; i < 2; i++) boxGeo(acc, 'darkMetal', 'darkMetal', x + rr(-w / 3, w / 3), z + rr(-d / 3, d / 3), 0.12, 0.12, rr(2, 4), top, 4, 4);
 }
 const coneG = new THREE.ConeGeometry(1, 1, 4, 1).rotateY(Math.PI / 4);
 function pyramid(acc, key, x, z, w, d, y, h) {
@@ -860,7 +995,7 @@ export function createEnvironment(renderer) {
   sky.material.fragmentShader = 'uniform float skyGain;\n' + sky.material.fragmentShader.replace('gl_FragColor = vec4( texColor, 1.0 );', 'gl_FragColor = vec4( min( texColor * skyGain, vec3( 1.9 ) ), 1.0 );');
   const u = sky.material.uniforms;
   u.turbidity.value = 1.6; u.rayleigh.value = 3.2; u.mieCoefficient.value = 0.003; u.mieDirectionalG.value = 0.86;
-  if (u.cloudCoverage) { u.cloudCoverage.value = 0.28; u.cloudDensity.value = 0.4; }
+  if (u.cloudCoverage) { u.cloudCoverage.value = 0.42; u.cloudDensity.value = 0.55; }
   const sun = new THREE.DirectionalLight(0xffffff, 3);
   sun.castShadow = true;
   const sm = G.quality === 'ultra' ? 4096 : G.quality === 'media' ? 1024 : 2048;
@@ -920,6 +1055,7 @@ export function createEnvironment(renderer) {
     scene.fog.color.copy(tmpC);
     scene.environmentIntensity = 0.15 + day * 0.2;
     for (const m of nightMats) m.emissiveIntensity = G.night * 1.1;
+    MATS.lobby.emissiveIntensity = 0.18 + G.night * 1.1;
     for (const m of lampMats) m.emissiveIntensity = G.night * 3;
     for (const m of lampPoolMats) m.opacity = clamp((G.night - 0.3) * 1.4, 0, 0.55);
     headMat.emissiveIntensity = 0.6 + G.night * 2.4;

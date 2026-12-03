@@ -83,6 +83,11 @@
   #big { position: absolute; top: 30%; left: 0; right: 0; text-align: center; font-family: Anton, Impact, sans-serif; font-size: 72px; opacity: 0; transition: opacity .5s; }
   #big small { display: block; font-family: Inter, sans-serif; font-weight: 800; font-size: 22px; color: #fff; margin-top: 6px; }
   #hint { position: absolute; top: 58%; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.6); padding: 8px 14px; border-radius: 6px; font-weight: 600; opacity: 0; transition: opacity .2s; white-space: nowrap; }
+  #scope { position: fixed; inset: 0; display: none; pointer-events: none; z-index: 4;
+    background: radial-gradient(circle at 50% 50%, transparent 0, transparent 34vmin, rgba(0,0,0,0.6) 34.4vmin, #000 35.5vmin); }
+  #scope::before { content: ''; position: absolute; left: 50%; top: 15vmin; bottom: 15vmin; width: 2px; margin-left: -1px; background: linear-gradient(#000 0 45%, transparent 45% 55%, #000 55%); }
+  #scope::after { content: ''; position: absolute; top: 50%; left: calc(50% - 35vmin); right: calc(50% - 35vmin); height: 2px; margin-top: -1px; background: linear-gradient(90deg, #000 0 45%, transparent 45% 55%, #000 55%); }
+  body.scoped #scope { display: block; } body.scoped #crosshair { display: none !important; }
   #crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; display: none; }
   #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
   #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
@@ -231,6 +236,7 @@
 <div id="hurt"></div>
 <div id="chatBox"><input id="chatIn" maxlength="120" placeholder="Escribe y pulsa Enter (Esc cancela)"></div>
 <div id="netInfo"></div>
+<div id="scope"></div>
 <div id="bigmap" class="hidden outline"><canvas id="bigmapc" width="1000" height="1000"></canvas><div class="mapbar"><span>Toca el mapa para marcar destino ★ · la ruta sale en el minimapa</span><div id="mapClear" class="mapbtn">Quitar destino</div><div id="mapClose" class="mapbtn x">Cerrar mapa (M)</div><span style="opacity:.75;font-weight:600">M misión · A armería · C casa · $⌂ casa en venta · ⌂ tu casa · ✈ hangar · S concesionario · ⚓ marina · H hospital · $ robar · ✪ base militar</span></div></div>
 
 <div id="menu" class="panel">
@@ -255,7 +261,7 @@
     <div class="controls">
       <div><h3>A pie</h3>
         <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> caminar · <kbd>Shift</kbd> correr · <kbd>Espacio</kbd> saltar</p>
-        <p>Ratón: mirar · <b>Click izq.</b> disparar · <b>Click der.</b> apuntar</p>
+        <p>Ratón: mirar · <b>Click izq.</b> disparar · <b>Click der.</b> apuntar (con francotirador = mira con zoom) · <b>1-9</b> armas</p>
         <p><kbd>1</kbd>-<kbd>5</kbd> / rueda / <kbd>Q</kbd><kbd>E</kbd> cambiar arma · <kbd>R</kbd> recargar</p>
         <p><kbd>F</kbd> subir / bajar de un vehículo (o robarlo)</p></div>
       <div><h3>Carro</h3>

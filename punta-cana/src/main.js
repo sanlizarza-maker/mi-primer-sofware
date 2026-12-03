@@ -16,7 +16,7 @@ import { vehicleInteractions, Vehicle } from './vehicles.js';
 import { HUD } from './hud.js';
 import { initMissions, updateMissions, failMission, MISSION_COUNT } from './missions.js';
 import { initAudio, setEngine, setWaves, sfx, toggleMute, setSkid } from './audio.js';
-import { WEAPONS } from './weapons.js';
+import { WEAPONS, updateProjectiles } from './weapons.js';
 import { setWanted } from './combat.js';
 import { fmtMoney, clamp } from './util.js';
 import { isTouchDevice, initTouch, updateTouch, resetTouch } from './touch.js';
@@ -30,14 +30,20 @@ import { initProperty, updateProperty, loadProps, propsSave } from './property.j
 
 // Corrección de color: un poco más de contraste y saturación + viñeta suave
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, sat: { value: 1.12 }, contrast: { value: 1.06 }, vig: { value: 0.32 } },
+  uniforms: { tDiffuse: { value: null }, sat: { value: 1.1 }, contrast: { value: 1.08 }, vig: { value: 0.36 }, px: { value: new THREE.Vector2(1 / 1920, 1 / 1080) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float sat, contrast, vig; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float sat, contrast, vig; uniform vec2 px; varying vec2 vUv;
     void main(){
       vec4 c = texture2D(tDiffuse, vUv);
+      // enfoque suave (más nitidez en bordes y texturas)
+      vec3 blur = (texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb) * 0.25;
+      c.rgb = clamp(c.rgb + (c.rgb - blur) * 0.35, 0.0, 1.0);
       float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
       vec3 col = mix(vec3(l), c.rgb, sat);
       col = (col - 0.5) * contrast + 0.5;
+      // tono de cine: sombras un poco frías, luces cálidas
+      float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col += mix(vec3(-0.012, 0.0, 0.02), vec3(0.025, 0.012, -0.015), smoothstep(0.2, 0.8, lum));
       vec2 d = vUv - 0.5; col *= 1.0 - vig * dot(d, d) * 1.6;
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a);
     }`,
@@ -57,7 +63,7 @@ G.save = () => {
 };
 
 // ---------- Renderizador ----------
-let renderer, env, clock, composer = null, bloom = null, headlight = null;
+let renderer, env, clock, composer = null, bloom = null, headlight = null, gradePass = null;
 const TOUCH = isTouchDevice();
 function setupRenderer() {
   let q = null; try { q = localStorage.getItem('pcQuality'); } catch { /* */ }
@@ -83,20 +89,24 @@ function setupPost() {
   composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(G.scene, G.camera));
   if (G.quality === 'ultra') {
+    // oclusión ambiental: sombras de contacto en esquinas, bajo los carros y entre edificios (pesada: solo Ultra)
     const ao = new GTAOPass(G.scene, G.camera, innerWidth, innerHeight);
-    ao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1, thickness: 1, scale: 1, samples: 12 });
-    ao.blendIntensity = 0.85;
+    ao.updateGtaoMaterial({ radius: 1.4, distanceExponent: 1, thickness: 1, scale: 1, samples: 16 });
+    ao.blendIntensity = 0.9;
     composer.addPass(ao);
   }
   const scale = G.quality === 'ultra' ? 0.5 : 0.35;
   bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth * scale, innerHeight * scale), 0.4, 0.5, 2.2);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
-  composer.addPass(new ShaderPass(GradeShader));
+  gradePass = new ShaderPass(GradeShader);
+  gradePass.uniforms.px.value.set(1 / (innerWidth * renderer.getPixelRatio()), 1 / (innerHeight * renderer.getPixelRatio()));
+  composer.addPass(gradePass);
 }
 function onResize() {
   renderer.setSize(innerWidth, innerHeight);
   if (composer) composer.setSize(innerWidth, innerHeight);
+  if (gradePass) gradePass.uniforms.px.value.set(1 / (innerWidth * renderer.getPixelRatio()), 1 / (innerHeight * renderer.getPixelRatio()));
   G.camera.aspect = innerWidth / innerHeight;
   G.camera.updateProjectionMatrix();
 }
@@ -182,7 +192,8 @@ function renderArmory(ui) {
   const P = G.player;
   const row = (name, desc, price, can, fn) => ui.buy(name, desc, price, can, fn);
   WEAPONS.forEach((w, i) => {
-    if (w.melee) return;
+    if (w.melee) { if (w.buyOnce && !P.owned[i]) row(w.name, `Arma cuerpo a cuerpo · daño ${w.dmg}`, w.price, true, () => { P.owned[i] = true; }); return; }
+    if (w.throw) { row(w.name, `+${w.ammoPack} granadas (tienes ${P.owned[i] ? P.clip[i] + P.ammo[i] : 0}) · explotan a los 2.5 s`, P.owned[i] ? w.ammoPrice : w.price, true, () => P.give(i, w.ammoPack)); return; }
     if (!P.owned[i]) row(w.name, `Daño ${w.dmg}${w.pellets ? '×' + w.pellets : ''} · cargador ${w.clip}`, w.price, true, () => P.give(i, w.ammoPack));
     else row(`Munición: ${w.name}`, `+${w.ammoPack} balas (tienes ${P.clip[i] + P.ammo[i]})`, w.ammoPrice, true, () => P.give(i, w.ammoPack));
   });
@@ -300,6 +311,7 @@ function step(dt) {
   updateRobbery(dt);
   updateInteriors(dt);
   updateBase(dt);
+  updateProjectiles(dt);
   updateProperty(dt);
   updateTrafficLights();
   const pp = P.getPos();
@@ -439,9 +451,11 @@ function init() {
   G.player = new Player();
   if (save) {
     G.money = save.money || 0; G.progress = save.progress || 0;
-    if (save.owned) G.player.owned = save.owned;
-    if (save.ammo) G.player.ammo = save.ammo;
-    if (save.clip) G.player.clip = save.clip;
+    // las partidas viejas tenían 5 armas: se completan con las nuevas
+    const pad = (arr, def) => def.map((d, i) => (arr && arr[i] !== undefined ? arr[i] : d));
+    if (save.owned) G.player.owned = pad(save.owned, G.player.owned);
+    if (save.ammo) G.player.ammo = pad(save.ammo, G.player.ammo);
+    if (save.clip) G.player.clip = pad(save.clip, G.player.clip);
     if (typeof save.hour === 'number') G.hour = save.hour;
     $('continueInfo').textContent = `Partida guardada: ${fmtMoney(G.money)} · Misión ${Math.min(G.progress + 1, MISSION_COUNT)} de ${MISSION_COUNT}`;
   }

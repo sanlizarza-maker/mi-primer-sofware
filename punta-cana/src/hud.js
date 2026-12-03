@@ -186,6 +186,7 @@ export const HUD = {
       el.alt.textContent = v.isPlane ? `ALT ${Math.max(0, Math.round(v.pos.y))} m · MOTOR ${Math.round(v.throttle * 100)}%` : '';
     } else el.speedo.style.display = 'none';
     el.crosshair.style.display = !v && !w.melee ? 'block' : 'none';
+    document.body.classList.toggle('scoped', !!G.scoped);
     el.crosshair.className = P.aiming ? 'aim' : '';
     // flecha: con destino marcado apunta a la próxima esquina de la ruta; si no, al objetivo
     updateRoute(dt);

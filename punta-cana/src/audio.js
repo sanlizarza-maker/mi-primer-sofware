@@ -72,6 +72,8 @@ export function sfx(type, vol = 1) {
     case 'shot': noiseBurst(0.18, 1800, 0.9 * vol); tone(140, 0.08, 0.4 * vol, 'square', 0, 0.4); break;
     case 'smg': noiseBurst(0.1, 2200, 0.6 * vol); break;
     case 'rifle': noiseBurst(0.16, 1400, 0.9 * vol); tone(110, 0.1, 0.4 * vol, 'square', 0, 0.3); break;
+    case 'sniper': noiseBurst(0.5, 1100, 1.0 * vol); tone(70, 0.35, 0.7 * vol, 'square', 0, 0.25); break;
+    case 'rpg': noiseBurst(0.9, 600, 0.8 * vol, 'bandpass', 0.7); tone(180, 0.6, 0.3 * vol, 'sawtooth', 0, 0.2); break;
     case 'shotgun': noiseBurst(0.4, 900, 1.0 * vol); tone(80, 0.2, 0.6 * vol, 'square', 0, 0.3); break;
     case 'punch': noiseBurst(0.08, 500, 0.5 * vol); break;
     case 'explosion': noiseBurst(1.6, 300, 1.0 * vol); tone(60, 1.0, 0.8 * vol, 'sine', 0, 0.3); break;

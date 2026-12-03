@@ -291,8 +291,8 @@ export function updateBase(dt) {
     a.mk.visible = ready;
     if (ready && !P.vehicle && Math.hypot(pp.x - a.x, pp.z - a.z) < 1.6) {
       a.cool = G.time + 180;
-      P.give(4, 240); P.give(2, 300); P.give(3, 40); P.armor = 100;
-      sfx('pickup', 1); HUD.big('ARSENAL', '#7ee081', 2.5, 'Rifle, subfusil, escopeta, munición y chaleco');
+      P.give(4, 240); P.give(2, 300); P.give(3, 40); P.give(6, 15); P.give(7, 3); P.give(8, 4); P.armor = 100;
+      sfx('pickup', 1); HUD.big('ARSENAL', '#7ee081', 2.5, 'Rifle, francotirador, lanzacohetes, granadas, munición y chaleco');
     }
   }
   updateShells(dt);
