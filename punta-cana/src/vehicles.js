@@ -20,7 +20,7 @@ export const SHORE_X = 506; // a partir de aquí el agua es navegable
 export class Vehicle {
   constructor(key, x, z, h, opts = {}) {
     this.key = key; this.spec = CAR_SPECS[key]; this.isPlane = !!this.spec.plane; this.isBoat = !!this.spec.boat;
-    this.parts = this.isPlane ? makePlaneModel() : this.isBoat ? makeBoatModel(this.spec, opts.color) : makeCarModel(this.spec, opts.color);
+    this.parts = this.isPlane ? makePlaneModel(this.spec) : this.isBoat ? makeBoatModel(this.spec, opts.color) : makeCarModel(this.spec, opts.color);
     this.root = this.parts.root; this.root.userData.entity = this;
     this.pos = new THREE.Vector3(x, this.isBoat ? WATER_Y : groundHeight(x, z), z);
     this.heading = h; this.vel = new THREE.Vector3();
@@ -219,11 +219,11 @@ export class Vehicle {
 
   updatePlane(dt, c) {
     const s = this.spec; c = c || {};
-    if (!this.dead) this.throttle = clamp(this.throttle + (c.throttle || 0) * 0.55 * dt, 0, 1);
+    if (!this.dead) this.throttle = clamp(this.throttle + (c.throttle || 0) * 0.8 * dt, 0, 1);
     else this.throttle = 0;
-    const eff = clamp((this.airSpeed - 8) / 22, 0, 1);
+    const eff = clamp((this.airSpeed - s.stall * 0.4) / (s.stall * 1.1), 0, 1);
     const gh = groundHeight(this.pos.x, this.pos.z);
-    const drag = 0.0035 * this.airSpeed * this.airSpeed + (this.onGround ? (c.brake ? 8 : 0.5) : 0);
+    const drag = s.cd * this.airSpeed * this.airSpeed + (this.onGround ? (c.brake ? 10 : 0.5) : 0);
     this.airSpeed += (this.throttle * s.thrust - drag - Math.sin(this.pitch) * 9.8) * dt;
     this.airSpeed = Math.max(0, this.airSpeed);
     if (this.onGround) {
@@ -232,21 +232,27 @@ export class Vehicle {
       this.pitch += (c.pitch || 0) * 0.8 * eff * dt;
       if (this.pitch < 0) this.pitch = 0;
     } else {
-      this.pitch += (c.pitch || 0) * 1.0 * Math.max(0.3, eff) * dt;
-      this.roll += (c.roll || 0) * 1.9 * Math.max(0.3, eff) * dt;
-      if (!c.roll) this.roll -= this.roll * 0.9 * dt;
-      this.heading = wrapAngle(this.heading + (-(c.yaw || 0) * 0.55 - Math.sin(this.roll) * 0.95) * eff * dt);
+      this.pitch += (c.pitch || 0) * s.pitchR * Math.max(0.3, eff) * dt;
+      this.roll += (c.roll || 0) * s.roll * Math.max(0.3, eff) * dt;
+      // asistencia: sin tocar nada el avión se nivela solo (alas y nariz)
+      if (!c.roll) this.roll -= this.roll * 1.7 * dt;
+      if (!c.pitch) this.pitch -= this.pitch * 0.35 * dt;
+      // al inclinarse gira y levanta un poco la nariz para no perder altura en la curva
+      this.heading = wrapAngle(this.heading + (-(c.yaw || 0) * 0.6 - Math.sin(this.roll) * 1.05 * s.turn) * eff * dt);
+      this.pitch += Math.abs(Math.sin(this.roll)) * 0.12 * eff * dt;
     }
-    this.roll = clamp(this.roll, -1.35, 1.35);
+    this.roll = s.style === 'acro' ? wrapAngle(this.roll) : clamp(this.roll, -1.35, 1.35);
     this.pitch = clamp(this.pitch, -1.1, 1.1);
     const cp = Math.cos(this.pitch);
-    const sink = this.airSpeed < s.stall ? (1 - this.airSpeed / s.stall) * 14 : 0;
+    const sink = this.airSpeed < s.stall ? (1 - this.airSpeed / s.stall) * 11 : 0;
     this.vel.set(Math.sin(this.heading) * cp * this.airSpeed, Math.sin(this.pitch) * this.airSpeed - sink, Math.cos(this.heading) * cp * this.airSpeed);
     if (this.onGround && this.vel.y < 0) this.vel.y = 0;
     this.pos.addScaledVector(this.vel, dt);
     if (this.pos.y <= gh) {
       const impact = this.vel.y;
-      if (!this.onGround && (impact < -9 || Math.abs(this.roll) > 0.55 || this.pitch < -0.3)) { this.pos.y = gh; this.crash(); return; }
+      // aterrizaje más tolerante: solo explota si bajas muy rápido, muy inclinado o de nariz
+      if (!this.onGround && (impact < -12 || Math.abs(this.roll) > 0.75 || this.pitch < -0.4)) { this.pos.y = gh; this.crash(); return; }
+      if (!this.onGround && impact < -6) { this.damage((-impact - 6) * 40, this.driver === 'player' ? 'self' : null); G.shake = Math.max(G.shake || 0, 0.4); }
       this.pos.y = gh;
       if (!this.onGround && gh < WATER_Y - 0.2) { this.crash(); return; }
       this.onGround = true;
@@ -265,6 +271,17 @@ export class Vehicle {
     if (Math.abs(this.pos.x) > 1450 || Math.abs(this.pos.z) > 1450) this.heading = wrapAngle(this.heading + Math.PI * dt * 0.5);
     if (this.pos.y > 700) this.pitch = Math.min(this.pitch, 0);
     this.parts.prop.rotation.z += (5 + this.throttle * 60) * dt;
+    this.jetFx(dt);
+  }
+
+  jetFx(dt) {
+    // estela de humo del avión acrobático y de los motores del jet a fondo
+    if (this.dead || this.onGround || !this.driver) return;
+    const s = this.spec;
+    if (s.style === 'acro' && this.throttle > 0.6 && Math.random() < 0.7) {
+      const sh = Math.sin(this.heading), ch = Math.cos(this.heading);
+      smoke({ x: this.pos.x - sh * 3.5, y: this.pos.y + 1.2, z: this.pos.z - ch * 3.5 }, 0.05, 2.2);
+    }
   }
 
   crash() {

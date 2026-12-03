@@ -11,8 +11,8 @@ import { initRobbery, updateRobbery } from './robbery.js';
 import { fire } from './effects.js';
 import { initEffects, updateEffects } from './effects.js';
 import { Player } from './player.js';
-import { initAI, updateAI, setPoliceHooks } from './ai.js';
-import { vehicleInteractions } from './vehicles.js';
+import { initAI, updateAI, setPoliceHooks, Ped } from './ai.js';
+import { vehicleInteractions, Vehicle } from './vehicles.js';
 import { HUD } from './hud.js';
 import { initMissions, updateMissions, failMission, MISSION_COUNT } from './missions.js';
 import { initAudio, setEngine, setWaves, sfx, toggleMute, setSkid } from './audio.js';
@@ -26,6 +26,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { initProperty, updateProperty, loadProps, propsSave } from './property.js';
 
 // Corrección de color: un poco más de contraste y saturación + viñeta suave
 const GradeShader = {
@@ -52,7 +53,7 @@ function loadSave() {
 }
 G.save = () => {
   const P = G.player;
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: G.money, progress: G.progress, owned: P.owned, ammo: P.ammo, clip: P.clip, hour: G.hour })); } catch { /* sin almacenamiento */ }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: G.money, progress: G.progress, owned: P.owned, ammo: P.ammo, clip: P.clip, hour: G.hour, props: propsSave() })); } catch { /* sin almacenamiento */ }
 };
 
 // ---------- Renderizador ----------
@@ -135,38 +136,58 @@ function closeMap() {
 }
 G.closeMap = closeMap;
 
-// ---------- Tienda ----------
-function openShop() {
+// ---------- Paneles (armería, casas, concesionario, hangar, marina) ----------
+let panelRender = null;
+function openPanel(title, color, render) {
   G.uiOpen = true; clearInput(); resetTouch();
   document.exitPointerLock && document.exitPointerLock();
-  renderShop();
+  $('shopTitle').textContent = title; $('shopTitle').style.color = color;
+  $('shop').querySelector('.card').style.borderColor = color;
+  panelRender = render;
+  renderPanel();
   $('shop').classList.remove('hidden');
+  $('shop').querySelector('.card').scrollTop = 0;
 }
 function closeShop() {
   $('shop').classList.add('hidden');
   G.uiOpen = false;
   lockPointer();
 }
-function renderShop() {
-  const P = G.player;
+function renderPanel() {
   const list = $('shopList');
   list.innerHTML = '';
-  const row = (name, desc, price, can, fn) => {
-    const d = document.createElement('div'); d.className = 'shopRow';
-    d.innerHTML = `<div><b>${name}</b><small>${desc}</small></div>`;
-    const b = document.createElement('button'); b.textContent = price ? fmtMoney(price) : 'Gratis';
-    b.disabled = !can || G.money < price;
-    b.onclick = () => { if (G.money >= price) { G.money -= price; fn(); sfx('cash'); renderShop(); } };
-    d.appendChild(b); list.appendChild(d);
+  const ui = {
+    head(text) { const h = document.createElement('div'); h.className = 'shopHead'; h.textContent = text; list.appendChild(h); },
+    note(html) { const h = document.createElement('p'); h.className = 'shopNote'; h.innerHTML = html; list.appendChild(h); },
+    // fila con botón; si fn devuelve 'close' se cierra el panel
+    row(name, desc, label, enabled, fn, cls) {
+      const d = document.createElement('div'); d.className = 'shopRow';
+      d.innerHTML = `<div><b>${name}</b><small>${desc}</small></div>`;
+      const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls;
+      b.disabled = !enabled;
+      b.onclick = () => { const r = fn(); if (r === 'close') closeShop(); else renderPanel(); };
+      d.appendChild(b); list.appendChild(d);
+    },
+    buy(name, desc, price, can, fn) {
+      ui.row(name, desc, price ? fmtMoney(price) : 'Gratis', can && G.money >= price, () => { if (G.money < price) return; G.money -= price; sfx('cash'); return fn(); });
+    },
   };
+  panelRender(ui);
+  $('shopMoney').textContent = fmtMoney(G.money);
+}
+G.openPanel = openPanel;
+G.closePanel = closeShop;
+function openShop() { openPanel('ARMERÍA', '#ff5050', renderArmory); }
+function renderArmory(ui) {
+  const P = G.player;
+  const row = (name, desc, price, can, fn) => ui.buy(name, desc, price, can, fn);
   WEAPONS.forEach((w, i) => {
     if (w.melee) return;
     if (!P.owned[i]) row(w.name, `Daño ${w.dmg}${w.pellets ? '×' + w.pellets : ''} · cargador ${w.clip}`, w.price, true, () => P.give(i, w.ammoPack));
     else row(`Munición: ${w.name}`, `+${w.ammoPack} balas (tienes ${P.clip[i] + P.ammo[i]})`, w.ammoPrice, true, () => P.give(i, w.ammoPack));
   });
   row('Chaleco antibalas', `Blindaje 100 (tienes ${Math.round(P.armor)})`, 1500, P.armor < 100, () => { P.armor = 100; });
-  row('Botiquín', `Salud al 100% (tienes ${Math.round(P.hp)})`, 500, P.hp < 100, () => { P.hp = 100; });
-  $('shopMoney').textContent = fmtMoney(G.money);
+  row('Botiquín', `Salud llena (tienes ${Math.round(P.hp)} de ${P.maxHp})`, 500, P.hp < P.maxHp, () => { P.hp = P.maxHp; });
 }
 G.openShop = openShop;
 
@@ -218,11 +239,12 @@ function handleDeath(dt) {
       const busted = P.lastFate === 'busted';
       const loss = Math.min(Math.floor(G.money * 0.1), 5000);
       G.money -= loss;
-      P.respawn(busted ? LOC.police : LOC.hospital);
+      const home = !busted && G.homeSpawn ? G.homeSpawn(P.getPos()) : null;
+      P.respawn(busted ? LOC.police : home || LOC.hospital);
       if (busted) { P.ammo = P.ammo.map((a) => Math.floor(a / 2)); }
       setWanted(0); G.busted = false;
       document.body.classList.remove('dying');
-      HUD.big(busted ? 'Comisaría' : 'Hospital', '#fff', 2.5, loss ? `-${fmtMoney(loss)} ${busted ? 'de fianza' : 'de cuenta médica'}` : '');
+      HUD.big(busted ? 'Comisaría' : home ? home.name : 'Hospital', '#fff', 2.5, loss ? `-${fmtMoney(loss)} ${busted ? 'de fianza' : 'de cuenta médica'}` : '');
     }
   }
 }
@@ -278,6 +300,7 @@ function step(dt) {
   updateRobbery(dt);
   updateInteriors(dt);
   updateBase(dt);
+  updateProperty(dt);
   updateTrafficLights();
   const pp = P.getPos();
   setWaves(clamp(1 - Math.abs(pp.x - 495) / 120, 0, 1));
@@ -425,6 +448,8 @@ function init() {
   G.player.camYaw = G.player.heading;
   initAI();
   initMissions();
+  initProperty();
+  loadProps(save && save.props);
   initRobbery(); initWheel();
   setPoliceHooks((t) => HUD.big(t, '#ffd34d', 2.5), (p) => fire({ x: p.x, y: p.y, z: p.z }, 1.5));
   clock = new THREE.Timer(); clock.connect && clock.connect(document);
@@ -447,7 +472,7 @@ function init() {
     b.onclick = () => { try { localStorage.setItem('pcQuality', b.dataset.q); } catch { /* */ } location.reload(); };
   });
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && G.uiOpen && !G.mapOpen) closeShop(); });
-  window.__G = G; G.__net = NET;
+  window.__G = G; G.__net = NET; G.VehicleCls = Vehicle; G.PedCls = Ped;
   window.__step = (dt, n) => { for (let i = 0; i < n; i++) { step(dt); endFrame(); } };
 }
 

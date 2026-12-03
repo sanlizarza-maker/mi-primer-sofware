@@ -19,6 +19,16 @@ Juego 3D de mundo abierto que corre en el navegador (Three.js). Es un juego orig
 Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servidor gratuito de PeerJS, que también trae servidores de retransmisión para redes difíciles; aun así, alguna red muy cerrada puede no conectar. Los peatones, el tráfico, la policía y las misiones **no** se comparten: cada uno tiene los suyos. Hay que abrir el juego publicado (por ejemplo en Netlify); dentro de la vista previa de Claude puede no conectar.
 
 ## Qué tiene
+- **Comprar y vender propiedades** (se guarda con la partida):
+  - **Casas** (marca verde con cartel SE VENDE; $⌂ en el mapa): Casa en Villa Verón ($15,000), Penthouse Torre Centro ($45,000), Villa Frente al Mar ($120,000) y Mansión Cap Cana ($300,000). En tu casa guardas la partida, duermes (salud llena) y sacas tus carros del garaje. Si te matan despiertas en tu casa más cercana. Se venden al 60%.
+  - **Carros** en Supercarros (marca naranja en la puerta del concesionario): del Sedán ($9,000) al Bugatta Veloce ($240,000). Si llegas manejando un carro robado a la marca te lo compran barato (no aceptan patrullas ni militares).
+  - **Aviones** en el Hangar Privado del aeropuerto (✈): Cessa 172, avioneta acrobática Xtra 300 (da vueltas completas y echa humo) y el **Jet Privado Learo 45** (432 km/h).
+  - **Barcos** en la Marina Cap Cana: moto acuática, lancha, lancha rápida Cigarrette 42 y el **Yate de Lujo Bávaro 60**.
+  - Tus vehículos no desaparecen; desde cada tienda (o tu casa, para los carros) los puedes **sacar o traer**, y **venderlos** al 60%.
+- **Aviones más fáciles de manejar**: se nivelan solos cuando sueltas los controles, giran mejor, el motor responde más rápido y el aterrizaje perdona más (un aterrizaje duro daña el avión en vez de explotar).
+- **Más vida**: 200 de salud (antes 100) que se recupera sola hasta la mitad si pasas 6 segundos sin recibir daño. La policía y sus helicópteros apuntan peor y hacen menos daño.
+- **4 misiones nuevas** (12 en total): Entrega Aérea (soltar paquetes volando bajo), Escolta VIP (con emboscada), El Yate del Senador y Robo en la Base (robar un tanque).
+- **Personas más realistas**: ojos, cejas, orejas, mandíbula, boca, manos con pulgar, zapatos redondeados, cinturón, cuello de polo y varios peinados (corto, rapado, rizado, largo, cola, moño). Sombra suave de contacto bajo personas y carros.
 - **Base militar Costa Este** (esquina noroeste, ✪ en el mapa): muros con alambre de púas, portón con barrera, torres de vigilancia, hangares, cuarteles, helipuerto, radar y arsenal. Si entras, suena la alarma, te ponen 3 estrellas y los soldados disparan. Adentro hay **tanques** (la torreta sigue a la cámara, click = cañonazo que explota), **jeeps militares** y un arsenal con rifle, subfusil, escopeta, munición y chaleco.
 - Carros nuevos: **McLara 720X**, **Volta Model E** (eléctrico, acelera muy rápido) y la **Moto Yamaja R6** (se inclina en las curvas). Todos los carros tienen interior visible con conductor, vidrios polarizados, luces LED, manijas cromadas y placas.
 - Gráficos: cientos de árboles, arbustos y buganvilias, edificios con cornisas y franjas, ventanas con luz cálida de noche, círculos de luz bajo los postes y noches más claras.
@@ -44,13 +54,14 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
 - Armas: puños, pistola, subfusil, escopeta y rifle, cada una con su modelo en la mano y rueda de armas para elegir. Armería para comprar armas, munición, chaleco y botiquín.
 - Peatones que esquivan carros y huyen de los tiros (algunos están armados y responden), tráfico con IA.
 - Policía más difícil: 5 estrellas, cortan el paso y hacen maniobra PIT, te buscan donde te vieron por última vez, barricadas (3+ estrellas), helicóptero que dispara (4+ estrellas, se puede derribar), patrullas SWAT y lanchas policiales en el mar.
-- 8 misiones de historia (incluye el golpe al banco, la cacería de El Pinto y sobrevivir a 5 estrellas), dinero, guardado automático en el navegador.
+- 12 misiones de historia (incluye el golpe al banco, la cacería de El Pinto y sobrevivir a 5 estrellas), dinero, guardado automático en el navegador.
 
 ## Controles
 - **A pie:** WASD, Shift correr, Espacio saltar, click izq. disparar, click der. apuntar, **mantén Tab = rueda de armas** (mueve el ratón hacia el arma y suelta; el juego va en cámara lenta), 1-5 / rueda del ratón / Q-E cambiar rápido, R recargar, F subir/bajar, G robar (en una marca verde).
 - **Carro / moto:** W/S acelerar/frenar, A/D girar, Espacio freno de mano, Shift nitro, H bocina.
 - **Tanque:** igual que el carro; la torreta gira hacia donde mira la cámara y el click izquierdo dispara el cañón (en el celular, botón 💥).
-- **Avioneta:** W/S motor, ↑/↓ nariz, A/D inclinar, Q/E timón, Espacio frenos.
+- **Avioneta / jet:** W/S motor, ↑/↓ nariz, A/D inclinar, Q/E timón, Espacio frenos. Si sueltas todo, el avión se nivela solo.
+- **Comprar / vender:** camina hasta la marca de la casa, el concesionario, el hangar o la marina y se abre el menú.
 - **Bote / moto acuática:** igual que el carro. Solo te puedes bajar cerca del muelle o de la orilla.
 - **Celular (pantalla táctil):** teléfono horizontal. Lado izquierdo = joystick para moverte, arrastrar en el lado derecho = mirar, botones en pantalla según el modo (a pie, carro, bote, avioneta). Toca ⇄ para la siguiente arma o mantenlo y arrastra para abrir la rueda de armas.
 - **GPS:** abre el mapa (M o botón MAPA; el juego se pausa) y toca o haz clic donde quieras ir. Sale una ruta morada por las calles en el minimapa y la flecha de arriba te dice hacia dónde doblar y cuántos metros faltan. Sin destino marcado, la ruta amarilla va a tu objetivo.

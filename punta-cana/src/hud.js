@@ -173,8 +173,8 @@ export const HUD = {
     el.wammo.textContent = w.melee ? '' : P.reload > 0 ? 'Recargando…' : `${P.clip[P.weapon]} / ${P.ammo[P.weapon]}`;
     const h = Math.floor(G.hour), m = Math.floor((G.hour % 1) * 60);
     el.clock.textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-    el.hp.style.width = P.hp + '%';
-    el.hp.style.background = P.hp < 30 ? '#ff3b3b' : '#47d16c';
+    el.hp.style.width = (P.hp / P.maxHp * 100) + '%';
+    el.hp.style.background = P.hp < P.maxHp * 0.25 ? '#ff3b3b' : '#47d16c';
     el.armor.style.width = P.armor + '%';
     el.armor.parentElement.style.display = P.armor > 0 ? 'block' : 'none';
     const v = P.vehicle;
@@ -228,6 +228,7 @@ function blips() {
   out.push({ x: -572, z: 527, c: '#9acd32', s: 8, label: '✪', edge: false });
   for (const v of G.vehicles) if (v.ai && v.ai.mode === 'police' && !v.dead) out.push({ x: v.pos.x, z: v.pos.z, c: Math.floor(G.time * 4) % 2 ? '#ff2a2a' : '#2a6bff', s: 4 });
   for (const p of G.peds) if (p.type === 'gang' && !p.dead && p.mission) out.push({ x: p.pos.x, z: p.pos.z, c: '#ff3b3b', s: 4 });
+  if (G.propBlips) for (const b of G.propBlips()) out.push(b);
   if (G.mission && G.mission.blips) for (const b of G.mission.blips()) out.push(b);
   netBlips(out);
   return out;

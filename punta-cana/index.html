@@ -141,7 +141,11 @@
   #continueInfo { color: #7ee081; font-weight: 700; }
   #pause .card { text-align: center; }
   #pause h1 { font-family: Anton, Impact, sans-serif; font-size: 80px; margin: 0 0 10px; }
-  #shop .card { background: #10161d; border: 3px solid #8b0000; border-radius: 10px; max-width: 560px; }
+  #shop .card { background: #10161d; border: 3px solid #8b0000; border-radius: 10px; max-width: 600px; max-height: 88vh; overflow-y: auto; }
+  .shopHead { margin-top: 16px; padding: 4px 0; font: 800 13px sans-serif; letter-spacing: 2px; color: #ffd34d; text-transform: uppercase; border-bottom: 2px solid #ffd34d55; }
+  .shopNote { color: #9fb3c4; font-size: 13px; margin: 6px 0; }
+  .shopRow button.sell { background: #ffb347; color: #2a1600; }
+  .shopRow button.use { background: #5aa9ff; color: #04162b; }
   #shop h1 { font-family: Anton, Impact, sans-serif; font-size: 48px; margin: 0; color: #ff5050; }
   .shopRow { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #ffffff1a; gap: 16px; }
   .shopRow small { display: block; color: #9fb3c4; }
@@ -227,7 +231,7 @@
 <div id="hurt"></div>
 <div id="chatBox"><input id="chatIn" maxlength="120" placeholder="Escribe y pulsa Enter (Esc cancela)"></div>
 <div id="netInfo"></div>
-<div id="bigmap" class="hidden outline"><canvas id="bigmapc" width="1000" height="1000"></canvas><div class="mapbar"><span>Toca el mapa para marcar destino ★ · la ruta sale en el minimapa</span><div id="mapClear" class="mapbtn">Quitar destino</div><div id="mapClose" class="mapbtn x">Cerrar mapa (M)</div><span style="opacity:.75;font-weight:600">M misión · A armería · C casa · H hospital · $ robar · ✪ base militar</span></div></div>
+<div id="bigmap" class="hidden outline"><canvas id="bigmapc" width="1000" height="1000"></canvas><div class="mapbar"><span>Toca el mapa para marcar destino ★ · la ruta sale en el minimapa</span><div id="mapClear" class="mapbtn">Quitar destino</div><div id="mapClose" class="mapbtn x">Cerrar mapa (M)</div><span style="opacity:.75;font-weight:600">M misión · A armería · C casa · $⌂ casa en venta · ⌂ tu casa · ✈ hangar · S concesionario · ⚓ marina · H hospital · $ robar · ✪ base militar</span></div></div>
 
 <div id="menu" class="panel">
   <div class="card">
@@ -268,6 +272,7 @@
         <p><kbd>Esc</kbd> pausa · La marca azul de la casa guarda la partida</p>
         <p>Marca roja = armería (armas, chaleco, botiquín)</p>
         <p>✪ en el mapa = base militar (tanques, jeeps, arsenal; los soldados disparan)</p>
+        <p>$⌂ casas en venta · S concesionario · ✈ hangar de aviones · ⚓ marina de yates: compra y vende</p>
         <p>En línea: <kbd>Y</kbd> chat · pausa = lista de jugadores</p></div>
     </div>
     <div class="touchHelp note" style="display:none;font-size:14px;color:#dfe7ee">📱 <b>Celular:</b> pon el teléfono <b>horizontal</b>. Lado izquierdo de la pantalla = moverte (joystick). Arrastra el dedo en el lado derecho = mirar. Los botones cambian según vayas a pie, en carro, en bote o en avioneta. En la avioneta, el joystick inclina y sube/baja la nariz.</div>
@@ -278,7 +283,7 @@
 <div id="pause" class="panel hidden"><div class="card"><h1>PAUSA</h1><button id="resumeBtn" class="btn">CONTINUAR</button><div id="pauseNet"></div><p class="note">Haz click para volver al juego.</p></div></div>
 
 <div id="shop" class="panel hidden"><div class="card">
-  <h1>ARMERÍA</h1><p>Tu dinero: <b id="shopMoney" style="color:#7ee081"></b></p>
+  <h1 id="shopTitle">ARMERÍA</h1><p>Tu dinero: <b id="shopMoney" style="color:#7ee081"></b></p>
   <div id="shopList"></div>
   <div style="margin-top:18px"><button id="shopClose" class="btn sec">Salir (Esc)</button></div>
 </div></div>

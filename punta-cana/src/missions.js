@@ -7,6 +7,7 @@ import { LOC, RUNWAY, groundHeight, ROB_SITES } from './world.js';
 import { sfx } from './audio.js';
 import { setWanted, STAR_T } from './combat.js';
 import { fmtMoney } from './util.js';
+import { smoke } from './effects.js';
 
 // ---------- Marcadores ----------
 const markerGeo = new THREE.CylinderGeometry(1, 1, 1, 32, 1, true);
@@ -292,6 +293,137 @@ const MISSIONS = [
     blips(m) { return m.car && !m.car.dead ? [{ x: m.car.pos.x, z: m.car.pos.z, c: '#ff3030', s: 6, edge: true }] : []; },
   },
   {
+    title: 'Entrega Aérea', start: { x: -420, z: -480 }, reward: 40000,
+    begin(m) {
+      HUD.say('<b>Capitana Mena:</b> Tengo tres paquetes que no pueden pasar por la aduana. Súbete a la avioneta y suéltalos volando bajito.', 6);
+      HUD.say('<b>Capitana Mena:</b> Pasa por encima de cada bote de humo a menos de 60 metros de altura. Después aterriza.', 6);
+      if (!G.plane || G.plane.dead || G.plane.removed) spawnPlane();
+      m.drops = [[620, -300], [760, 260], [480, -640]].map(([x, z]) => ({ x, z, done: false }));
+      m.idx = 0; m.step = 0; m.smoke = 0;
+    },
+    update(m, dt) {
+      const p = P(), pl = G.plane;
+      if (!pl || pl.dead) return { fail: 'La avioneta se estrelló' };
+      if (m.step === 0) {
+        HUD.objective('Súbete a la <b>avioneta</b> en la pista');
+        G.objectivePos = { x: pl.pos.x, z: pl.pos.z };
+        if (p.vehicle === pl) m.step = 1;
+        return;
+      }
+      if (p.vehicle !== pl) { HUD.objective('Vuelve a la <b>avioneta</b>'); G.objectivePos = { x: pl.pos.x, z: pl.pos.z }; return; }
+      if (m.step === 1) {
+        const d = m.drops[m.idx];
+        // humo de señal sobre el agua
+        if (!m.mk || m.mk.idx !== m.idx) { if (m.mk) m.mk.remove(); m.mk = new Marker(d.x, d.z, 10, 0x7ee081, 60); m.mk.idx = m.idx; m.mk.mesh.position.y = 30; }
+        m.mk.update(G.time);
+        m.smoke -= dt; if (m.smoke <= 0) { m.smoke = 0.12; smoke({ x: d.x + (Math.random() - 0.5) * 4, y: 0, z: d.z + (Math.random() - 0.5) * 4 }, 0.02, 3); }
+        const h = Math.hypot(pl.pos.x - d.x, pl.pos.z - d.z);
+        HUD.objective(`Suelta el paquete <b>${m.idx + 1}/3</b> volando bajo (altura ${Math.round(pl.pos.y)} m${pl.pos.y > 60 ? ' · ¡baja!' : ''})`);
+        G.objectivePos = { x: d.x, z: d.z };
+        if (h < 45 && pl.pos.y < 60 && !pl.onGround) {
+          sfx('pickup'); m.idx++;
+          HUD.big('¡PAQUETE ENTREGADO!', '#7ee081', 1.5);
+          if (m.idx >= m.drops.length) { m.step = 2; if (m.mk) { m.mk.remove(); m.mk = null; } HUD.say('<b>Capitana Mena:</b> Perfecto. Regresa y aterriza en la pista.', 5); }
+        }
+      } else {
+        HUD.objective('Aterriza en la <b>pista</b> y detente');
+        G.objectivePos = { x: -370, z: -600 };
+        if (pl.onGround && pl.airSpeed < 5 && pl.pos.x > RUNWAY.x0 && pl.pos.x < RUNWAY.x1 && pl.pos.z > RUNWAY.z0 - 10 && pl.pos.z < RUNWAY.z1 + 10) return { ok: true };
+      }
+    },
+    end(m) { if (m.mk) m.mk.remove(); },
+    blips(m) { return m.step === 1 ? [{ ...m.drops[m.idx], c: '#7ee081', s: 7, edge: true }] : []; },
+  },
+  {
+    title: 'Escolta VIP', start: { x: -310, z: -472 }, reward: 45000,
+    begin(m) {
+      HUD.say('<b>Yeimy:</b> Llegó un empresario importante al aeropuerto y alguien lo quiere muerto. Llévalo al Casino Caribe en la Rango.', 6);
+      HUD.say('<b>Yeimy:</b> Si el carro queda muy golpeado, él se baja. Y ojo, que en el camino te van a emboscar.', 6);
+      m.car = ensureVehicle('rango', -330, -462, Math.PI / 2, 0x111111);
+      m.car.hp = m.car.maxHp = 2600;
+      m.vip = new Ped(-334, -467, { mission: true }); m.vip.speed = 0;
+      m.step = 0; m.time = 170; m.amb = null;
+    },
+    update(m, dt) {
+      const p = P(), c = m.car;
+      if (c.dead) return { fail: 'Destruyeron la Rango' };
+      if (m.vip && m.vip.dead) return { fail: 'Mataron al VIP' };
+      if (m.step === 0) {
+        HUD.objective('Súbete a la <b>Rango Royal</b> negra');
+        G.objectivePos = { x: c.pos.x, z: c.pos.z };
+        if (p.vehicle === c) { m.step = 1; m.vip.remove(); m.vip = null; HUD.say('<b>VIP:</b> Rápido, al casino. Y maneja con cuidado, por favor.', 4); }
+        return;
+      }
+      m.time -= dt; HUD.timer(m.time);
+      if (m.time <= 0) return { fail: 'Llegaste tarde' };
+      if (c.hp < c.maxHp * 0.35) return { fail: 'El VIP se asustó y se bajó' };
+      if (p.vehicle !== c) { HUD.objective('Vuelve a la <b>Rango</b>'); G.objectivePos = { x: c.pos.x, z: c.pos.z }; return; }
+      HUD.objective(`Lleva al VIP al <b>Casino Caribe</b> · carro ${Math.round(c.hp / c.maxHp * 100)}%`);
+      G.objectivePos = { x: LOC.casino.x - 12, z: LOC.casino.z };
+      // emboscada a mitad de camino
+      if (!m.amb && c.pos.x > -60) {
+        m.amb = [[10, -255], [20, -262], [-5, -244], [35, -258], [28, -240]].map(([x, z]) => new Ped(x, z, { type: 'gang', mission: true, hp: 70 }));
+        HUD.say('<b>VIP:</b> ¡Nos están esperando! ¡Acelera!', 3);
+      }
+      if (Math.hypot(c.pos.x - (LOC.casino.x - 12), c.pos.z - LOC.casino.z) < 12 && c.speed < 6) return { ok: true, extra: 'El VIP te dejó propina' };
+    },
+    end(m) { HUD.timer(null); if (m.vip && !m.vip.removed) m.vip.remove(); for (const g of m.amb || []) { g.mission = false; if (!g.dead) g.remove(); } if (m.car) m.car.mission = false; },
+  },
+  {
+    title: 'El Yate del Senador', start: { x: 420, z: 500 }, reward: 60000,
+    begin(m) {
+      HUD.say('<b>Tío Ramón:</b> Un senador corrupto tiene su yate en la marina, lleno de dinero sucio. Sus guardias están en el muelle.', 6);
+      HUD.say('<b>Tío Ramón:</b> Llévate el yate a la cala del norte. Allí lo esperan mis hombres.', 5);
+      m.yacht = ensureVehicle('yate', 580, 529.5, Math.PI / 2, 0x1a1a1a);
+      m.guards = [[470, 520], [495, 518], [515, 522], [540, 518], [565, 521], [590, 519]].map(([x, z]) => new Ped(x, z, { type: 'gang', mission: true, hp: 80 }));
+      for (const g of m.guards) g.pos.y = 0.8;
+      m.step = 0;
+    },
+    update(m) {
+      const p = P(), y = m.yacht;
+      if (y.dead) return { fail: 'Hundiste el yate' };
+      if (m.step === 0) {
+        const alive = m.guards.filter((g) => !g.dead).length;
+        HUD.objective(`Súbete al <b>yate negro</b> del senador${alive ? ` (${alive} guardias)` : ''}`);
+        G.objectivePos = { x: y.pos.x, z: y.pos.z };
+        if (p.vehicle === y) { m.step = 1; setWanted(2); m.mk = new Marker(560, -560, 16, 0x3fa9ff, 6); m.mk.mesh.position.y = 1; HUD.say('<b>Tío Ramón:</b> ¡Eso! Ahora al norte por la costa. La guardia costera ya sabe.', 5); }
+        return;
+      }
+      m.mk.update(G.time);
+      if (p.vehicle !== y) { HUD.objective('Vuelve al <b>yate</b>'); G.objectivePos = { x: y.pos.x, z: y.pos.z }; return; }
+      HUD.objective('Lleva el yate a la <b>cala del norte</b>');
+      G.objectivePos = { x: 560, z: -560 };
+      if (m.mk.inside(y.pos, 2)) { setWanted(0); return { ok: true, extra: 'Había más dinero escondido en el yate' }; }
+    },
+    end(m) { if (m.mk) m.mk.remove(); for (const g of m.guards || []) { g.mission = false; if (!g.dead) g.remove(); } if (m.yacht) m.yacht.mission = false; },
+    blips(m) { return m.step === 1 ? [{ x: 560, z: -560, c: '#3fa9ff', s: 7, edge: true }] : []; },
+  },
+  {
+    title: 'Robo en la Base', start: { x: -430, z: 450 }, reward: 70000,
+    begin(m) {
+      HUD.say('<b>Yeimy:</b> Un comprador paga una fortuna por un tanque. Hay varios en la base militar, junto a los hangares.', 6);
+      HUD.say('<b>Yeimy:</b> Métete, roba uno y llévalo al cruce cerca del aeropuerto. Los soldados no se van a quedar quietos.', 6);
+      m.step = 0; m.dest = { x: -250, z: -450 };
+    },
+    update(m) {
+      const p = P(), v = p.vehicle;
+      if (m.step === 0) {
+        HUD.objective('Entra a la <b>base militar</b> y roba un <b>tanque</b>');
+        const t = G.vehicles.find((q) => q.spec.tank && !q.dead);
+        G.objectivePos = t ? { x: t.pos.x, z: t.pos.z } : { x: -572, z: 527 };
+        if (v && v.spec.tank) { m.tank = v; v.mission = true; m.step = 1; setWanted(4); m.mk = new Marker(m.dest.x, m.dest.z, 9, 0xffd34d, 5); HUD.say('<b>Yeimy:</b> ¡Lo tienes! Sal de ahí y llévalo al cruce.', 4); }
+        return;
+      }
+      if (m.tank.dead) return { fail: 'Destruyeron el tanque' };
+      m.mk.update(G.time);
+      if (v !== m.tank) { HUD.objective('Vuelve al <b>tanque</b>'); G.objectivePos = { x: m.tank.pos.x, z: m.tank.pos.z }; return; }
+      HUD.objective('Lleva el tanque al <b>cruce del aeropuerto</b>');
+      G.objectivePos = m.dest;
+      if (m.mk.inside(m.tank.pos, 3) && m.tank.speed < 5) { setWanted(0); return { ok: true, extra: 'El comprador quedó encantado' }; }
+    },
+    end(m) { if (m.mk) m.mk.remove(); if (m.tank) m.tank.mission = false; },
+  },
+  {
     title: 'Prueba de Fuego', start: { x: 360.5, z: -100 }, reward: 100000,
     begin(m) {
       HUD.say('<b>Tío Ramón:</b> Última prueba, sobrino. Toda la policía de Punta Cana te va a buscar: cinco estrellas.', 6);
@@ -351,7 +483,7 @@ export function updateMissions(dt) {
   const p = P();
   shopMarker.update(G.time); saveMarker.update(G.time);
   if (startMarker) startMarker.update(G.time);
-  if (G.plane && G.plane.dead && G.plane.deadTime > 15 && !(G.mission && G.mission.def === MISSIONS[2])) {
+  if (G.plane && G.plane.dead && G.plane.deadTime > 15 && !(G.mission && (G.mission.def === MISSIONS[2] || G.mission.def.title === 'Entrega Aérea'))) {
     const pp = p.getPos();
     if (Math.hypot(pp.x - LOC.plane.x, pp.z - LOC.plane.z) > 150) spawnPlane();
   }
@@ -360,7 +492,7 @@ export function updateMissions(dt) {
   if (!p.vehicle && !p.dead) {
     if (shopMarker.inside(p.pos) && !G.uiOpen && saveCooldown <= 0) { G.openShop(); saveCooldown = 3; }
     if (saveMarker.inside(p.pos) && saveCooldown <= 0 && !G.mission) {
-      saveCooldown = 6; G.save(); p.hp = 100;
+      saveCooldown = 6; G.save(); p.hp = p.maxHp;
       HUD.big('PARTIDA GUARDADA', '#3fa9ff', 2, 'Salud restaurada');
     }
   }

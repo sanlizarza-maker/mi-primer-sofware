@@ -318,8 +318,73 @@ export function sign(text, x, y, z, w, h, rotY, bg = '#111', fg = '#fff', emissi
   return m;
 }
 
+// ---------- Casas en venta ----------
+// door: marca para entrar/comprar · garage: donde aparecen tus carros · sign: cartel de SE VENDE
+export const HOUSES = [
+  { id: 'barrio', name: 'Casa en Villa Verón', price: 15000, desc: 'Casa sencilla de barrio con marquesina para 1 carro.',
+    x: -304, z: 96, door: { x: -289, z: 96 }, garage: { x: -272, z: 112, h: Math.PI }, sign: [-266, 82, Math.PI / 2] },
+  { id: 'centro', name: 'Penthouse Torre Centro', price: 45000, desc: 'Apartamento en el último piso de una torre del centro.',
+    x: -196, z: -196, door: { x: -215, z: -196 }, garage: { x: -234, z: -180, h: Math.PI }, sign: [-232, -212, -Math.PI / 2] },
+  { id: 'villa', name: 'Villa Frente al Mar', price: 120000, desc: 'Villa con piscina pegada a la playa.',
+    x: 399, z: -396, door: { x: 379, z: -396 }, garage: { x: 366, z: -378, h: Math.PI }, sign: [364, -414, -Math.PI / 2] },
+  { id: 'mansion', name: 'Mansión Cap Cana', price: 300000, desc: 'La casa más grande de la isla: piscina, fuente y garaje doble.',
+    x: 296, z: -396, door: { x: 322, z: -400 }, garage: { x: 333, z: -376, h: Math.PI }, sign: [338, -428, Math.PI / 2] },
+];
+export const houseSigns = {};
+function forSale(h) {
+  const [x, z, r] = h.sign;
+  const g = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.15, 2.4, 0.15), MATS.wood); post.position.set(0, 1.2, 0); g.add(post);
+  const tex = canvasTex(256, 128, (c, w, hh) => {
+    c.fillStyle = '#c8102e'; c.fillRect(0, 0, w, hh); c.fillStyle = '#fff'; c.fillRect(8, 8, w - 16, hh - 16);
+    c.fillStyle = '#c8102e'; c.font = 'bold 54px Impact, Arial Black'; c.textAlign = 'center'; c.fillText('SE VENDE', w / 2, 62);
+    c.fillStyle = '#111'; c.font = 'bold 30px Arial'; c.fillText('$' + h.price.toLocaleString('en-US'), w / 2, 104);
+  }, false);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, side: THREE.DoubleSide }));
+  board.position.set(0, 2.2, 0.1); g.add(board);
+  g.position.set(x, 0, z); g.rotation.y = r; G.scene.add(g);
+  houseSigns[h.id] = g;
+}
+const HOUSE_BUILD = {
+  barrio(acc, h) {
+    boxGeo(acc, 'house2', 'roof', -300, 96, 16, 14, 4.5);
+    addBox(-308, 89, -292, 103, 4.5);
+    pyramid(acc, 'tile', -300, 96, 17, 15, 4.5, 2.6);
+    flat(acc, 'parking', -280, 104, -264, 120, 0.1, 5);
+    boxGeo(acc, 'wood', 'wood', -272, 112, 9, 8, 0.25, 3.2); // techo de la marquesina
+    for (const [x, z] of [[-276.5, 108.3], [-267.5, 108.3], [-276.5, 115.7], [-267.5, 115.7]]) boxGeo(acc, 'wood', 'wood', x, z, 0.25, 0.25, 3.2);
+    addPalm(-320, 70); addPalm(-320, 125); addPalm(-285, 75);
+  },
+  centro(acc) {
+    building(acc, 'glass', -196, -196, 30, 30, 64);
+    boxGeo(acc, 'glass', 'roof', -196, -196, 18, 18, 8, 64);
+    boxGeo(acc, 'wood', 'wood', -214, -196, 6, 10, 0.4, 4); // marquesina de la entrada
+    flat(acc, 'parking', -240, -188, -226, -172, 0.1, 5);
+    addPalm(-230, -225); addPalm(-165, -230); addPalm(-230, -160);
+  },
+  villa(acc) {
+    building(acc, 'house6', 395, -396, 22, 18, 7);
+    boxGeo(acc, 'wood', 'wood', 395, -396, 24, 20, 0.5, 7);
+    pool(acc, 410, -406, 424, -386);
+    flat(acc, 'parking', 360, -386, 372, -370, 0.1, 5);
+    for (const [x, z] of [[372, -425], [372, -365], [425, -425], [425, -365], [430, -396]]) addPalm(x, z);
+  },
+  mansion(acc) {
+    building(acc, 'house1', 298, -400, 34, 24, 9);
+    boxGeo(acc, 'house1', 'roof', 298, -400, 22, 16, 5, 9);
+    boxGeo(acc, 'wood', 'wood', 298, -400, 36, 26, 0.6, 9);
+    for (const z of [-410, -390]) boxGeo(acc, 'hotel', 'hotel', 316.5, z, 0.8, 0.8, 8); // columnas de la entrada
+    boxGeo(acc, 'roof', 'roof', 318, -400, 5, 24, 0.5, 8);
+    pool(acc, 262, -430, 286, -414);
+    boxGeo(acc, 'roof', 'pool', 298, -362, 6, 6, 0.8); addBox(295, -365, 301, -359, 0.8); // fuente
+    flat(acc, 'parking', 326, -388, 340, -364, 0.1, 5);
+    for (const [x, z] of [[262, -360], [262, -440], [335, -440], [335, -355], [280, -360], [316, -360]]) addPalm(x, z);
+  },
+};
+
 // ---------- Lotes especiales ----------
 const SPECIALS = [
+  ...HOUSES.map((h) => ({ x: h.x, z: h.z, build(acc) { noTree.push([h.x - 46, h.z - 46, h.x + 46, h.z + 46]); HOUSE_BUILD[h.id](acc, h); forSale(h); } })),
   { x: -200, z: 200, build() { buildStore(ROB_SITES.find((q) => q.id === 'colmado1'), { ext: 'house2', awn: 'cRed', bg: '#c8102e' }); addPalm(-230, 190); addPalm(-170, 230); } },
   { x: 200, z: -300, build() { buildStore(ROB_SITES.find((q) => q.id === 'super1'), { ext: 'house4', awn: 'cBlue', bg: '#0b5fa5', W: 16, D: 14 }); addPalm(230, -300); addPalm(170, -330); } },
   { x: -300, z: 0, build() { buildStore(ROB_SITES.find((q) => q.id === 'colmado2'), { ext: 'house3', awn: 'cGreen', bg: '#1b7a3a', fg: '#fff3b0' }); addPalm(-300, 30); } },

@@ -363,7 +363,7 @@ class Remote {
   makeGhost(v) {
     this.dropGhost();
     const spec = CAR_SPECS[v.k];
-    const parts = spec.plane ? makePlaneModel() : spec.boat ? makeBoatModel(spec, v.c) : makeCarModel(spec, v.c);
+    const parts = spec.plane ? makePlaneModel(spec) : spec.boat ? makeBoatModel(spec, v.c) : makeCarModel(spec, v.c);
     parts.root.userData.entity = { isRemote: true, netHit: (d) => this.netHit(d, true), dead: false };
     G.scene.add(parts.root);
     this.ghost = { parts, pos: this.vp.clone(), heading: v.h, plane: !!spec.plane };

@@ -22,7 +22,7 @@ export class Player {
     this.root = this.m.root; this.root.userData.entity = this;
     this.pos = new THREE.Vector3(LOC.spawn.x, 0, LOC.spawn.z);
     this.heading = LOC.spawn.h; this.vy = 0; this.onGround = true;
-    this.hp = 100; this.armor = 0; this.dead = false; this.vehicle = null;
+    this.maxHp = 200; this.hp = 200; this.armor = 0; this.dead = false; this.vehicle = null; this.sinceHurt = 99;
     this.camYaw = this.heading; this.camPitch = -0.18; this.camIdle = 0;
     this.owned = [true, true, false, false, false];
     this.clip = [0, 12, 0, 0, 0];
@@ -41,8 +41,8 @@ export class Player {
 
   damage(a, src) {
     if (this.dead || G.godMode) return;
-    if (this.armor > 0) { const ab = Math.min(this.armor, a * 0.7); this.armor -= ab; a -= ab; }
-    this.hp -= a;
+    if (this.armor > 0) { const ab = Math.min(this.armor, a * 0.8); this.armor -= ab; a -= ab; }
+    this.hp -= a; this.sinceHurt = 0;
     HUD.hurt();
     if (this.hp <= 0) { this.hp = 0; this.dead = true; }
   }
@@ -51,7 +51,7 @@ export class Player {
     let best = null, bd = 6;
     for (const v of G.vehicles) {
       if (v.dead) continue;
-      const d = Math.hypot(v.pos.x - this.pos.x, v.pos.z - this.pos.z) - (v.isPlane ? 1.5 : 0);
+      const d = Math.hypot(v.pos.x - this.pos.x, v.pos.z - this.pos.z) - (v.isPlane ? (v.spec.style === 'jet' ? 4 : 1.5) : v.isBoat ? Math.max(0, v.spec.L / 2 - 3) : 0);
       if (d < bd && Math.abs(v.pos.y - this.pos.y) < 3) { bd = d; best = v; }
     }
     return best;
@@ -106,6 +106,9 @@ export class Player {
   update(dt) {
     if (this.dead) return;
     this.hurtT -= dt;
+    // la salud se recupera sola hasta la mitad si pasas un rato sin recibir daño
+    this.sinceHurt += dt;
+    if (this.sinceHurt > 6 && this.hp < this.maxHp * 0.5) this.hp = Math.min(this.maxHp * 0.5, this.hp + 6 * dt);
     // cámara con ratón
     const sens = 0.0023;
     if (mouse.dx || mouse.dy) this.camIdle = 0; else this.camIdle += dt;
@@ -293,7 +296,7 @@ export class Player {
     let tx, ty, tz, dist, side = 0;
     if (v) {
       tx = v.pos.x; ty = v.pos.y + (v.isPlane ? 2.5 : 1.5); tz = v.pos.z;
-      dist = v.isPlane ? 15 : (v.isBoat ? v.spec.L * 0.6 + 5 : v.spec.tank ? 11 : 7.2) + v.speed * 0.025;
+      dist = v.isPlane ? (v.spec.cam || 15) : (v.isBoat ? v.spec.L * 0.6 + 5 : v.spec.tank ? 11 : 7.2) + v.speed * 0.025;
       if (v.spec.tank) ty += 1.6;
       if (this.camIdle > (v.spec.tank ? 2.5 : 0.9)) {
         let target = v.isPlane ? v.heading : (v.fwdSpeed() < -2 ? wrapAngle(v.heading + Math.PI) : v.heading);
@@ -348,7 +351,7 @@ export class Player {
   respawn(at) {
     if (this.vehicle) { this.vehicle.driver = null; this.vehicle = null; }
     this.pos.set(at.x, groundHeight(at.x, at.z), at.z);
-    this.hp = 100; this.dead = false; this.vy = 0; this.root.visible = true;
+    this.hp = this.maxHp; this.dead = false; this.vy = 0; this.root.visible = true; this.sinceHurt = 99;
     this.root.rotation.set(0, 0, 0);
     this.camPitch = -0.18;
   }

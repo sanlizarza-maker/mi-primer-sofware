@@ -246,13 +246,13 @@ export class Ped {
       muzzle(mp);
       // más puntería mientras más tiempo te tienen en la mira y más estrellas tengas
       const settle = Math.min(1, this.aimT / 2.5);
-      const hitChance = clamp(0.5 - d / 120 + settle * 0.15 + lvl * 0.03, 0.12, 0.65) * (P.vehicle ? 0.75 : 1) * (P.moving ? 0.8 : 1);
+      const hitChance = clamp(0.5 - d / 120 + settle * 0.15 + lvl * 0.03, 0.12, 0.65) * (P.vehicle ? 0.75 : 1) * (P.moving ? 0.8 : 1) * (cop ? 0.75 : 1);
       const hit = Math.random() < hitChance;
       const end = new THREE.Vector3(tp.x + (hit ? 0 : rand(-2, 2)), tp.y + 1.2 + (hit ? 0 : rand(-1, 1)), tp.z + (hit ? 0 : rand(-2, 2)));
       tracer(mp, end);
       sfx((cop && G.wanted >= 4) || sold ? 'rifle' : 'shot', camVolume(this.pos.x, this.pos.y, this.pos.z) * 0.8);
-      const dmg = cop ? 6 + G.wanted * 1.5 : sold ? 9 : 7;
-      if (hit) { if (P.vehicle) P.vehicle.damage(dmg * 5, 'enemy'); else P.damage(dmg, cop ? 'police' : 'gang'); }
+      const dmg = cop ? 4 + G.wanted * 0.8 : sold ? 8 : 6;
+      if (hit) { if (P.vehicle) P.vehicle.damage(dmg * 4, 'enemy'); else P.damage(dmg, cop ? 'police' : 'gang'); }
     }
     return true;
   }
@@ -595,7 +595,7 @@ export function updateAI(dt) {
     if (d < 400 || v.mission || (ai && ai.mode === 'race')) v.update(dt, c);
     // eliminar lejanos
     const far = d > (v.dead ? 120 : 330);
-    if ((far || (ai && ai.mode === 'roadblock' && d > 260)) && !v.mission && !v.spot && v !== G.plane && !(ai && ai.mode === 'race')) {
+    if ((far || (ai && ai.mode === 'roadblock' && d > 260)) && !v.mission && !v.spot && !v.owned && v !== G.plane && !(ai && ai.mode === 'race')) {
       if (!(ai && ai.mode === 'police' && G.wanted > 0 && d < 500)) v.remove();
     } else if (v.dead && v.deadTime > 60 && d > 60 && !v.mission) v.remove();
   }
@@ -665,10 +665,10 @@ class Heli {
       this.shootCD = rand(0.35, 0.7);
       const mp = new THREE.Vector3(this.pos.x, this.pos.y - 1, this.pos.z);
       const fast = P.vehicle && P.vehicle.speed > 25;
-      const hit = Math.random() < (fast ? 0.1 : 0.2);
+      const hit = Math.random() < (fast ? 0.08 : 0.15);
       tracer(mp, new THREE.Vector3(tp.x + (hit ? 0 : rand(-3, 3)), tp.y + 1, tp.z + (hit ? 0 : rand(-3, 3))));
       sfx('smg', camVolume(mp.x, mp.y, mp.z, 220) * 0.8);
-      if (hit) { if (P.vehicle) P.vehicle.damage(40, 'police'); else P.damage(9, 'police'); }
+      if (hit) { if (P.vehicle) P.vehicle.damage(26, 'police'); else P.damage(5, 'police'); }
     }
   }
   remove() { G.scene.remove(this.root); const i = G.helis.indexOf(this); if (i >= 0) G.helis.splice(i, 1); this.removed = true; }
@@ -776,10 +776,10 @@ export function updateWanted(dt) {
       const mp = new THREE.Vector3(v.pos.x, v.pos.y + 1.3, v.pos.z);
       muzzle(mp);
       const fast = P.vehicle && P.vehicle.speed > 22;
-      const hit = Math.random() < (fast ? 0.14 : 0.28) * (1 + G.wanted * 0.08);
+      const hit = Math.random() < (fast ? 0.1 : 0.2) * (1 + G.wanted * 0.06);
       tracer(mp, new THREE.Vector3(pp.x + (hit ? 0 : rand(-2, 2)), pp.y + 1.2, pp.z + (hit ? 0 : rand(-2, 2))));
       sfx(G.wanted >= 4 ? 'rifle' : 'shot', camVolume(mp.x, mp.y, mp.z) * 0.7);
-      if (hit) { if (P.vehicle) P.vehicle.damage(28 + G.wanted * 4, 'police'); else P.damage(5 + G.wanted, 'police'); }
+      if (hit) { if (P.vehicle) P.vehicle.damage(18 + G.wanted * 3, 'police'); else P.damage(3 + G.wanted * 0.6, 'police'); }
     }
   }
   // arresto
