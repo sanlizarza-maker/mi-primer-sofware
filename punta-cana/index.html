@@ -109,6 +109,14 @@
   .mp input { background: rgba(0,0,0,.4); border: 2px solid rgba(255,255,255,.4); color: #fff; border-radius: 8px; padding: 8px 10px; font: 700 15px Inter, sans-serif; width: 150px; }
   .mp .or { opacity: .7; margin: 0 4px; }
   .mpbig { font-size: 26px; color: #ffd34d; letter-spacing: 3px; }
+  #chatBox { position: fixed; left: 16px; bottom: 210px; z-index: 12; display: none; }
+  #chatBox.on { display: block; }
+  #chatBox input { width: min(420px, 70vw); background: rgba(0,0,0,.65); border: 2px solid #ffd34d; color: #fff; border-radius: 8px; padding: 8px 10px; font: 700 15px Inter, sans-serif; }
+  #netInfo { position: fixed; left: 16px; top: 14px; z-index: 6; font: 800 13px Inter, sans-serif; color: #7ee081; text-shadow: 0 1px 3px #000; display: none; }
+  body.playing #netInfo.on { display: block; }
+  .mplist { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 6px 0 10px; }
+  .mplist button { font-size: 13px; padding: 6px 10px; }
+  #pauseNet input { background: rgba(0,0,0,.4); border: 2px solid rgba(255,255,255,.4); color: #fff; border-radius: 8px; padding: 8px 10px; font: 700 14px Inter, sans-serif; }
   #pauseNet { margin-top: 14px; } .mpcode { font-size: 18px; } .mpcode b { color: #ffd34d; letter-spacing: 2px; } .mpnames { opacity: .8; margin: 4px 0 10px; }
   body.map-open #subtitle, body.map-open #big, body.map-open #hint, body.map-open #objective { opacity: 0 !important; }
   #bigmapc { width: min(88vh, 92vw); height: min(88vh, 92vw); border: 3px solid #000; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
@@ -160,6 +168,7 @@
   #tb_enter, #tb_exit { left: 12px; top: 180px; width: 100px; height: 46px; border-radius: 12px; background: rgba(255,211,77,.35); }
   #tb_hbrake, #tb_pbrake { right: 4vw; bottom: 10vh; width: 96px; height: 70px; border-radius: 16px; }
   #tb_nitro { right: calc(4vw + 6px); bottom: calc(10vh + 84px); width: 84px; height: 54px; border-radius: 14px; border-color: #ff9f1c; }
+  #tb_cannon { right: calc(4vw + 4px); bottom: calc(10vh + 84px); width: 88px; height: 88px; font-size: 34px; border-color: #ff6b6b; }
   #tb_rob { left: 12px; top: 232px; width: 100px; height: 46px; border-radius: 12px; background: rgba(110,220,110,.35); }
   #tb_horn { right: calc(4vw + 112px); bottom: 10vh; font-size: 24px; }
   #tb_thrUp { right: 4vw; bottom: calc(10vh + 84px); width: 96px; height: 60px; border-radius: 14px; }
@@ -216,7 +225,9 @@
 </div>
 <div id="touch"><div id="stickHint">MOVER<br>(arrastra)</div><div id="stick"><div id="knob"></div></div><div id="tbtns"></div></div>
 <div id="hurt"></div>
-<div id="bigmap" class="hidden outline"><canvas id="bigmapc" width="1000" height="1000"></canvas><div class="mapbar"><span>Toca el mapa para marcar destino ★ · la ruta sale en el minimapa</span><div id="mapClear" class="mapbtn">Quitar destino</div><div id="mapClose" class="mapbtn x">Cerrar mapa (M)</div><span style="opacity:.75;font-weight:600">M misión · A armería · C casa · H hospital · $ robar</span></div></div>
+<div id="chatBox"><input id="chatIn" maxlength="120" placeholder="Escribe y pulsa Enter (Esc cancela)"></div>
+<div id="netInfo"></div>
+<div id="bigmap" class="hidden outline"><canvas id="bigmapc" width="1000" height="1000"></canvas><div class="mapbar"><span>Toca el mapa para marcar destino ★ · la ruta sale en el minimapa</span><div id="mapClear" class="mapbtn">Quitar destino</div><div id="mapClose" class="mapbtn x">Cerrar mapa (M)</div><span style="opacity:.75;font-weight:600">M misión · A armería · C casa · H hospital · $ robar · ✪ base militar</span></div></div>
 
 <div id="menu" class="panel">
   <div class="card">
@@ -229,8 +240,9 @@
       <span id="continueInfo"></span>
     </div>
     <div class="mp">
-      <h3>👥 Multijugador con amigos</h3>
-      <div class="row"><input id="mpName" maxlength="14" placeholder="Tu nombre"><button id="mpHost" class="btn sec">Crear sala</button><span class="or">o</span><input id="mpCode" maxlength="4" placeholder="CÓDIGO" style="width:90px;text-transform:uppercase"><button id="mpJoin" class="btn sec">Unirme</button></div>
+      <h3>👥 Multijugador</h3>
+      <div class="row"><input id="mpName" maxlength="14" placeholder="Tu nombre"><button id="mpOnline" class="btn">🌐 Jugar online</button><span class="note" style="margin:0">entra a la partida pública con cualquiera que esté jugando</span></div>
+      <div class="row" style="margin-top:8px"><span style="opacity:.8">Sala privada con tus amigos:</span><button id="mpHost" class="btn sec">Crear sala</button><span class="or">o</span><input id="mpCode" maxlength="4" placeholder="CÓDIGO" style="width:90px;text-transform:uppercase"><button id="mpJoin" class="btn sec">Unirme</button></div>
       <div id="mpStatus" class="note"></div>
     </div>
     <div class="row q" style="margin-top:16px">Gráficos:
@@ -245,7 +257,8 @@
       <div><h3>Carro</h3>
         <p><kbd>W</kbd> acelerar · <kbd>S</kbd> frenar / reversa</p>
         <p><kbd>A</kbd><kbd>D</kbd> girar · <kbd>Espacio</kbd> freno de mano (derrapar)</p>
-        <p><kbd>Shift</kbd> nitro · <kbd>H</kbd> bocina · Ratón: mover cámara</p></div>
+        <p><kbd>Shift</kbd> nitro · <kbd>H</kbd> bocina · Ratón: mover cámara</p>
+        <p><b>Tanque:</b> la torreta sigue al ratón · <b>Click izq.</b> cañonazo</p></div>
       <div><h3>Avioneta</h3>
         <p><kbd>W</kbd>/<kbd>S</kbd> potencia del motor</p>
         <p><kbd>↑</kbd> subir nariz · <kbd>↓</kbd> bajar nariz</p>
@@ -253,10 +266,12 @@
       <div><h3>Otros</h3>
         <p><kbd>M</kbd> mapa · <kbd>T</kbd> adelantar la hora · <kbd>N</kbd> silenciar</p>
         <p><kbd>Esc</kbd> pausa · La marca azul de la casa guarda la partida</p>
-        <p>Marca roja = armería (armas, chaleco, botiquín)</p></div>
+        <p>Marca roja = armería (armas, chaleco, botiquín)</p>
+        <p>✪ en el mapa = base militar (tanques, jeeps, arsenal; los soldados disparan)</p>
+        <p>En línea: <kbd>Y</kbd> chat · pausa = lista de jugadores</p></div>
     </div>
     <div class="touchHelp note" style="display:none;font-size:14px;color:#dfe7ee">📱 <b>Celular:</b> pon el teléfono <b>horizontal</b>. Lado izquierdo de la pantalla = moverte (joystick). Arrastra el dedo en el lado derecho = mirar. Los botones cambian según vayas a pie, en carro, en bote o en avioneta. En la avioneta, el joystick inclina y sube/baja la nariz.</div>
-    <div class="note">Juego original de mundo abierto inspirado en el género de acción urbana. Los carros (Ferrino, Lambora, Aston Marlin, Tacona) son modelos ficticios. Se juega con teclado y ratón o con pantalla táctil; funciona en Chrome, Edge, Firefox y Safari.</div>
+    <div class="note">Juego original de mundo abierto inspirado en el género de acción urbana. Los carros (Ferrino, Lambora, Aston Marlin, McLara, Volta, Tacona…) son modelos ficticios. Se juega con teclado y ratón o con pantalla táctil; funciona en Chrome, Edge, Firefox y Safari.</div>
   </div>
 </div>
 

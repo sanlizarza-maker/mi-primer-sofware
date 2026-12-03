@@ -1,5 +1,6 @@
-import { NET, hostRoom, joinRoom, leaveRoom, updateNet, goToFriend } from './net.js';
+import { NET, hostRoom, joinRoom, leaveRoom, updateNet, goToFriend, playOnline, netChat } from './net.js';
 import { updateInteriors } from './interiors.js';
+import { updateBase, buildBase } from './base.js';
 import { initWheel, updateWheel } from './wheel.js';
 import { playTrailer, updateTrailer } from './trailer.js';
 import * as THREE from 'three';
@@ -250,6 +251,7 @@ function step(dt) {
   G.time += dt;
   G.hour = (G.hour + dt * (24 / 900)) % 24; // un día dura 15 minutos
   const P = G.player;
+  if (wasPressed('KeyY') && !G.chatOpen && NET.on) { openChat(); return; }
   if (wasPressed('KeyM')) openMap();
   if (wasPressed('KeyN')) { const m = toggleMute(); HUD.hint(m ? 'Sonido apagado' : 'Sonido encendido'); hintT = 1.5; }
   if (wasPressed('KeyT')) { G.hour = (G.hour + 3) % 24; }
@@ -275,6 +277,7 @@ function step(dt) {
   }
   updateRobbery(dt);
   updateInteriors(dt);
+  updateBase(dt);
   updateTrafficLights();
   const pp = P.getPos();
   setWaves(clamp(1 - Math.abs(pp.x - 495) / 120, 0, 1));
@@ -285,6 +288,7 @@ function step(dt) {
   else nb.parentNode.style.display = 'none';
   if (G.boats) G.boats.forEach((b, i) => { b.position.y = -1.4 + Math.sin(G.time * 1.3 + i) * 0.15; b.rotation.z = Math.sin(G.time + i) * 0.03; });
   HUD.update(dt);
+  updateNetInfo();
 }
 
 // ---------- Menú / pausa ----------
@@ -320,29 +324,76 @@ function beginPlay() {
 }
 G.pauseGame = () => { if (!G.started || G.uiOpen) return; G.paused = true; $('pause').classList.remove('hidden'); clearInput(); resetTouch(); renderNetPause(); };
 // ---------- multijugador: menú y pausa ----------
+const escH = (t) => String(t).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+function netName() {
+  const el = $('mpName'), n = (el && el.value.trim()) || localStorage.getItem('pcName') || 'Jugador';
+  try { localStorage.setItem('pcName', n); } catch { /* */ }
+  return n;
+}
 function renderNetPause() {
   const box = $('pauseNet');
-  if (!NET.on) { box.innerHTML = ''; return; }
-  const names = [NET.name + ' (tú)'].concat([...NET.remotes.values()].map((r) => r.name));
-  box.innerHTML = `<div class="mpcode">Sala <b>${NET.code}</b> · ${names.length} jugador${names.length > 1 ? 'es' : ''}</div><div class="mpnames">${names.map((n) => n.replace(/[<>&]/g, '')).join(' · ')}</div>
-    <div class="row"><button id="mpGo" class="btn sec">Ir con mis amigos</button><button id="mpCopy" class="btn sec">Copiar invitación</button><button id="mpLeave" class="btn sec">Salir de la sala</button></div>`;
-  $('mpGo').onclick = () => { if (goToFriend()) startGame(); else $('mpGo').textContent = 'Todavía no hay nadie'; };
-  $('mpCopy').onclick = () => { const url = location.origin + location.pathname + '?sala=' + NET.code; navigator.clipboard && navigator.clipboard.writeText(url).then(() => { $('mpCopy').textContent = '¡Copiado!'; }, () => { $('mpCopy').textContent = url; }); };
+  if (!NET.on) {
+    // también se puede entrar a jugar con otros sin volver al menú
+    box.innerHTML = `<div class="row" style="justify-content:center"><button id="pOnline" class="btn">🌐 Jugar online</button><button id="pHost" class="btn sec">Crear sala</button>
+      <input id="pCode" maxlength="4" placeholder="CÓDIGO" style="width:90px;text-transform:uppercase"><button id="pJoin" class="btn sec">Unirme</button></div><div class="note" id="pStatus">${escH(NET.status || '')}</div>`;
+    $('pOnline').onclick = () => playOnline(netName());
+    $('pHost').onclick = () => hostRoom(netName());
+    $('pJoin').onclick = () => joinRoom(netName(), $('pCode').value);
+    return;
+  }
+  const n = NET.remotes.size + 1;
+  const title = NET.isPublic ? `🌐 Partida pública <b>${NET.code}</b>` : `Sala <b>${NET.code}</b>`;
+  box.innerHTML = `<div class="mpcode">${title} · ${n} jugador${n > 1 ? 'es' : ''}${NET.host ? ' · eres el anfitrión' : ''}</div>
+    <div class="mplist">${[...NET.remotes.values()].map((r) => `<button class="btn sec" data-go="${escH(r.id)}">Ir con ${escH(r.name)}</button>`).join('') || '<span class="note">Todavía no hay nadie más… invita a tus amigos</span>'}</div>
+    <div class="row" style="justify-content:center"><input id="pChat" maxlength="120" placeholder="Mensaje para todos" style="width:220px"><button id="pSend" class="btn sec">Enviar</button></div>
+    <div class="row" style="justify-content:center">${NET.isPublic ? '' : '<button id="mpCopy" class="btn sec">Copiar invitación</button>'}<button id="mpLeave" class="btn sec">Salir de la sala</button></div>`;
+  box.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { if (goToFriend(b.dataset.go)) startGame(); }; });
+  const send = () => { netChat($('pChat').value); $('pChat').value = ''; };
+  $('pSend').onclick = send; $('pChat').onkeydown = (e) => { if (e.key === 'Enter') send(); };
+  if ($('mpCopy')) $('mpCopy').onclick = () => { const url = location.origin + location.pathname + '?sala=' + NET.code; navigator.clipboard && navigator.clipboard.writeText(url).then(() => { $('mpCopy').textContent = '¡Copiado!'; }, () => { $('mpCopy').textContent = url; }); };
   $('mpLeave').onclick = () => { leaveRoom(); renderNetPause(); };
+}
+// chat con la tecla Y
+function openChat() {
+  if (!NET.on || G.touch) return;
+  G.chatOpen = true; clearInput();
+  $('chatBox').classList.add('on'); $('chatIn').value = ''; $('chatIn').focus();
+}
+function closeChat(send) {
+  if (!G.chatOpen) return;
+  if (send) netChat($('chatIn').value);
+  G.chatOpen = false; $('chatBox').classList.remove('on'); $('chatIn').blur(); clearInput();
+}
+function updateNetInfo() {
+  const el = $('netInfo');
+  el.classList.toggle('on', NET.on);
+  if (NET.on) {
+    const t = `🌐 ${NET.isPublic ? 'Online' : 'Sala ' + NET.code} · ${NET.remotes.size + 1} jugador${NET.remotes.size ? 'es' : ''}${G.touch ? '' : ' · Y = chat'}`;
+    if (el.textContent !== t) el.textContent = t;
+  }
 }
 function initNetMenu() {
   const q = new URLSearchParams(location.search);
   try { $('mpName').value = localStorage.getItem('pcName') || ''; } catch { /* */ }
   if (q.get('sala')) $('mpCode').value = q.get('sala').toUpperCase().slice(0, 4);
-  const name = () => { const n = $('mpName').value.trim() || 'Jugador'; try { localStorage.setItem('pcName', n); } catch { /* */ } return n; };
-  G.onNetStatus = (s) => { $('mpStatus').textContent = s; if (NET.on && NET.host) $('mpStatus').innerHTML = `Sala creada. Código: <b class="mpbig">${NET.code}</b> — dáselo a tus amigos y dale a JUGAR`; };
-  $('mpHost').onclick = () => hostRoom(name());
-  $('mpJoin').onclick = () => joinRoom(name(), $('mpCode').value);
+  G.onNetStatus = (s) => {
+    $('mpStatus').textContent = s;
+    if (NET.on && NET.host && !NET.isPublic) $('mpStatus').innerHTML = `Sala creada. Código: <b class="mpbig">${NET.code}</b> — dáselo a tus amigos y dale a JUGAR`;
+    if (NET.on && NET.isPublic) $('mpStatus').innerHTML = `${escH(s)} — dale a <b>JUGAR</b>`;
+    if (G.paused) renderNetPause();
+  };
+  $('mpOnline').onclick = () => playOnline(netName());
+  $('mpHost').onclick = () => hostRoom(netName());
+  $('mpJoin').onclick = () => joinRoom(netName(), $('mpCode').value);
+  $('chatIn').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); closeChat(true); }
+    else if (e.key === 'Escape') closeChat(false);
+  });
 }
 document.addEventListener('pointerlockerror', () => { mouse.free = true; });
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
-  if (!locked && G.started && !G.uiOpen && !G.paused) { G.paused = true; $('pause').classList.remove('hidden'); clearInput(); }
+  if (!locked && G.started && !G.uiOpen && !G.paused && !G.inTrailer) { closeChat(false); G.paused = true; $('pause').classList.remove('hidden'); clearInput(); renderNetPause(); }
   if (locked) { G.paused = false; $('pause').classList.add('hidden'); }
 });
 canvas.addEventListener('click', () => {
@@ -354,6 +405,7 @@ function init() {
   initInput(canvas);
   if (TOUCH) initTouch();
   addEventListener('touchstart', () => { if (!G.touch) { initTouch(); } }, { once: true, passive: true });
+  G.buildBase = buildBase;
   buildWorld();
   env = createEnvironment(renderer);
   setupPost();

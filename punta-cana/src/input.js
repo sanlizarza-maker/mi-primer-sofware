@@ -6,6 +6,7 @@ let canvasEl = null;
 export function initInput(canvas) {
   canvasEl = canvas;
   addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return; // escribiendo (chat, nombre)
     if (!keys[e.code]) pressed.add(e.code);
     keys[e.code] = true;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();

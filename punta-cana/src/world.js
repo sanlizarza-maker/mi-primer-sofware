@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { buildStore, buildBank, buildJewelry, buildGasStation, buildPharmacy, buildExchange, buildClub, flushInteriors, initInteriorMats } from './interiors.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { addBox, addCircle } from './collision.js';
+import { addBox, addCircle, pointInside } from './collision.js';
 import { G } from './state.js';
 import { mulberry32, smoothstep, clamp } from './util.js';
 import { makeBoat, stdMat, setCarEnv, headMat, tailMat } from './models.js';
@@ -51,6 +51,7 @@ export function lightState(axis) {
 const tlMats = {};
 export const nightMats = [];
 export const lampMats = [];
+const lampPoolMats = [];
 
 const R = mulberry32(20261202);
 const rr = (a, b) => a + R() * (b - a);
@@ -143,11 +144,13 @@ function makeTextures() {
     c.strokeStyle = 'rgba(0,0,0,0.18)'; c.lineWidth = 2; c.strokeRect(0, 0, w, h); c.beginPath(); c.moveTo(w / 2, 0); c.lineTo(w / 2, h); c.moveTo(0, h / 2); c.lineTo(w, h / 2); c.stroke();
   });
   T.grass = canvasTex(256, 256, (c, w, h) => {
-    speckle(c, w, h, '#3f7d2c', 0.25, 16000);
+    speckle(c, w, h, '#4a7a34', 0.25, 16000);
+    for (let i = 0; i < 26; i++) { c.fillStyle = R() < 0.5 ? 'rgba(120,110,50,0.09)' : 'rgba(20,50,15,0.1)'; c.beginPath(); c.ellipse(R() * w, R() * h, 12 + R() * 30, 8 + R() * 20, R() * 3, 0, 7); c.fill(); }
     for (let i = 0; i < 300; i++) { c.fillStyle = `rgba(${90 + R() * 40 | 0},${140 + R() * 50 | 0},60,0.5)`; c.fillRect(R() * w, R() * h, 1, 4); }
   });
   T.lawn = canvasTex(256, 256, (c, w, h) => {
-    speckle(c, w, h, '#4b8f33', 0.22, 14000);
+    speckle(c, w, h, '#568a3a', 0.22, 14000);
+    for (let i = 0; i < 20; i++) { c.fillStyle = R() < 0.5 ? 'rgba(130,120,60,0.07)' : 'rgba(20,55,15,0.08)'; c.beginPath(); c.ellipse(R() * w, R() * h, 10 + R() * 26, 8 + R() * 18, R() * 3, 0, 7); c.fill(); }
     c.fillStyle = 'rgba(255,255,255,0.05)'; c.fillRect(0, 0, w / 2, h);
   });
   T.sand = canvasTex(256, 256, (c, w, h) => speckle(c, w, h, '#e9d8b0', 0.18, 18000));
@@ -182,7 +185,7 @@ function makeTextures() {
 export let MATS = null;
 function makeMaterials() {
   const wall = (map, emap, opts = {}) => {
-    const m = new THREE.MeshStandardMaterial({ map, emissiveMap: emap, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.8, ...opts });
+    const m = new THREE.MeshStandardMaterial({ map, emissiveMap: emap, emissive: 0xffd9a8, emissiveIntensity: 0, roughness: 0.8, ...opts });
     nightMats.push(m); return m;
   };
   MATS = {
@@ -204,6 +207,7 @@ function makeMaterials() {
     cBlue: new THREE.MeshStandardMaterial({ color: 0x1f4e8c, roughness: 0.7, metalness: 0.3 }),
     cGreen: new THREE.MeshStandardMaterial({ color: 0x2d6a3e, roughness: 0.7, metalness: 0.3 }),
     gold: new THREE.MeshStandardMaterial({ color: 0xd4a017, roughness: 0.3, metalness: 1 }),
+    trim: new THREE.MeshStandardMaterial({ color: 0xe9e4da, roughness: 0.7 }),
   };
   const pastel = ['#ffd1dc', '#bde0fe', '#caffbf', '#fff3b0', '#ffc8a2', '#e0c3fc', '#ffffff'];
   pastel.forEach((c, i) => { MATS['house' + i] = wall(T.house, T.houseE, { color: new THREE.Color(c) }); });
@@ -219,7 +223,9 @@ function quadUV(a, p0, p1, p2, p3, n, uv) {
 function quad(a, p0, p1, p2, p3, n, u0, v0, u1, v1) {
   quadUV(a, p0, p1, p2, p3, n, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
 }
+const noTree = []; // rectángulos donde no se ponen árboles (parqueos, piscinas, plazas)
 function flat(acc, key, x0, z0, x1, z1, y, s = 4) {
+  if (key === 'parking' || key === 'asphalt' || key === 'runway' || key === 'pool') noTree.push([Math.min(x0, x1) - 2, Math.min(z0, z1) - 2, Math.max(x0, x1) + 2, Math.max(z0, z1) + 2]);
   quad(accGet(acc, key), [x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], x0 / s, -z1 / s, x1 / s, -z0 / s);
 }
 function boxGeo(acc, wallKey, roofKey, x, z, w, d, h, y0 = 0, tw = 32, th = 28) {
@@ -271,6 +277,13 @@ function addPalm(x, z, s = 1) {
 function building(acc, key, x, z, w, d, h, roofKey = 'roof') {
   boxGeo(acc, key, roofKey, x, z, w, d, h);
   addBox(x - w / 2, z - d / 2, x + w / 2, z + d / 2, h);
+  // cornisa arriba, zócalo abajo y franjas cada pocos pisos: los edificios dejan de parecer cajas lisas
+  if (h > 5) {
+    boxGeo(acc, 'trim', 'roof', x, z, w + 0.7, d + 0.7, 0.6, h - 0.15, 4, 4);
+    boxGeo(acc, 'roof', 'roof', x, z, w - 0.6, d - 0.6, 0.9, h, 8, 8); // pretil
+    boxGeo(acc, 'trim', 'trim', x, z, w + 0.25, d + 0.25, 0.9, 0, 4, 4);
+    if (h > 14 && key !== 'glass') for (let y = 11.2; y < h - 4; y += 11.2) boxGeo(acc, 'trim', 'trim', x, z, w + 0.35, d + 0.35, 0.3, y, 4, 4);
+  }
   if (h > 12 && R() < 0.75) boxGeo(acc, 'roof', 'roof', x + rr(-w / 5, w / 5), z + rr(-d / 5, d / 5), rr(3, 7), rr(3, 7), rr(2, 3.5), h);
 }
 const coneG = new THREE.ConeGeometry(1, 1, 4, 1).rotateY(Math.PI / 4);
@@ -323,7 +336,7 @@ const SPECIALS = [
     for (const [x, z] of [[200, 70], [240, 120], [230, 60], [245, 100], [205, 125]]) addPalm(x, z);
     sign('CASA', 201.9, 6, 96, 6, 1.5, -Math.PI / 2, '#0b3d91');
     flat(acc, 'parking', 176, 64, 196, 84, 0.1, 5);
-    parkingSpots.push({ x: 184, z: 74, h: 0, spec: 'aston' });
+    parkingSpots.push({ x: 184, z: 74, h: 0, spec: 'aston' }, { x: 190, z: 72, h: 0, spec: 'moto' });
   } },
   { x: 100, z: -110, build(acc) { // concesionario
     building(acc, 'glass', 85, -104, 40, 30, 8);
@@ -331,7 +344,7 @@ const SPECIALS = [
     sign('SUPERCARROS PUNTA CANA', 105.1, 6, -104, 26, 4, Math.PI / 2, '#c8102e');
     for (const [x, z] of [[60, -140], [60, -65], [100, -140]]) addPalm(x, z);
     [['veloce', -92], ['porsa', -106], ['mustango', -120], ['ferrino', -134], ['lambora', -148]].forEach(([spec, z]) => parkingSpots.push({ x: 125, z, h: Math.PI / 2, spec }));
-    [['aston', -92], ['rango', -106], ['tacona', -120], ['lambora', -134]].forEach(([spec, z]) => parkingSpots.push({ x: 136, z, h: Math.PI / 2, spec }));
+    [['aston', -92], ['volta', -106], ['mclara', -120], ['rango', -134], ['moto', -146]].forEach(([spec, z]) => parkingSpots.push({ x: 136, z, h: Math.PI / 2, spec }));
   } },
   { x: -100, z: 96, build(acc) { // armería
     building(acc, 'roof', -80, 96, 18, 14, 5);
@@ -414,12 +427,12 @@ function genLot(acc, lx0, lx1, lz0, lz1, theme) {
       addPalm(ccx + (sx / 2 - 2) * (R() < 0.5 ? 1 : -1), ccz + (sz / 2 - 2) * (R() < 0.5 ? 1 : -1));
     }
   } else if (type === 'park' || type === 'plaza') {
-    if (type === 'plaza') flat(acc, 'sidewalk', x0, z0, x1, z1, 0.1, 4);
+    if (type === 'plaza') { flat(acc, 'sidewalk', x0, z0, x1, z1, 0.1, 4); noTree.push([x0, z0, x1, z1]); }
     const n = 6 + Math.floor(R() * 8);
     for (let i = 0; i < n; i++) addPalm(rr(x0, x1), rr(z0, z1));
     if (type === 'plaza') { boxGeo(acc, 'roof', 'pool', cx, cz, 8, 8, 0.8); addBox(cx - 4, cz - 4, cx + 4, cz + 4, 0.8); }
   } else if (type === 'parking') {
-    parkingLot(acc, x0, z0, x1, z1, ['sedan', 'sedan', 'taxi', 'tacona', 'sedan', 'rango', 'mustango', 'ferrino', 'aston', 'porsa', 'lambora', 'tacona', 'veloce']);
+    parkingLot(acc, x0, z0, x1, z1, ['sedan', 'sedan', 'taxi', 'tacona', 'sedan', 'rango', 'mustango', 'ferrino', 'aston', 'porsa', 'lambora', 'tacona', 'veloce', 'volta', 'mclara', 'moto', 'volta']);
   }
 }
 
@@ -463,6 +476,7 @@ export function buildWorld() {
   };
   for (const r of ROADS) { roadZ(r, GMIN - RH, GMAX + RH); roadX(r, GMIN - RH, GMAX + RH); }
   roadZ(-250, -620, GMIN - RH);
+  roadZ(-450, GMAX + RH, 640); // calle hacia la base militar
   for (const x of ROADS) for (const z of ROADS) {
     quad(accGet(flatAcc, 'inter'), [x - RH, 0.08, z + RH], [x + RH, 0.08, z + RH], [x + RH, 0.08, z - RH], [x - RH, 0.08, z - RH], [0, 1, 0], 0, 0, 1, 1);
   }
@@ -482,6 +496,7 @@ export function buildWorld() {
     const x0 = xa + (isR(xa) ? RH : 0), x1 = xb - (isR(xb) ? RH : 0);
     const z0 = za + (isR(za) ? RH : 0), z1 = zb - (isR(zb) ? RH : 0);
     if (j === 0 && xb <= -50) continue; // aeropuerto
+    if (i === 0 && j === ZB.length - 2) { G.buildBase && G.buildBase(); continue; } // base militar (base.js)
     flat(flatAcc, 'sidewalk', x0, z0, x1, z1, 0.06, 4);
     flat(flatAcc, 'lawn', x0 + 5, z0 + 5, x1 - 5, z1 - 5, 0.09, 8);
     const theme = x0 >= 358 ? 'resort' : (xa >= -250 && xb <= 150 && za >= -250 && zb <= 150) ? 'downtown' : 'res';
@@ -569,7 +584,7 @@ export function buildWorld() {
     }
   }
   buildStreetProps(tls, benches, bins);
-  buildPalms(); buildUmbrellas(); buildLamps();
+  buildPalms(); buildUmbrellas(); buildLamps(); buildGreenery();
   buildWater();
 }
 
@@ -618,6 +633,57 @@ function buildUmbrellas() {
   umbrellas.forEach((u, i) => { q.setFromEuler(e.set(0, u.r, 0)); m.compose(new THREE.Vector3(u.x, groundHeight(u.x, u.z), u.z), q, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(i, m); });
   im.castShadow = true; im.computeBoundingSphere(); G.scene.add(im);
 }
+// Árboles frondosos, arbustos y buganvilias en los jardines (instanciados: muy baratos de dibujar)
+function buildGreenery() {
+  const trees = [], bushes = [];
+  const free = (x, z, r) => !pointInside(x, z, 0.5) && !pointInside(x + r, z, 0.5) && !pointInside(x - r, z, 0.5) && !pointInside(x, z + r, 0.5) && !pointInside(x, z - r, 0.5) && !isOnRoad(x, z, 3);
+  const blocked = (x, z) => noTree.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) || parkingSpots.some((sp) => Math.abs(sp.x - x) < 5 && Math.abs(sp.z - z) < 5);
+  const skip = (x, z) => blocked(x, z) || (x < -450 && z > 350) || (z < -450 && x < -50) || x > 436 || x < -688 || Math.abs(z) > 688;
+  const XB = [-690, -450, -250, -50, 150, 350, 440], ZB = [-690, -450, -250, -50, 150, 350, 690];
+  for (let i = 0; i < XB.length - 1; i++) for (let j = 0; j < ZB.length - 1; j++) {
+    const x0 = XB[i] + 14, x1 = XB[i + 1] - 14, z0 = ZB[j] + 14, z1 = ZB[j + 1] - 14;
+    // árboles: más en las zonas residenciales
+    const n = Math.round((x1 - x0) * (z1 - z0) / 520);
+    for (let k = 0; k < n; k++) {
+      const x = rr(x0, x1), z = rr(z0, z1);
+      if (skip(x, z) || !free(x, z, 3.2)) continue;
+      trees.push({ x, z, s: rr(0.8, 1.35), r: R() * 6.28 });
+      addCircle(x, z, 0.4, 6);
+    }
+    // arbustos en el borde de los jardines (junto a la acera)
+    for (let t = x0; t < x1; t += rr(3, 7)) for (const z of [z0 - 4.5, z1 + 4.5]) if (!skip(t, z) && free(t, z, 1.2) && R() < 0.55) bushes.push({ x: t, z, s: rr(0.6, 1.2), f: R() < 0.35 });
+    for (let t = z0; t < z1; t += rr(3, 7)) for (const x of [x0 - 4.5, x1 + 4.5]) if (!skip(x, t) && free(x, t, 1.2) && R() < 0.55) bushes.push({ x, z: t, s: rr(0.6, 1.2), f: R() < 0.35 });
+  }
+  // copa: tres esferas deformadas
+  const blob = (r, x, y, z) => {
+    const g = new THREE.IcosahedronGeometry(r, 1); const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const k = 1 + (Math.sin(p.getX(i) * 7.1 + p.getZ(i) * 3.3) * 0.5 + Math.sin(p.getY(i) * 5.7) * 0.5) * 0.16; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.85, p.getZ(i) * k); }
+    g.translate(x, y, z); g.computeVertexNormals(); return g;
+  };
+  const crown = mergeGeometries([blob(2.4, 0, 5.4, 0), blob(1.8, 1.4, 4.7, 0.6), blob(1.7, -1.2, 4.9, -0.8), blob(1.5, 0.2, 6.6, 0.4)].map((g) => (g.index ? g.toNonIndexed() : g)));
+  const trunk = new THREE.CylinderGeometry(0.22, 0.34, 4.6, 7).translate(0, 2.3, 0).toNonIndexed();
+  const treeGeo = mergeGeometries([trunk, crown], true);
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x4a8a3a, roughness: 0.85, flatShading: true });
+  const barkMat = new THREE.MeshStandardMaterial({ color: 0x6b5340, roughness: 1 });
+  const im = new THREE.InstancedMesh(treeGeo, [barkMat, leafMat], trees.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
+  trees.forEach((t, i) => {
+    q.setFromEuler(e.set(0, t.r, 0)); s.setScalar(t.s); p.set(t.x, 0, t.z); m.compose(p, q, s); im.setMatrixAt(i, m);
+    c.setHSL(0.22 + R() * 0.09, 0.3 + R() * 0.18, 0.36 + R() * 0.14); im.setColorAt(i, c.multiplyScalar(1.45));
+  });
+  im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); G.scene.add(im);
+  // arbustos (algunos con flores fucsia: buganvilias)
+  const bushGeo = blob(0.9, 0, 0.55, 0);
+  const bushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
+  const bm = new THREE.InstancedMesh(bushGeo, bushMat, bushes.length);
+  bushes.forEach((b, i) => {
+    q.setFromEuler(e.set(0, R() * 6, 0)); s.set(b.s * 1.3, b.s, b.s * 1.3); p.set(b.x, 0, b.z); m.compose(p, q, s); bm.setMatrixAt(i, m);
+    if (b.f) c.setHSL(0.88 + R() * 0.06, 0.75, 0.5 + R() * 0.12); else c.setHSL(0.26 + R() * 0.07, 0.5, 0.3 + R() * 0.1);
+    bm.setColorAt(i, c);
+  });
+  bm.castShadow = true; bm.receiveShadow = true; bm.computeBoundingSphere(); G.scene.add(bm);
+}
+
 function buildLamps() {
   const pole = new THREE.CylinderGeometry(0.09, 0.12, 6).translate(0, 3, 0).toNonIndexed();
   const head = new THREE.BoxGeometry(0.5, 0.18, 0.9).translate(0, 6, 0).toNonIndexed();
@@ -628,6 +694,18 @@ function buildLamps() {
   const m = new THREE.Matrix4();
   lamps.forEach((l, i) => { m.makeTranslation(l.x, 0, l.z); im.setMatrixAt(i, m); });
   im.computeBoundingSphere(); G.scene.add(im);
+  // charcos de luz en el piso debajo de cada poste (se ven de noche)
+  const glow = canvasTex(128, 128, (c2, w, h) => {
+    const gr = c2.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,214,140,1)'); gr.addColorStop(0.45, 'rgba(255,190,110,.45)'); gr.addColorStop(1, 'rgba(255,170,90,0)');
+    c2.fillStyle = gr; c2.fillRect(0, 0, w, h);
+  }, false);
+  const poolMat = new THREE.MeshBasicMaterial({ map: glow, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
+  lampPoolMats.push(poolMat);
+  const pg = new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2);
+  const pools = new THREE.InstancedMesh(pg, poolMat, lamps.length);
+  lamps.forEach((l, i) => { m.makeTranslation(l.x, 0.14, l.z); pools.setMatrixAt(i, m); });
+  pools.renderOrder = 2; pools.computeBoundingSphere(); G.scene.add(pools);
 }
 
 function buildStreetProps(tls, benches, bins) {
@@ -766,9 +844,11 @@ export function createEnvironment(renderer) {
     sun.intensity = day * 1.75 + (1 - day) * 0.55;
     tmpC.copy(white).lerp(warm, dusk * day); if (day < 0.5) tmpC.lerp(moon, 1 - day * 2);
     sun.color.copy(tmpC);
-    hemi.intensity = 0.75 - day * 0.3;
-    hemi.color.setHex(day > 0.5 ? 0xcfe8ff : 0x6f86b8);
-    renderer.toneMappingExposure = 0.8;
+    // noche azulada y legible (no negra), atardecer cálido
+    hemi.intensity = 0.75 - day * 0.3 + (1 - day) * 0.55 + dusk * 0.35;
+    hemi.color.setHex(day > 0.5 ? 0xcfe8ff : 0x7d96cc);
+    hemi.groundColor.setHex(day > 0.5 ? 0x6b5a3a : 0x2a2a3a);
+    renderer.toneMappingExposure = 0.8 + (1 - day) * 0.3;
     u.skyGain.value = 0.3 + (1 - day) * 0.6;
     starMat.opacity = clamp((1 - day) * 1.6 - 0.6, 0, 1);
     tmpC.copy(nightFog).lerp(dayFog, day).lerp(duskFog, dusk * 0.45 * day + dusk * 0.2);
@@ -776,6 +856,7 @@ export function createEnvironment(renderer) {
     scene.environmentIntensity = 0.15 + day * 0.2;
     for (const m of nightMats) m.emissiveIntensity = G.night * 1.1;
     for (const m of lampMats) m.emissiveIntensity = G.night * 3;
+    for (const m of lampPoolMats) m.opacity = clamp((G.night - 0.3) * 1.4, 0, 0.55);
     headMat.emissiveIntensity = 0.6 + G.night * 2.4;
     tailMat.emissiveIntensity = 0.8 + G.night * 1.2;
     waterUniforms.uTime.value = time;

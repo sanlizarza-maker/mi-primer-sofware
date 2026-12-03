@@ -8,16 +8,20 @@ Juego 3D de mundo abierto que corre en el navegador (Three.js). Es un juego orig
 3. La primera vez sale un tráiler (se salta con cualquier tecla o tocando la pantalla; se puede volver a ver con **▶ Ver tráiler** en el menú).
 4. Ve a la marca amarilla frente a la casa para empezar la historia.
 
-## Multijugador con amigos
-1. Publica el juego (por ejemplo en Netlify) para que todos abran la misma dirección.
-2. Uno escribe su nombre y pulsa **Crear sala**: sale un código de 4 letras. Luego pulsa JUGAR.
-3. Los demás escriben el código y pulsan **Unirme** (o abren el enlace de invitación que se copia desde la pausa).
-4. En la pausa: **Ir con mis amigos** te lleva al lado del resto.
+## Multijugador
+- **🌐 Jugar online**: entra a la partida pública con cualquiera que esté jugando en ese momento (no hace falta código). Si no hay nadie, tú abres la partida y los demás van apareciendo. Si se llena (8 jugadores), te manda a la siguiente.
+- **Sala privada**: uno pulsa **Crear sala** y les pasa el código de 4 letras (o el enlace de invitación que se copia desde la pausa); los demás ponen el código y pulsan **Unirme**.
+- Se puede entrar o salir en cualquier momento, también desde la pausa sin volver al menú, y cada quien sigue con su propia partida guardada (dinero, misiones, armas).
+- Si el que abrió la sala se va, otro jugador se queda con la sala automáticamente y los demás se reconectan solos (tarda unos 15-30 segundos).
+- Pausa: lista de jugadores con **Ir con …** para aparecer al lado de cada amigo, chat y salir de la sala. En la computadora, **Y** abre el chat.
+- Se ven los demás con su nombre, sus carros, motos, tanques (con la torreta), botes y avionetas, y los disparos. Se pueden hacer daño. La hora del día es la misma para todos.
 
-Se ven los demás jugadores con su nombre, sus carros, botes y avionetas, y los disparos. Se pueden hacer daño entre ellos y la hora del día es la misma para todos.
-Limitaciones: la conexión es directa entre navegadores (WebRTC con el servidor gratuito de PeerJS); en algunas redes (datos móviles con NAT estricto, redes de empresa) puede no conectar. Los peatones, el tráfico, la policía y las misiones **no** se comparten: cada uno tiene los suyos. Máximo recomendado unas 8 personas, y quien creó la sala tiene que quedarse conectado.
+Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servidor gratuito de PeerJS, que también trae servidores de retransmisión para redes difíciles; aun así, alguna red muy cerrada puede no conectar. Los peatones, el tráfico, la policía y las misiones **no** se comparten: cada uno tiene los suyos. Hay que abrir el juego publicado (por ejemplo en Netlify); dentro de la vista previa de Claude puede no conectar.
 
 ## Qué tiene
+- **Base militar Costa Este** (esquina noroeste, ✪ en el mapa): muros con alambre de púas, portón con barrera, torres de vigilancia, hangares, cuarteles, helipuerto, radar y arsenal. Si entras, suena la alarma, te ponen 3 estrellas y los soldados disparan. Adentro hay **tanques** (la torreta sigue a la cámara, click = cañonazo que explota), **jeeps militares** y un arsenal con rifle, subfusil, escopeta, munición y chaleco.
+- Carros nuevos: **McLara 720X**, **Volta Model E** (eléctrico, acelera muy rápido) y la **Moto Yamaja R6** (se inclina en las curvas). Todos los carros tienen interior visible con conductor, vidrios polarizados, luces LED, manijas cromadas y placas.
+- Gráficos: cientos de árboles, arbustos y buganvilias, edificios con cornisas y franjas, ventanas con luz cálida de noche, círculos de luz bajo los postes y noches más claras.
 - Protagonista: **Marcos «El Tiguere» Reyes** (gorra blanca, gafas oscuras y cadena de oro).
 - Tráiler de presentación con tomas por la isla, textos y música.
 - Ciudad con hoteles, torres de vidrio, casas de colores, playa con palmas y sombrillas, mar con olas, marina con yates y aeropuerto con techos de cana.
@@ -44,7 +48,8 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC con el servidor 
 
 ## Controles
 - **A pie:** WASD, Shift correr, Espacio saltar, click izq. disparar, click der. apuntar, **mantén Tab = rueda de armas** (mueve el ratón hacia el arma y suelta; el juego va en cámara lenta), 1-5 / rueda del ratón / Q-E cambiar rápido, R recargar, F subir/bajar, G robar (en una marca verde).
-- **Carro:** W/S acelerar/frenar, A/D girar, Espacio freno de mano, Shift nitro, H bocina.
+- **Carro / moto:** W/S acelerar/frenar, A/D girar, Espacio freno de mano, Shift nitro, H bocina.
+- **Tanque:** igual que el carro; la torreta gira hacia donde mira la cámara y el click izquierdo dispara el cañón (en el celular, botón 💥).
 - **Avioneta:** W/S motor, ↑/↓ nariz, A/D inclinar, Q/E timón, Espacio frenos.
 - **Bote / moto acuática:** igual que el carro. Solo te puedes bajar cerca del muelle o de la orilla.
 - **Celular (pantalla táctil):** teléfono horizontal. Lado izquierdo = joystick para moverte, arrastrar en el lado derecho = mirar, botones en pantalla según el modo (a pie, carro, bote, avioneta). Toca ⇄ para la siguiente arma o mantenlo y arrastra para abrir la rueda de armas.

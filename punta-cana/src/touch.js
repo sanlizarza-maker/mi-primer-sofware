@@ -20,8 +20,9 @@ const BTNS = [
   ['wpn', '⇄', 'foot', 'wheel'],
   ['reload', 'R', 'foot', 'KeyR'],
   ['enter', 'SUBIR', 'foot', 'KeyF'],
-  ['exit', 'BAJAR', 'car plane boat', 'KeyF'],
-  ['hbrake', 'FRENO', 'car boat', 'Space'],
+  ['exit', 'BAJAR', 'car plane boat tank', 'KeyF'],
+  ['hbrake', 'FRENO', 'car boat tank', 'Space'],
+  ['cannon', '💥', 'tank', 'fire'],
   ['horn', '📯', 'car', 'KeyH'],
   ['nitro', 'NITRO', 'car', 'ShiftLeft'],
   ['rob', 'ROBAR', 'foot', 'KeyG'],
@@ -139,7 +140,7 @@ export function resetTouch() {
 export function updateTouch() {
   if (!G.touch) return;
   const v = G.player && G.player.vehicle;
-  const m = !v ? 'foot' : v.isPlane ? 'plane' : v.isBoat ? 'boat' : 'car';
+  const m = !v ? 'foot' : v.isPlane ? 'plane' : v.isBoat ? 'boat' : v.spec.tank ? 'tank' : 'car';
   if (m !== mode) {
     mode = m;
     if (m !== 'foot') { mouse.right = false; mouse.left = false; }

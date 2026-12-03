@@ -12,11 +12,29 @@ import { camVolume } from './combat.js';
 import { HUD } from './hud.js';
 import { WEAPONS } from './weapons.js';
 
-const PREFIX = 'puntacana-cyp-v1-';
+const PREFIX = 'puntacana-cyp-v2-';
 const RATE = 1 / 15;
+const MAX_PLAYERS = 8;
+const PUBLIC_ROOMS = ['PUB1', 'PUB2', 'PUB3', 'PUB4', 'PUB5', 'PUB6'];
 const COLORS = [0xe63946, 0x3a86ff, 0xffbe0b, 0x8338ec, 0x06d6a0, 0xff006e, 0xfb5607, 0x00b4d8];
-export const NET = { on: false, host: false, id: '', code: '', name: '', color: 0x3a86ff, status: '', remotes: new Map(), conns: new Map() };
+export const NET = { on: false, host: false, id: '', code: '', name: '', color: 0x3a86ff, status: '', remotes: new Map(), conns: new Map(), roster: [], isPublic: false };
 let peer = null, hostConn = null, sendT = 0, hourT = 0, wasDead = false, lastHitFrom = '';
+let session = 0;
+// latido: detecta jugadores (o anfitrión) que cerraron la pestaña sin avisar
+let lastHost = 0;
+const lastSeen = new Map();
+const HB_TIMEOUT = 12000;
+setInterval(() => {
+  if (!NET.on) return;
+  const now = performance.now();
+  broadcast({ t: 'hb' });
+  if (NET.host) {
+    for (const [pid, c] of NET.conns) {
+      if (!lastSeen.has(pid)) lastSeen.set(pid, now);
+      if (now - lastSeen.get(pid) > HB_TIMEOUT) { lastSeen.delete(pid); try { c.close(); } catch { /* */ } dropPeer(pid, c); }
+    }
+  } else if (hostConn && now - lastHost > HB_TIMEOUT) { const c = hostConn; try { c.close(); } catch { /* */ } onHostLost(); }
+}, 1000); // cambia cada vez que se entra/sale para cancelar reintentos viejos
 
 // ---------- conexión ----------
 function peerOpts() {
@@ -26,60 +44,193 @@ function peerOpts() {
 }
 function setStatus(s) { NET.status = s; G.onNetStatus && G.onNetStatus(s); }
 const randCode = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const hostId = (code) => PREFIX + code;
 
-export function hostRoom(name) {
-  leaveRoom();
-  NET.name = (name || 'Jugador').slice(0, 14); NET.code = randCode(); NET.host = true;
-  NET.color = COLORS[0];
-  setStatus('Creando sala…');
-  peer = new Peer(PREFIX + NET.code, peerOpts());
-  peer.on('open', (id) => { NET.on = true; NET.id = id; setStatus(`Sala ${NET.code} lista · comparte el código`); });
-  peer.on('connection', (c) => {
-    c.on('open', () => {
-      NET.conns.set(c.peer, c);
-      const color = COLORS[NET.conns.size % COLORS.length];
-      c.send({ t: 'welcome', id: c.peer, color, hour: G.hour, host: NET.id });
-    });
-    c.on('data', (m) => onData(m, c));
-    c.on('close', () => dropPeer(c.peer));
-    c.on('error', () => dropPeer(c.peer));
+// Crea un Peer y espera a que abra. Resuelve con el peer o con un error ('unavailable-id', 'network'...).
+function openPeer(id) {
+  return new Promise((resolve) => {
+    const pr = id ? new Peer(id, peerOpts()) : new Peer(peerOpts());
+    let done = false;
+    const fin = (r) => { if (done) return; done = true; clearTimeout(to); resolve(r); };
+    const to = setTimeout(() => { try { pr.destroy(); } catch { /* */ } fin({ err: 'timeout' }); }, 12000);
+    pr.on('open', () => fin({ peer: pr }));
+    pr.on('error', (e) => { if (!done) { try { pr.destroy(); } catch { /* */ } fin({ err: e.type || 'error' }); } });
   });
-  peer.on('error', (e) => {
-    if (e.type === 'unavailable-id') { setStatus('Ese código ya existe, intenta otra vez'); leaveRoom(); }
-    else setStatus('Error de conexión: ' + (e.type || e.message));
+}
+// Intenta conectarse al anfitrión de una sala. Resuelve con la conexión abierta, 'full', o un error.
+function tryConnect(code) {
+  return new Promise((resolve) => {
+    let done = false;
+    const fin = (r) => { if (done) return; done = true; clearTimeout(to); peer.off('error', onErr); resolve(r); };
+    const onErr = (e) => { if (e.type === 'peer-unavailable') fin({ err: 'noroom' }); else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') fin({ err: 'network' }); };
+    peer.on('error', onErr);
+    const c = peer.connect(hostId(code), { serialization: 'json', metadata: { n: NET.name } });
+    const to = setTimeout(() => { try { c.close(); } catch { /* */ } fin({ err: 'timeout' }); }, 9000);
+    c.on('data', (m) => { if (m && m.t === 'full') { try { c.close(); } catch { /* */ } fin({ err: 'full' }); } });
+    c.on('open', () => {
+      // esperar el "welcome" (o "full") del anfitrión
+      const w = (m) => { if (m && m.t === 'welcome') { c.off('data', w); fin({ conn: c, welcome: m }); } };
+      c.on('data', w);
+    });
   });
 }
 
-export function joinRoom(name, code) {
-  leaveRoom();
-  NET.name = (name || 'Jugador').slice(0, 14); NET.code = (code || '').trim().toUpperCase(); NET.host = false;
-  if (NET.code.length < 4) { setStatus('Escribe el código de la sala'); return; }
-  setStatus('Conectando…');
-  peer = new Peer(peerOpts());
-  peer.on('open', (id) => {
-    NET.id = id;
-    hostConn = peer.connect(PREFIX + NET.code, { serialization: 'json' });
-    const timeout = setTimeout(() => { if (!NET.on) setStatus('No se encontró la sala ' + NET.code + '. ¿El código está bien y tu amigo sigue en la sala?'); }, 12000);
-    hostConn.on('open', () => { clearTimeout(timeout); NET.on = true; setStatus(`Conectado a la sala ${NET.code}`); });
-    hostConn.on('data', (m) => onData(m, hostConn));
-    hostConn.on('close', () => { if (NET.on) { HUD.big('SALA CERRADA', '#ff4d4d', 2.5, 'El anfitrión se fue'); leaveRoom(); } });
+// Soy el anfitrión: aceptar conexiones
+function becomeHost(pr, code) {
+  if (peer && peer !== pr) { try { peer.destroy(); } catch { /* */ } }
+  peer = pr; hostConn = null;
+  NET.on = true; NET.host = true; NET.id = pr.id; NET.code = code; NET.color = COLORS[0];
+  NET.roster = [{ i: NET.id, n: NET.name }];
+  pr.on('connection', (c) => {
+    c.on('open', () => {
+      if (NET.conns.size >= MAX_PLAYERS - 1) { c.send({ t: 'full' }); setTimeout(() => c.close(), 300); return; }
+      const old = NET.conns.get(c.peer);
+      NET.conns.set(c.peer, c);
+      if (old && old !== c) { try { old.close(); } catch { /* */ } }
+      const color = COLORS[(NET.conns.size) % COLORS.length];
+      c.send({ t: 'welcome', id: c.peer, color, hour: G.hour, host: NET.id });
+      sendRoster();
+    });
+    c.on('data', (m) => onData(m, c));
+    c.on('close', () => dropPeer(c.peer, c));
+    c.on('error', () => dropPeer(c.peer, c));
   });
-  peer.on('error', (e) => setStatus(e.type === 'peer-unavailable' ? 'No existe la sala ' + NET.code : 'Error de conexión: ' + (e.type || e.message)));
+  pr.on('disconnected', () => { try { pr.reconnect(); } catch { /* */ } });
+}
+function sendRoster() {
+  if (!NET.host) return;
+  NET.roster = [{ i: NET.id, n: NET.name }].concat([...NET.conns.keys()].map((i) => ({ i, n: (NET.remotes.get(i) || {}).name || '' })));
+  broadcast({ t: 'roster', r: NET.roster });
+}
+
+// Soy cliente conectado
+function attachClient(c, welcome) {
+  hostConn = c; NET.id = peer.id; lastHost = performance.now();
+  NET.on = true; NET.host = false; NET.color = welcome.color; G.hour = welcome.hour;
+  c.on('data', (m) => onData(m, c));
+  c.on('close', () => onHostLost());
+  c.on('error', () => onHostLost());
+}
+
+// Entrar a una sala: me conecto; si no existe (o el anfitrión se fue), la creo yo.
+// rankDelay: espera antes de intentar quedarme con la sala (para que no todos lo intenten a la vez)
+async function enterRoom(code, { create = true, rankDelay = 0, deadline = 30000 } = {}) {
+  const my = session, t0 = performance.now();
+  NET.code = code;
+  if (!peer || peer.destroyed) {
+    const r = await openPeer(null);
+    if (my !== session) { r.peer && r.peer.destroy(); return 'cancel'; }
+    if (r.err) return 'network';
+    peer = r.peer;
+    peer.on('disconnected', () => { try { if (!peer.destroyed) peer.reconnect(); } catch { /* */ } });
+  }
+  while (performance.now() - t0 < deadline) {
+    const r = await tryConnect(code);
+    if (my !== session) { if (r.conn) r.conn.close(); return 'cancel'; }
+    if (r.conn) { attachClient(r.conn, r.welcome); return 'client'; }
+    if (r.err === 'full') return 'full';
+    if (r.err === 'network') { await wait(1500); continue; }
+    if (create && performance.now() - t0 >= rankDelay) {
+      const h = await openPeer(hostId(code));
+      if (my !== session) { h.peer && h.peer.destroy(); return 'cancel'; }
+      if (h.peer) { becomeHost(h.peer, code); return 'host'; }
+      // 'unavailable-id': alguien más se quedó con la sala (o el anfitrión viejo todavía no se ha borrado)
+    }
+    await wait(1200 + Math.random() * 800);
+  }
+  return 'timeout';
+}
+
+function welcomeText(res) {
+  const pub = NET.isPublic ? 'Partida pública' : 'Sala ' + NET.code;
+  return res === 'host' ? `${pub} lista — ${NET.isPublic ? 'cualquiera que entre a «Jugar online» te va a ver' : 'comparte el código'}` : `Conectado: ${pub}`;
+}
+
+export async function hostRoom(name) {
+  leaveRoom(); const my = ++session;
+  NET.name = (name || 'Jugador').slice(0, 14); NET.isPublic = false;
+  setStatus('Creando sala…');
+  for (let k = 0; k < 4; k++) {
+    const code = randCode();
+    const h = await openPeer(hostId(code));
+    if (my !== session) { h.peer && h.peer.destroy(); return; }
+    if (h.peer) { becomeHost(h.peer, code); setStatus(welcomeText('host')); return; }
+    if (h.err !== 'unavailable-id') { setStatus('No se pudo conectar al servidor (' + h.err + '). Revisa tu internet.'); return; }
+  }
+  setStatus('No se pudo crear la sala, intenta otra vez');
+}
+
+export async function joinRoom(name, code) {
+  leaveRoom(); const my = ++session;
+  NET.name = (name || 'Jugador').slice(0, 14); NET.isPublic = false;
+  code = (code || '').trim().toUpperCase();
+  if (code.length < 4) { setStatus('Escribe el código de la sala'); return; }
+  setStatus('Conectando…');
+  const r = await enterRoom(code, { create: false, deadline: 14000 });
+  if (my !== session) return;
+  if (r === 'client') { setStatus(welcomeText(r)); HUD.big('¡CONECTADO!', '#7ee081', 2.5, `Sala ${NET.code}`); }
+  else if (r === 'full') { setStatus(`La sala ${code} está llena (máx. ${MAX_PLAYERS})`); leaveRoom(); }
+  else if (r === 'network') { setStatus('No se pudo conectar al servidor. Revisa tu internet.'); leaveRoom(); }
+  else { setStatus('No se encontró la sala ' + code + '. ¿El código está bien?'); leaveRoom(); }
+}
+
+// Partida pública: entra a la primera sala pública con espacio; si está vacía, la abre.
+export async function playOnline(name) {
+  leaveRoom(); const my = ++session;
+  NET.name = (name || 'Jugador').slice(0, 14); NET.isPublic = true;
+  for (const code of PUBLIC_ROOMS) {
+    setStatus(`Buscando partida… (${code})`);
+    const r = await enterRoom(code, { create: true, deadline: 20000 });
+    if (my !== session) return;
+    if (r === 'client' || r === 'host') {
+      setStatus(welcomeText(r));
+      HUD.big('¡EN LÍNEA!', '#7ee081', 2.5, r === 'host' ? 'Eres el primero · los demás van a aparecer aquí' : 'Partida pública');
+      return;
+    }
+    if (r === 'network') { setStatus('No se pudo conectar al servidor. Revisa tu internet.'); leaveRoom(); return; }
+    // llena o sin respuesta: probar la siguiente
+  }
+  setStatus('Todas las partidas públicas están llenas, crea una sala privada');
+  leaveRoom();
+}
+
+// El anfitrión se fue: el siguiente de la lista se queda con la sala y los demás se reconectan.
+async function onHostLost() {
+  if (!NET.on || NET.host) return;
+  const my = session, code = NET.code;
+  const oldHost = NET.roster.length ? NET.roster[0].n : 'El anfitrión';
+  hostConn = null; NET.on = false;
+  for (const r of NET.remotes.values()) r.remove();
+  NET.remotes.clear();
+  const others = NET.roster.slice(1).map((q) => q.i).sort();
+  const rank = Math.max(0, others.indexOf(NET.id));
+  HUD.say(`<b>${esc(oldHost)}</b> salió · reconectando la sala…`, 4);
+  setStatus('Reconectando…');
+  const r = await enterRoom(code, { create: true, rankDelay: rank * 2500, deadline: 45000 });
+  if (my !== session) return;
+  if (r === 'host') { HUD.say('Ahora tú eres el anfitrión de la sala', 4); setStatus(welcomeText(r)); }
+  else if (r === 'client') setStatus(welcomeText(r));
+  else { HUD.big('SALA CERRADA', '#ff4d4d', 2.5, 'No se pudo reconectar'); leaveRoom(); }
 }
 
 export function leaveRoom() {
-  if (peer) { try { broadcast({ t: 'bye', i: NET.id }); peer.destroy(); } catch { /* nada */ } }
-  peer = null; hostConn = null; NET.on = false; NET.conns.clear();
+  session++;
+  const pr = peer;
+  if (pr) { try { broadcast({ t: 'bye', i: NET.id }); } catch { /* nada */ } }
+  peer = null; hostConn = null; NET.on = false; NET.host = false; NET.conns.clear(); NET.roster = [];
+  if (pr) { try { pr.destroy(); } catch { /* nada */ } }
   for (const r of NET.remotes.values()) r.remove();
   NET.remotes.clear();
   setStatus('');
 }
 
-function dropPeer(pid) {
+function dropPeer(pid, c) {
+  if (!NET.conns.has(pid) || (c && NET.conns.get(pid) !== c)) return;
   NET.conns.delete(pid);
   const r = NET.remotes.get(pid);
   if (r) { HUD.say(`<b>${esc(r.name)}</b> salió de la sala`, 3); r.remove(); NET.remotes.delete(pid); }
-  if (NET.host) broadcast({ t: 'bye', i: pid });
+  if (NET.host) { broadcast({ t: 'bye', i: pid }); sendRoster(); }
 }
 
 // envía a todos (anfitrión) o al anfitrión (cliente). except = no reenviar al que lo mandó
@@ -87,21 +238,32 @@ function broadcast(m, except) {
   if (NET.host) { for (const [pid, c] of NET.conns) if (pid !== except && c.open) c.send(m); }
   else if (hostConn && hostConn.open) hostConn.send(m);
 }
+export function netChat(text) {
+  text = String(text || '').trim().slice(0, 120);
+  if (!text || !NET.on) return;
+  const m = { t: 'chat', n: NET.name, c: NET.color, x: text };
+  broadcast(m); showChat(m);
+}
+function showChat(m) {
+  NET.chatLog = (NET.chatLog || []).slice(-20).concat(m.n + ': ' + m.x);
+  const col = '#' + (m.c || 0xffffff).toString(16).padStart(6, '0');
+  HUD.say(`<b style="color:${col}">${esc(m.n)}:</b> ${esc(m.x)}`, 6);
+}
 
 // ---------- mensajes ----------
 const esc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 function onData(m, from) {
   if (!m || typeof m !== 'object') return;
+  if (NET.host) lastSeen.set(from.peer, performance.now()); else lastHost = performance.now();
+  if (m.t === 'hb') return;
   if (NET.host && m.t !== 'hit') broadcast(m, from.peer); // reenviar a los demás
   switch (m.t) {
-    case 'welcome':
-      NET.color = m.color; G.hour = m.hour;
-      HUD.big('¡CONECTADO!', '#7ee081', 2.5, `Sala ${NET.code} · pausa → "Ir con mis amigos"`);
-      break;
+    case 'roster': if (!NET.host && Array.isArray(m.r)) NET.roster = m.r; break;
+    case 'chat': showChat(m); break;
     case 'st': {
       if (m.i === NET.id) return;
       let r = NET.remotes.get(m.i);
-      if (!r) { r = new Remote(m.i, m); NET.remotes.set(m.i, r); HUD.say(`<b>${esc(r.name)}</b> entró a la sala`, 3); }
+      if (!r) { r = new Remote(m.i, m); NET.remotes.set(m.i, r); HUD.say(`<b>${esc(r.name)}</b> entró a la sala`, 3); if (NET.host) sendRoster(); }
       r.apply(m);
       break;
     }
@@ -179,6 +341,7 @@ class Remote {
       g.parts.root.position.copy(g.pos);
       if (g.plane) g.parts.root.rotation.set(-(v.pi || 0), g.heading, v.ro || 0, 'YXZ');
       else { g.parts.root.rotation.set(0, g.heading, 0); g.parts.body.rotation.set(v.ti || 0, 0, v.le || 0); }
+      if (g.parts.turret) g.parts.turret.rotation.y = v.ty || 0;
       if (g.parts.wheels) for (const w of g.parts.wheels) { w.spin.rotation.x += (v.sp || 0) * dt * 2.5; if (w.front) w.pivot.rotation.y = -(v.st || 0); }
       this.root.visible = false;
       this.tag.position.set(g.pos.x, g.pos.y + 3.2, g.pos.z);
@@ -226,7 +389,7 @@ export function updateNet(dt) {
   const st = {
     t: 'st', i: NET.id, n: NET.name, c: NET.color,
     p: [r1(P.pos.x), r1(P.pos.y), r1(P.pos.z)], h: r1(P.heading), a: P.aiming ? 1 : 0, r: P.sprinting ? 1 : 0, w: P.weapon, d: P.dead ? 1 : 0,
-    v: v ? { k: v.key, c: v.parts.color, p: [r1(v.pos.x), r1(v.pos.y), r1(v.pos.z)], h: r1(v.heading), pi: r1(v.pitch || 0), ro: r1(v.roll || 0), ti: r1(v.tilt || 0), le: r1(v.lean || 0), st: r1(v.steer || 0), sp: r1(v.fwdSpeed ? v.fwdSpeed() : 0) } : null,
+    v: v ? { k: v.key, c: v.parts.color, p: [r1(v.pos.x), r1(v.pos.y), r1(v.pos.z)], h: r1(v.heading), pi: r1(v.pitch || 0), ro: r1(v.roll || 0), ti: r1(v.tilt || 0), le: r1(v.lean || 0), st: r1(v.steer || 0), sp: r1(v.fwdSpeed ? v.fwdSpeed() : 0), ty: r1(v.turretYaw || 0) } : null,
   };
   broadcast(st);
   if (NET.host) { hourT -= RATE; if (hourT <= 0) { hourT = 10; broadcast({ t: 'hour', h: G.hour }); } }
@@ -253,8 +416,8 @@ export function netBlips(out) {
   }
 }
 // ir al lado de un amigo (el primero de la lista)
-export function goToFriend() {
-  const r = NET.remotes.values().next().value;
+export function goToFriend(id) {
+  const r = id ? NET.remotes.get(id) : NET.remotes.values().next().value;
   if (!r) return false;
   const P = G.player;
   if (P.vehicle) P.exitVehicle();

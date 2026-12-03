@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { G } from './state.js';
-import { makeCarModel, makePlaneModel, makeBoatModel, CAR_SPECS, burntMat, headMat, tailMat, brakeMat } from './models.js';
+import { makeCarModel, makePlaneModel, makeBoatModel, CAR_SPECS, burntMat, headMat, tailMat, brakeMat, driverGeo } from './models.js';
 import { groundHeight, BOUNDS, PIER, WATER_Y, waterUniforms } from './world.js';
 import { resolveCircle, pointInside } from './collision.js';
 import { pushOutDoors } from './interiors.js';
@@ -93,6 +93,7 @@ export class Vehicle {
     this.tilt = lerp(this.tilt, clamp(-accel * 0.0045, -0.07, 0.07), Math.min(1, dt * 6));
     this.lean = lerp(this.lean, clamp(yaw * vf * 0.0045 + vr * 0.004, -0.1, 0.1), Math.min(1, dt * 6));
     this.wheelSpin += (vf * dt) / s.wheelR;
+    if (s.bike) this.bikeLean = lerp(this.bikeLean || 0, clamp(yaw * Math.abs(vf) * 0.03, -0.42, 0.42), Math.min(1, dt * 5));
     // luces de freno
     const braking = !this.dead && ((thr < 0 && vf > 0.5) || (c && hb && Math.abs(vf) > 1));
     if (this.parts.tails) this.parts.tails.material = braking ? brakeMat : tailMat;
@@ -322,7 +323,14 @@ export class Vehicle {
       return;
     }
     this.root.rotation.set(0, this.heading, 0);
-    this.parts.body.rotation.set(this.tilt, 0, this.lean);
+    this.parts.body.rotation.set(this.tilt, 0, this.parts.bike ? this.bikeLean || 0 : this.lean);
+    if (this.parts.bike) this.parts.rider.visible = this.driver === 'player';
+    const dv = this.parts.driver;
+    if (dv) {
+      dv.visible = !this.dead && (this.driver === 'player' || !!(this.ai && this.ai.mode !== 'dead'));
+      if (this.driver === 'player' && !dv.userData.hero) { dv.geometry = driverGeo(0x1f9e89, 0x8d5524, 0xffffff); dv.userData.hero = true; }
+    }
+    if (this.parts.turret) { this.parts.turret.rotation.y = this.turretYaw || 0; this.parts.barrel.rotation.x = -(this.barrelPitch || 0); }
     if (this.isBoat) return;
     for (const w of this.parts.wheels) {
       w.spin.rotation.x = this.wheelSpin;

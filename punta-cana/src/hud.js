@@ -225,6 +225,7 @@ function blips() {
   for (const st of ROB_SITES) if (G.time >= (st.cool || 0)) out.push({ x: st.x, z: st.z, c: '#6cff6c', s: st.type === 'bank' ? 8 : 6, label: { bank: 'B', jewel: 'J', safe: '♪' }[st.type] || '$', edge: false });
   out.push({ ...LOC.save, c: '#3fa9ff', s: 7, label: 'C', edge: false });
   out.push({ ...LOC.hospital, c: '#ffffff', s: 6, label: 'H', edge: false });
+  out.push({ x: -572, z: 527, c: '#9acd32', s: 8, label: '✪', edge: false });
   for (const v of G.vehicles) if (v.ai && v.ai.mode === 'police' && !v.dead) out.push({ x: v.pos.x, z: v.pos.z, c: Math.floor(G.time * 4) % 2 ? '#ff2a2a' : '#2a6bff', s: 4 });
   for (const p of G.peds) if (p.type === 'gang' && !p.dead && p.mission) out.push({ x: p.pos.x, z: p.pos.z, c: '#ff3b3b', s: 4 });
   if (G.mission && G.mission.blips) for (const b of G.mission.blips()) out.push(b);

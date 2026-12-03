@@ -8,6 +8,7 @@ import { clamp, wrapAngle, lerp } from './util.js';
 import { WEAPONS, fireWeapon } from './weapons.js';
 import { sfx, setEngine } from './audio.js';
 import { addCrime } from './combat.js';
+import { tankFire } from './base.js';
 import { HUD } from './hud.js';
 import { circles, SHORE_X } from './vehicles.js';
 import { interiorAt } from './interiors.js';
@@ -151,6 +152,15 @@ export class Player {
       const rpm = (v.isBoat ? 0.3 : 0.18) + Math.min(1, ratio - gear) * 0.7 + (c.throttle > 0 ? 0.08 : 0) + (v.boosting ? 0.1 : 0);
       setEngine(!v.dead, Math.min(1.1, rpm));
       if (wasPressed('KeyH')) { sfx('horn', 1); G.honk = G.time; }
+      if (v.spec.tank) {
+        // la torreta gira hacia donde mira la cámara (despacio, como un tanque de verdad) y el cañón sube/baja con ella
+        const want = wrapAngle(this.camYaw - v.heading), cur = v.turretYaw || 0;
+        const d = wrapAngle(want - cur);
+        v.turretYaw = wrapAngle(cur + clamp(d, -1.3 * dt, 1.3 * dt));
+        v.barrelPitch = clamp(this.camPitch + 0.2, -0.08, 0.32);
+        c.nitro = false;
+        if (wasPressed('Mouse0') && !v.dead) tankFire(v);
+      }
     }
     if (G.freeze && v.mission) c = v.isPlane ? { throttle: 0 } : { throttle: 0, steer: 0, handbrake: true };
     v.update(dt, c);
@@ -283,8 +293,9 @@ export class Player {
     let tx, ty, tz, dist, side = 0;
     if (v) {
       tx = v.pos.x; ty = v.pos.y + (v.isPlane ? 2.5 : 1.5); tz = v.pos.z;
-      dist = v.isPlane ? 15 : (v.isBoat ? v.spec.L * 0.6 + 5 : 7.2) + v.speed * 0.025;
-      if (this.camIdle > 0.9) {
+      dist = v.isPlane ? 15 : (v.isBoat ? v.spec.L * 0.6 + 5 : v.spec.tank ? 11 : 7.2) + v.speed * 0.025;
+      if (v.spec.tank) ty += 1.6;
+      if (this.camIdle > (v.spec.tank ? 2.5 : 0.9)) {
         let target = v.isPlane ? v.heading : (v.fwdSpeed() < -2 ? wrapAngle(v.heading + Math.PI) : v.heading);
         // al derrapar la cámara sigue la trayectoria, no la trompa
         if (!v.isPlane && v.speed > 8 && v.fwdSpeed() > 2) target = wrapAngle(target + wrapAngle(Math.atan2(v.vel.x, v.vel.z) - target) * 0.6);

@@ -22,7 +22,7 @@ export class Ped {
     this.type = opts.type || 'civ';
     this.beach = !!opts.beach;
     const fem = Math.random() < 0.55;
-    const look = this.beach ? { swim: fem ? 'f' : 'm', female: fem } : this.type === 'gang' ? { shirt: 0x8b0000, pants: 0x111111, cap: 0x111111 } : this.type === 'cop' ? { shirt: 0x1b3a6b, pants: 0x0d1b2a, cap: 0x0d1b2a } : {};
+    const look = this.type === 'soldier' ? { shirt: 0x556b2f, pants: 0x4a5530, helmet: 0x3b4423, shoe: 0x2a2018, female: false } : this.beach ? { swim: fem ? 'f' : 'm', female: fem } : this.type === 'gang' ? { shirt: 0x8b0000, pants: 0x111111, cap: 0x111111 } : this.type === 'cop' ? { shirt: 0x1b3a6b, pants: 0x0d1b2a, cap: 0x0d1b2a } : {};
     this.m = makeHuman(look); this.root = this.m.root; this.root.userData.entity = this;
     this.pos = new THREE.Vector3(x, groundHeight(x, z), z);
     this.heading = 0; this.vy = 0;
@@ -35,7 +35,7 @@ export class Ped {
   reset(opts = {}) {
     this.dead = false; this.fly = null; this.deadTime = 0; this.needRespawn = false; this.alert = false;
     this.hp = opts.hp || (this.type === 'gang' ? 90 : this.type === 'cop' ? 100 : 60);
-    this.state = this.type === 'gang' ? 'enemy' : this.beach ? (opts.sun ? 'sun' : 'stroll') : 'walk';
+    this.state = this.type === 'soldier' ? 'guard' : this.type === 'gang' ? 'enemy' : this.beach ? (opts.sun ? 'sun' : 'stroll') : 'walk';
     this.timer = 0; this.shootCD = rand(0.8, 2);
     this.root.rotation.set(0, 0, 0);
     this.m.gun.visible = this.type !== 'civ';
@@ -50,6 +50,7 @@ export class Ped {
       if (src === 'player' && !this.clerk && !this.beach && Math.random() < 0.3) { this.type = 'gang'; this.state = 'enemy'; this.alert = true; this.m.gun.visible = true; this.armed = true; }
       else this.startFlee(src === 'player' ? G.player.getPos() : this.pos);
     } else this.alert = true;
+    if (this.type === 'soldier' && src === 'player') { G.baseAlert = true; this.state = 'enemy'; }
     if (src === 'player' && this.type === 'cop') addCrime(1);
   }
   hitByCar(v, sp) {
@@ -71,6 +72,7 @@ export class Ped {
     if (src === 'player') {
       if (this.type === 'civ') addCrime(1);
       else if (this.type === 'cop') addCrime(3);
+      else if (this.type === 'soldier') addCrime(2);
       if (Math.random() < 0.5 || this.type === 'gang') G.dropCash && G.dropCash(this.pos, this.type === 'gang' ? 80 + Math.random() * 120 : 10 + Math.random() * 50);
     }
     for (const p of G.peds) if (!p.dead && p.type === 'civ' && p.pos.distanceTo(this.pos) < 25) p.startFlee(this.pos);
@@ -156,7 +158,16 @@ export class Ped {
       resolveCircle(this.pos, 0.35, 0.5);
       amp = 1.0;
       if (this.timer <= 0) this.needRespawn = true;
-    } else if (this.state === 'enemy') { aim = this.enemy(dt); }
+    } else if (this.state === 'guard') {
+      // soldado de guardia: vuelve a su puesto y vigila; si suena la alerta, ataca
+      const pt = this.post, P = G.player.getPos();
+      if (G.baseAlert && Math.hypot(P.x - this.pos.x, P.z - this.pos.z) < 170) { this.state = 'enemy'; this.alert = true; }
+      else if (pt) {
+        const dx = pt.x - this.pos.x, dz = pt.z - this.pos.z, d = Math.hypot(dx, dz);
+        if (d > 0.8) { this.heading = Math.atan2(dx, dz); const sp = Math.min(d, 1.6 * dt); this.pos.x += dx / d * sp; this.pos.z += dz / d * sp; resolveCircle(this.pos, 0.35, 0.5); }
+        else this.heading = pt.look + Math.sin(G.time * 0.3 + this.phase) * 0.6;
+      }
+    } else if (this.state === 'enemy') { aim = this.enemy(dt); if (this.type === 'soldier' && !G.baseAlert && G.wanted === 0) { this.state = 'guard'; this.alert = false; } }
     else if (this.state === 'idle' && this.type === 'civ' && !this.clerk) {
       // gente quieta (por ejemplo en la discoteca): huye si oye tiros
       for (const n of G.noises) if (G.time - n.t < 0.5 && Math.hypot(n.x - this.pos.x, n.z - this.pos.z) < n.r) { this.startFlee(n); break; }
@@ -207,7 +218,8 @@ export class Ped {
     const cop = this.type === 'cop';
     if (cop && G.wanted === 0) { this.alert = false; return false; }
     if (!this.alert && (d < 45 || (cop && d < 110))) this.alert = true;
-    if (!this.alert || d > (cop ? 140 : 90)) return false;
+    const sold = this.type === 'soldier';
+    if (!this.alert || d > (cop || sold ? 140 : 90)) return false;
     this.heading = Math.atan2(dx, dz);
     const los = lineOfSight(this.pos.x, this.pos.z, tp.x, tp.z);
     // si el jugador está dentro de un local (o el agente adentro y el jugador afuera), entrar por la puerta
@@ -238,8 +250,8 @@ export class Ped {
       const hit = Math.random() < hitChance;
       const end = new THREE.Vector3(tp.x + (hit ? 0 : rand(-2, 2)), tp.y + 1.2 + (hit ? 0 : rand(-1, 1)), tp.z + (hit ? 0 : rand(-2, 2)));
       tracer(mp, end);
-      sfx(cop && G.wanted >= 4 ? 'rifle' : 'shot', camVolume(this.pos.x, this.pos.y, this.pos.z) * 0.8);
-      const dmg = cop ? 6 + G.wanted * 1.5 : 7;
+      sfx((cop && G.wanted >= 4) || sold ? 'rifle' : 'shot', camVolume(this.pos.x, this.pos.y, this.pos.z) * 0.8);
+      const dmg = cop ? 6 + G.wanted * 1.5 : sold ? 9 : 7;
       if (hit) { if (P.vehicle) P.vehicle.damage(dmg * 5, 'enemy'); else P.damage(dmg, cop ? 'police' : 'gang'); }
     }
     return true;
@@ -525,7 +537,7 @@ export function initAI() {
 }
 function pickTrafficSpec() {
   const r = Math.random();
-  return r < 0.42 ? 'sedan' : r < 0.58 ? 'taxi' : r < 0.72 ? 'tacona' : r < 0.8 ? 'rango' : r < 0.85 ? 'mustango' : r < 0.89 ? 'ferrino' : r < 0.93 ? 'aston' : r < 0.96 ? 'porsa' : r < 0.985 ? 'lambora' : 'veloce';
+  return r < 0.42 ? 'sedan' : r < 0.58 ? 'taxi' : r < 0.72 ? 'tacona' : r < 0.8 ? 'rango' : r < 0.85 ? 'mustango' : r < 0.89 ? 'ferrino' : r < 0.915 ? 'aston' : r < 0.94 ? 'volta' : r < 0.955 ? 'mclara' : r < 0.97 ? 'porsa' : r < 0.985 ? 'lambora' : 'veloce';
 }
 
 export function updateAI(dt) {
@@ -536,7 +548,7 @@ export function updateAI(dt) {
     const d = Math.hypot(p.pos.x - pp.x, p.pos.z - pp.z);
     p.root.visible = d < 170 || !!p.mission;
     if (d < 260 || p.mission) p.update(dt);
-    if (p.mission || p.beach) continue;
+    if (p.mission || p.beach || p.post) continue; // los soldados los maneja base.js
     const recycle = d > 250 || (p.needRespawn && d > 50) || (p.dead && p.deadTime > 40 && d > 30) || (p.dead && p.deadTime > 90);
     if (recycle) {
       if (p.type !== 'civ') { p.remove(); continue; }
