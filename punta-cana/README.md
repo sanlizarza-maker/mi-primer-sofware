@@ -12,7 +12,13 @@ Juego 3D de mundo abierto que corre en el navegador (Three.js). Es un juego orig
 - Ciclo de día y noche (las ventanas y los postes se encienden de noche).
 - Carros: Bugatta Veloce, Porsa Carrera 9T, Mustango GT500, Rango Royal, Ferrino Rosso, Lambora Toro, Aston Marlin, Tacona 4x4, taxis, sedanes, patrullas y patrullas SWAT. Se pueden robar. Concesionario con los deportivos.
 - Manejo mejorado: nitro, derrapes con marcas en el asfalto, cambios de marcha en el sonido del motor, y una cámara que sigue el derrape.
-- Atracos: 3 colmados/supermercados y el Banco del Este (marca verde, necesitas un arma de fuego). Quédate en la marca hasta llenar la bolsa.
+- Locales en los que se puede **entrar**: colmados, súper, farmacia, bomba con tienda, casa de cambio (con guardia), joyería, banco y discoteca.
+- Atracos (necesitas un arma de fuego; marca verde adentro, tecla G / botón ROBAR):
+  - **Tiendas**: el cajero llena la bolsa mientras sigas adentro; si le apuntas, se apura.
+  - **Banco del Este**: asaltas la ventanilla, taladras la puerta redonda de la bóveda, se abre y agarras el dinero de los carritos; después escapa. Hay guardias.
+  - **Joyería Coral**: rompe las vitrinas una por una (suena la alarma).
+  - **Club Medusa**: pista de baile con luces, DJ, barra y gente bailando; la caja fuerte está en la oficina del fondo y los de seguridad te atacan.
+- La policía entra por la puerta de los locales para buscarte; los carros no caben.
 - Semáforos que el tráfico respeta, bancos y zafacones en las aceras.
 - Avioneta que despega, vuela y aterriza.
 - Lanchas y motos acuáticas manejables en el muelle de la marina y en la playa, con olas y estela.

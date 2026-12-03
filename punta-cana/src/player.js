@@ -10,6 +10,7 @@ import { sfx, setEngine } from './audio.js';
 import { addCrime } from './combat.js';
 import { HUD } from './hud.js';
 import { circles, SHORE_X } from './vehicles.js';
+import { interiorAt } from './interiors.js';
 
 const v3 = new THREE.Vector3();
 
@@ -293,19 +294,21 @@ export class Player {
       tx = this.pos.x; ty = this.pos.y + 1.65; tz = this.pos.z;
       dist = this.aiming ? 2.4 : 4.6; side = this.aiming ? 0.7 : 0.35;
     }
+    // dentro de un local: cámara más cerca y bajo el techo
+    const room = !v ? interiorAt(this.pos.x, this.pos.z) : null;
+    if (room) { dist = this.aiming ? 2.0 : 3.0; side = this.aiming ? 0.7 : 0.75; ty += 0.15; this.inRoom = room; } else this.inRoom = null;
     const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
     const fx = Math.sin(this.camYaw) * cp, fy = sp, fz = Math.cos(this.camYaw) * cp;
     const rx = -Math.cos(this.camYaw), rz = Math.sin(this.camYaw);
     tx += rx * side; tz += rz * side;
-    // evitar atravesar edificios
+    // evitar atravesar edificios: se avanza desde el personaje hacia atrás y se para antes de la primera pared
     let d = dist;
-    for (let t = 1; t > 0.15; t -= 0.08) {
+    for (let t = 0.12; t <= 1.0001; t += 0.06) {
       const px = tx - fx * dist * t, py = ty - fy * dist * t, pz = tz - fz * dist * t;
-      const c = pointInside(px, pz, py);
-      if (!c) { d = dist * t; break; }
-      d = dist * (t - 0.08);
+      if (pointInside(px, pz, py) || (room && interiorAt(px, pz) !== room)) { d = Math.max(0.3, dist * (t - 0.08)); break; }
     }
     this.camPos.set(tx - fx * d, ty - fy * d, tz - fz * d);
+    if (room && this.camPos.y > room.ceil - 0.35) this.camPos.y = room.ceil - 0.35;
     // retraso suave de la cámara en vehículos (sensación de velocidad)
     if (v && !v.isPlane && this.camSm && dt > 0) {
       const k = Math.min(1, dt * 9);

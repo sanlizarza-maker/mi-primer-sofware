@@ -1,3 +1,4 @@
+import { updateInteriors } from './interiors.js';
 import { initWheel, updateWheel } from './wheel.js';
 import * as THREE from 'three';
 import { G } from './state.js';
@@ -254,6 +255,7 @@ function step(dt) {
     HUD.hint(hint);
   }
   updateRobbery(dt);
+  updateInteriors(dt);
   updateTrafficLights();
   const pp = P.getPos();
   setWaves(clamp(1 - Math.abs(pp.x - 495) / 120, 0, 1));

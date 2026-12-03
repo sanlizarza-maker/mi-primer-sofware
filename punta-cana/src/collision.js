@@ -82,13 +82,19 @@ export function pointInside(x, z, y = 0) {
   return null;
 }
 
+// Prueba exacta segmento contra cajas (las paredes de los interiores son finas y el muestreo cada 3 m las atravesaba)
 export function lineOfSight(x1, z1, x2, z2, y = 1.5) {
-  const d = Math.hypot(x2 - x1, z2 - z1);
-  const n = Math.ceil(d / 3);
-  for (let i = 1; i < n; i++) {
-    const t = i / n;
-    const c = pointInside(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t, y);
-    if (c && c.t === 0) return false;
+  const dx = x2 - x1, dz = z2 - z1, d = Math.hypot(dx, dz);
+  const list = query((x1 + x2) / 2, (z1 + z2) / 2, d / 2 + 1);
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    if (c.t !== 0 || y > c.h) continue;
+    let t0 = 0.01, t1 = 0.99;
+    if (Math.abs(dx) < 1e-9) { if (x1 <= c.x0 || x1 >= c.x1) continue; }
+    else { let a = (c.x0 - x1) / dx, b = (c.x1 - x1) / dx; if (a > b) { const s = a; a = b; b = s; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) continue; }
+    if (Math.abs(dz) < 1e-9) { if (z1 <= c.z0 || z1 >= c.z1) continue; }
+    else { let a = (c.z0 - z1) / dz, b = (c.z1 - z1) / dz; if (a > b) { const s = a; a = b; b = s; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) continue; }
+    return false;
   }
   return true;
 }

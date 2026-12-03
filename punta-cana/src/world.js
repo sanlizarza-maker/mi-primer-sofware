@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildStore, buildBank, buildJewelry, buildGasStation, buildPharmacy, buildExchange, buildClub, flushInteriors, initInteriorMats } from './interiors.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addBox, addCircle } from './collision.js';
@@ -34,7 +35,12 @@ export const ROB_SITES = [
   { id: 'colmado1', name: 'Colmado La Esquina', type: 'store', x: -200, z: 164.5, fx: 0, fz: -1, time: 9, cash: [900, 1800], stars: 2 },
   { id: 'super1', name: 'Súper Bávaro', type: 'store', x: 200, z: -262.5, fx: 0, fz: 1, time: 11, cash: [1500, 2800], stars: 2 },
   { id: 'colmado2', name: 'Colmado Don Pepe', type: 'store', x: -264.5, z: 0, fx: 1, fz: 0, time: 9, cash: [900, 1800], stars: 2 },
-  { id: 'banco', name: 'Banco del Este', type: 'bank', x: -7, z: 4, fx: -1, fz: 0, time: 26, cash: [18000, 30000], stars: 4 },
+  { id: 'banco', name: 'Banco del Este', type: 'bank', x: -7, z: 4, fx: -1, fz: 0, time: 20, cash: [18000, 30000], stars: 4 },
+  { id: 'joyeria', name: 'Joyería Coral', type: 'jewel', x: 140.5, z: 4, fx: 1, fz: 0, cash: [700, 1500], stars: 3 },
+  { id: 'bomba', name: 'Bomba Isla', type: 'store', x: -222, z: 4, fx: -1, fz: 0, time: 8, cash: [700, 1500], stars: 2 },
+  { id: 'farmacia', name: 'Farmacia Los Corales', type: 'store', x: 296, z: 159.5, fx: 0, fz: -1, time: 10, cash: [1200, 2200], stars: 2 },
+  { id: 'cambio', name: 'Casa de Cambio Caribe', type: 'store', x: 296, z: -59.5, fx: 0, fz: 1, time: 14, cash: [4000, 7000], stars: 3, guard: true },
+  { id: 'club', name: 'Club Medusa', type: 'safe', x: 340.5, z: 96, fx: 1, fz: 0, time: 16, cash: [8000, 14000], stars: 3 },
 ];
 // Semáforos: ciclo de 34 s (eje z verde, amarillo, eje x verde, amarillo)
 export function lightState(axis) {
@@ -68,7 +74,7 @@ export function isOnRoad(x, z, m = 0) {
 }
 
 // ---------- Texturas procedurales ----------
-function canvasTex(w, h, draw, repeat = true) {
+export function canvasTex(w, h, draw, repeat = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const ctx = c.getContext('2d'); draw(ctx, w, h);
   const t = new THREE.CanvasTexture(c);
@@ -76,7 +82,7 @@ function canvasTex(w, h, draw, repeat = true) {
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
-function speckle(ctx, w, h, base, amp, count) {
+export function speckle(ctx, w, h, base, amp, count) {
   ctx.fillStyle = base; ctx.fillRect(0, 0, w, h);
   for (let i = 0; i < count; i++) {
     const v = (R() - 0.5) * amp;
@@ -173,7 +179,7 @@ function makeTextures() {
   T.house = facade('house', false); T.houseE = facade('house', true);
 }
 
-let MATS = null;
+export let MATS = null;
 function makeMaterials() {
   const wall = (map, emap, opts = {}) => {
     const m = new THREE.MeshStandardMaterial({ map, emissiveMap: emap, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.8, ...opts });
@@ -286,7 +292,7 @@ function parkingLot(acc, x0, z0, x1, z1, specs) {
   }
 }
 
-function sign(text, x, y, z, w, h, rotY, bg = '#111', fg = '#fff', emissive = 0.6) {
+export function sign(text, x, y, z, w, h, rotY, bg = '#111', fg = '#fff', emissive = 0.6) {
   const tex = canvasTex(512, 128, (c, cw, ch) => {
     c.fillStyle = bg; c.fillRect(0, 0, cw, ch);
     c.fillStyle = fg; c.font = 'bold 64px Impact, Arial Black, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -298,40 +304,17 @@ function sign(text, x, y, z, w, h, rotY, bg = '#111', fg = '#fff', emissive = 0.
   return m;
 }
 
-// Tienda de barrio con techito, mostrador y letrero
-function storeFront(acc, site, wallKey, awnKey, bg, fg) {
-  const { x, z, fx, fz } = site, rx = -fz, rz = fx;
-  const P = (f, r) => [x + fx * f + rx * r, z + fz * f + rz * r];
-  const alongX = fx !== 0;
-  const box = (key, roofKey, f, r, w, d, h, y0 = 0, collide = true) => {
-    const [cx, cz] = P(f, r); const bw = alongX ? d : w, bd = alongX ? w : d;
-    boxGeo(acc, key, roofKey, cx, cz, bw, bd, h, y0);
-    if (collide) addBox(cx - bw / 2, cz - bd / 2, cx + bw / 2, cz + bd / 2, h + y0);
-  };
-  box(wallKey, 'roof', -8, 0, 14, 8, 5);
-  box(awnKey, awnKey, -2.3, 0, 14, 3.6, 0.15, 3.2, false);
-  box('wood', 'wood', -2.0, 0, 4.2, 0.8, 1.0);
-  for (const r of [-6.6, 6.6]) { const [px, pz] = P(-0.7, r); boxGeo(acc, 'wood', 'wood', px, pz, 0.2, 0.2, 3.2); addCircle(px, pz, 0.15, 3); }
-  const [sx, sz] = P(-3.95, 0);
-  sign(site.name.toUpperCase(), sx, 4.2, sz, 9, 1.3, Math.atan2(fx, fz), bg, fg, 0.9);
-  site.clerkPos = P(-3.1, 0);
-}
-function bankFront(acc, site) {
-  const { x, z } = site;
-  building(acc, 'hotel', x + 15, z, 26, 30, 14);
-  boxGeo(acc, 'gold', 'gold', x + 15, z, 27, 31, 0.8, 14);
-  boxGeo(acc, 'sidewalk', 'sidewalk', x + 0.5, z, 3, 16, 0.35);
-  for (const dz of [-7, -3.5, 3.5, 7]) { boxGeo(acc, 'gold', 'gold', x + 1.2, z + dz, 0.7, 0.7, 9); addCircle(x + 1.2, z + dz, 0.4, 9); }
-  boxGeo(acc, 'gold', 'gold', x + 1.2, z, 1.2, 17, 0.8, 9);
-  sign('BANCO DEL ESTE', x + 1.95 - 0.05, 11.2, z, 16, 2.6, -Math.PI / 2, '#0f3d2e', '#ffd700', 1.0);
-}
-
 // ---------- Lotes especiales ----------
 const SPECIALS = [
-  { x: -200, z: 200, build(acc) { storeFront(acc, ROB_SITES[0], 'house2', 'cRed', '#c8102e', '#ffffff'); addPalm(-230, 190); addPalm(-170, 230); } },
-  { x: 200, z: -300, build(acc) { storeFront(acc, ROB_SITES[1], 'house4', 'cBlue', '#0b5fa5', '#ffffff'); addPalm(230, -300); addPalm(170, -330); } },
-  { x: -300, z: 0, build(acc) { storeFront(acc, ROB_SITES[2], 'house3', 'cGreen', '#1b7a3a', '#fff3b0'); addPalm(-300, 30); } },
-  { x: 0, z: 0, build(acc) { bankFront(acc, ROB_SITES[3]); for (const [x, z] of [[-20, -30], [-20, 38], [40, -30], [40, 38]]) addPalm(x, z); } },
+  { x: -200, z: 200, build() { buildStore(ROB_SITES.find((q) => q.id === 'colmado1'), { ext: 'house2', awn: 'cRed', bg: '#c8102e' }); addPalm(-230, 190); addPalm(-170, 230); } },
+  { x: 200, z: -300, build() { buildStore(ROB_SITES.find((q) => q.id === 'super1'), { ext: 'house4', awn: 'cBlue', bg: '#0b5fa5', W: 16, D: 14 }); addPalm(230, -300); addPalm(170, -330); } },
+  { x: -300, z: 0, build() { buildStore(ROB_SITES.find((q) => q.id === 'colmado2'), { ext: 'house3', awn: 'cGreen', bg: '#1b7a3a', fg: '#fff3b0' }); addPalm(-300, 30); } },
+  { x: 0, z: 0, build() { buildBank(ROB_SITES.find((q) => q.id === 'banco')); for (const [x, z] of [[-20, -30], [-20, 38], [40, -30], [40, 38]]) addPalm(x, z); } },
+  { x: 100, z: 0, build() { buildJewelry(ROB_SITES.find((q) => q.id === 'joyeria')); addPalm(120, -30); addPalm(120, 40); } },
+  { x: -200, z: 0, build(acc) { buildGasStation(ROB_SITES.find((q) => q.id === 'bomba')); flat(acc, 'asphalt', -241, -14, -222, 22, 0.1, 8); addPalm(-190, 30); } },
+  { x: 296, z: 200, build() { buildPharmacy(ROB_SITES.find((q) => q.id === 'farmacia')); addPalm(280, 200); addPalm(320, 210); } },
+  { x: 296, z: -100, build() { buildExchange(ROB_SITES.find((q) => q.id === 'cambio')); addPalm(270, -90); addPalm(320, -100); } },
+  { x: 296, z: 100, build() { buildClub(ROB_SITES.find((q) => q.id === 'club')); addPalm(337, 117); addPalm(337, 75); } },
   { x: 210, z: 100, build(acc) { // casa de seguridad
     building(acc, 'house6', 215, 96, 26, 22, 8, 'roof');
     boxGeo(acc, 'wood', 'wood', 215, 96, 28, 24, 0.6, 8);
@@ -488,6 +471,7 @@ export function buildWorld() {
   flat(flatAcc, 'sidewalk', -242, -580, -100, -560, 0.07, 6);
 
   // zonas
+  initInteriorMats();
   const XB = [-690, -450, -250, -50, 150, 350, 440];
   const ZB = [-690, -450, -250, -50, 150, 350, 690];
   const isR = (v) => ROADS.includes(v);
@@ -543,6 +527,7 @@ export function buildWorld() {
 
   flush(flatAcc, { shadow: false, hit: true });
   flush(acc, { shadow: true, hit: true });
+  flushInteriors();
 
   // sombrillas en la playa
   for (let z = -680; z < 680; z += rr(9, 16)) {

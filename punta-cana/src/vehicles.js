@@ -3,6 +3,7 @@ import { G } from './state.js';
 import { makeCarModel, makePlaneModel, makeBoatModel, CAR_SPECS, burntMat, headMat, tailMat, brakeMat } from './models.js';
 import { groundHeight, BOUNDS, PIER, WATER_Y, waterUniforms } from './world.js';
 import { resolveCircle, pointInside } from './collision.js';
+import { pushOutDoors } from './interiors.js';
 import { clamp, wrapAngle, lerp } from './util.js';
 import { sfx } from './audio.js';
 import { smoke, fire, sparks, exhaust, foam, dust, skidMark } from './effects.js';
@@ -184,6 +185,10 @@ export class Vehicle {
       const ox = tmp.x, oz = tmp.z;
       if (resolveCircle(tmp, r, this.pos.y + 0.5, res)) {
         this.pos.x += tmp.x - ox; this.pos.z += tmp.z - oz; hit = true; nx += res.nx; nz += res.nz;
+      }
+      if (!this.isBoat && !this.isPlane) {
+        const bx = tmp.x, bz = tmp.z, n = pushOutDoors(tmp, r);
+        if (n) { this.pos.x += tmp.x - bx; this.pos.z += tmp.z - bz; hit = true; nx += n.nx; nz += n.nz; }
       }
     }
     // límites del mapa

@@ -79,6 +79,13 @@ export function sfx(type, vol = 1) {
     case 'hit': noiseBurst(0.06, 3000, 0.3 * vol, 'highpass'); break;
     case 'horn': tone(400, 0.4, 0.25 * vol, 'square'); tone(500, 0.4, 0.2 * vol, 'square'); break;
     case 'pickup': tone(880, 0.12, 0.3 * vol, 'triangle'); tone(1320, 0.18, 0.3 * vol, 'triangle', 0.08); break;
+    case 'kick': tone(110, 0.18, 0.55 * vol, 'sine', 0, 0.35); break;
+    case 'hat': noiseBurst(0.04, 7000, 0.18 * vol, 'highpass'); break;
+    case 'bass': tone(vol > 0 ? 55 : 55, 0.22, 0.3 * vol, 'sawtooth', 0, 1); break;
+    case 'drill': noiseBurst(0.14, 2600, 0.35 * vol, 'bandpass', 4); tone(320, 0.14, 0.08 * vol, 'sawtooth'); break;
+    case 'glass': noiseBurst(0.35, 4500, 0.8 * vol, 'highpass'); tone(2400, 0.12, 0.15 * vol, 'triangle', 0, 0.5); break;
+    case 'alarm': tone(880, 0.25, 0.22 * vol, 'square'); tone(660, 0.25, 0.22 * vol, 'square', 0.25); break;
+    case 'vault': noiseBurst(1.2, 200, 0.9 * vol); tone(70, 1.2, 0.5 * vol, 'sawtooth', 0, 0.6); break;
     case 'click': tone(900, 0.03, 0.12 * vol, 'triangle'); break;
     case 'empty': tone(1200, 0.04, 0.15 * vol, 'square'); break;
     case 'reload': tone(600, 0.05, 0.2 * vol, 'square'); tone(400, 0.05, 0.2 * vol, 'square', 0.15); break;

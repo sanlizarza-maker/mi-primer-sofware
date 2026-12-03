@@ -9,6 +9,7 @@ import { blood, muzzle, tracer, decal } from './effects.js';
 import { sfx, setSiren } from './audio.js';
 import { addCrime, camVolume, STAR_T, explodeAt } from './combat.js';
 import { SHORE_X } from './vehicles.js';
+import { routeVia } from './interiors.js';
 
 const SW_MIN = GMIN - 10.5, SW_MAX = GMAX + 10.5;
 const CIV_TARGET = 34, TRAFFIC_TARGET = 16;
@@ -134,6 +135,10 @@ export class Ped {
       amp = 1.0;
       if (this.timer <= 0) this.needRespawn = true;
     } else if (this.state === 'enemy') { aim = this.enemy(dt); }
+    else if (this.state === 'idle' && this.type === 'civ' && !this.clerk) {
+      // gente quieta (por ejemplo en la discoteca): huye si oye tiros
+      for (const n of G.noises) if (G.time - n.t < 0.5 && Math.hypot(n.x - this.pos.x, n.z - this.pos.z) < n.r) { this.startFlee(n); break; }
+    }
     if (this.type === 'civ' && !this.clerk && !(this.dodgeT > 0)) this.watchCars();
     const moved = Math.hypot(this.pos.x - prevx, this.pos.z - prevz);
     this.phase += moved * 2.6;
@@ -141,6 +146,7 @@ export class Ped {
     this.root.position.set(this.pos.x, this.pos.y + 0.03, this.pos.z);
     this.root.rotation.y = this.heading;
     animateHuman(this.m, this.phase, moved > 0.001 ? amp : 0, aim);
+    if (this.dance && this.state === 'idle') danceAnim(this, G.time * 1.04 + this.phase);
   }
   walk(dt) {
     const prev = this.axis === 'z' ? this.pos.z : this.pos.x;
@@ -178,14 +184,18 @@ export class Ped {
     if (!this.alert || d > (cop ? 140 : 90)) return false;
     this.heading = Math.atan2(dx, dz);
     const los = lineOfSight(this.pos.x, this.pos.z, tp.x, tp.z);
+    // si el jugador está dentro de un local (o el agente adentro y el jugador afuera), entrar por la puerta
+    const via = !los ? routeVia(this.pos, tp) : null;
     const hurt = this.hp < (cop ? 50 : 35);
     let mv = 0;
     // herido: retrocede buscando cubrirse; sano: se acerca hasta tener línea de tiro
     if (hurt && los && d < 35) mv = -3.5;
     else if (d > 22 || !los) mv = cop ? 4.2 : 3.4;
     else if (d < 8) mv = -2;
-    const strafe = Math.sin(G.time * (hurt ? 1.6 : 0.8) + this.phase) * (hurt ? 3 : 1.6);
-    const sh = Math.sin(this.heading), ch = Math.cos(this.heading);
+    let strafe = Math.sin(G.time * (hurt ? 1.6 : 0.8) + this.phase) * (hurt ? 3 : 1.6);
+    let mh = this.heading;
+    if (via) { mh = Math.atan2(via.x - this.pos.x, via.z - this.pos.z); mv = cop ? 4.4 : 3.6; strafe = 0; this.heading = mh; }
+    const sh = Math.sin(mh), ch = Math.cos(mh);
     this.pos.x += (sh * mv - ch * strafe) * dt; this.pos.z += (ch * mv + sh * strafe) * dt;
     resolveCircle(this.pos, 0.35, 0.5);
     this.shootCD -= dt;
@@ -213,6 +223,19 @@ export class Ped {
     if (this.m.dispose) this.m.dispose();
     const i = G.peds.indexOf(this); if (i >= 0) G.peds.splice(i, 1);
   }
+}
+
+// baile: brazos arriba, cadera y rebote al ritmo
+function danceAnim(p, t) {
+  const m = p.m, b = Math.sin(t * 8.1), k = Math.floor(p.phase * 10) % 3;
+  m.armL.rotation.x = k === 0 ? -2.6 + b * 0.5 : -0.9 - b * 0.8; m.armR.rotation.x = k === 0 ? -2.6 - b * 0.5 : -0.9 + b * 0.8;
+  m.armL.rotation.z = 0.35; m.armR.rotation.z = -0.35;
+  m.foreL.rotation.x = m.foreR.rotation.x = -0.8;
+  m.torso.rotation.y = Math.sin(t * 4.05) * 0.35;
+  m.legL.rotation.x = Math.max(0, b) * 0.35; m.legR.rotation.x = Math.max(0, -b) * 0.35;
+  m.kneeL.rotation.x = Math.max(0, b) * 0.5; m.kneeR.rotation.x = Math.max(0, -b) * 0.5;
+  p.root.position.y += Math.abs(b) * 0.07;
+  p.root.rotation.y = p.heading + Math.sin(t * 2) * 0.4;
 }
 
 function sidewalkSpawn(px, pz, minD, maxD) {
@@ -437,7 +460,7 @@ export function updateAI(dt) {
     }
   }
   pedT -= dt;
-  const civs = G.peds.filter((p) => p.type === 'civ').length;
+  const civs = G.peds.filter((p) => p.type === 'civ' && !p.mission).length;
   if (pedT <= 0 && civs < CIV_TARGET) {
     pedT = 0.5;
     const s = sidewalkSpawn(pp.x, pp.z, 80, 200);

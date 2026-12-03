@@ -232,7 +232,7 @@ const MISSIONS = [
       const p = P(), bank = ROB_SITES.find((s) => s.id === 'banco');
       if (m.step === 0) {
         const robbing = G.robbing && G.robbing();
-        HUD.objective(robbing ? 'Aguanta en la puerta del <b>banco</b> hasta llenar la bolsa' : `Ve al <b>Banco del Este</b> y róbalo (${G.touch ? 'botón ROBAR' : 'tecla G'}, con un arma)`);
+        HUD.objective(robbing ? '' : `Entra al <b>Banco del Este</b>, asalta la ventanilla (${G.touch ? 'botón ROBAR' : 'tecla G'}, con un arma) y vacía la bóveda`);
         if (!robbing) G.objectivePos = { x: bank.x, z: bank.z };
         if (G.time < bank.cool && !(G.lastRob && G.lastRob.id === 'banco' && G.lastRob.time > m.t0)) bank.cool = 0;
         if (G.lastRob && G.lastRob.id === 'banco' && G.lastRob.time > m.t0) {
