@@ -118,6 +118,20 @@ function lockPointer() {
   try { const r = canvas.requestPointerLock && canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { mouse.free = true; }); if (!canvas.requestPointerLock) mouse.free = true; } catch { mouse.free = true; }
 }
 
+// ---------- Mapa grande (pausa el juego; tocar = marcar destino) ----------
+function openMap() {
+  if (G.uiOpen) return;
+  G.uiOpen = true; G.mapOpen = true; clearInput(); resetTouch();
+  document.exitPointerLock && document.exitPointerLock();
+  HUD.showMap(true);
+}
+function closeMap() {
+  if (!G.mapOpen) return;
+  HUD.showMap(false); G.mapOpen = false; G.uiOpen = false; clearInput();
+  lockPointer();
+}
+G.closeMap = closeMap;
+
 // ---------- Tienda ----------
 function openShop() {
   G.uiOpen = true; clearInput(); resetTouch();
@@ -214,6 +228,7 @@ function handleDeath(dt) {
 function loop() {
   requestAnimationFrame(loop);
   clock.update(); const dt = Math.min(clock.getDelta(), 0.05);
+  if (G.mapOpen && (wasPressed('KeyM') || wasPressed('Escape'))) closeMap();
   const ts = updateWheel(dt);
   if (G.started && !G.paused && !G.uiOpen) step(dt * ts);
   else if (G.started) { G.player.updateCamera(0); }
@@ -232,7 +247,7 @@ function step(dt) {
   G.time += dt;
   G.hour = (G.hour + dt * (24 / 900)) % 24; // un día dura 15 minutos
   const P = G.player;
-  if (wasPressed('KeyM')) HUD.toggleMap();
+  if (wasPressed('KeyM')) openMap();
   if (wasPressed('KeyN')) { const m = toggleMute(); HUD.hint(m ? 'Sonido apagado' : 'Sonido encendido'); hintT = 1.5; }
   if (wasPressed('KeyT')) { G.hour = (G.hour + 3) % 24; }
   P.update(dt);
@@ -341,7 +356,7 @@ function init() {
     if (b.dataset.q === G.quality) b.classList.add('sel');
     b.onclick = () => { try { localStorage.setItem('pcQuality', b.dataset.q); } catch { /* */ } location.reload(); };
   });
-  addEventListener('keydown', (e) => { if (e.code === 'Escape' && G.uiOpen) closeShop(); });
+  addEventListener('keydown', (e) => { if (e.code === 'Escape' && G.uiOpen && !G.mapOpen) closeShop(); });
   window.__G = G;
   window.__step = (dt, n) => { for (let i = 0; i < n; i++) { step(dt); endFrame(); } };
 }

@@ -35,6 +35,7 @@ Juego 3D de mundo abierto que corre en el navegador (Three.js). Es un juego orig
 - **Avioneta:** W/S motor, ↑/↓ nariz, A/D inclinar, Q/E timón, Espacio frenos.
 - **Bote / moto acuática:** igual que el carro. Solo te puedes bajar cerca del muelle o de la orilla.
 - **Celular (pantalla táctil):** teléfono horizontal. Lado izquierdo = joystick para moverte, arrastrar en el lado derecho = mirar, botones en pantalla según el modo (a pie, carro, bote, avioneta). Toca ⇄ para la siguiente arma o mantenlo y arrastra para abrir la rueda de armas.
+- **GPS:** abre el mapa (M o botón MAPA; el juego se pausa) y toca o haz clic donde quieras ir. Sale una ruta morada por las calles en el minimapa y la flecha de arriba te dice hacia dónde doblar y cuántos metros faltan. Sin destino marcado, la ruta amarilla va a tu objetivo.
 - **Otros:** M mapa, T adelantar la hora, N silenciar, Esc pausa.
 
 ## Desarrollo

@@ -4,6 +4,7 @@ import { colliders } from './collision.js';
 import { WEAPONS } from './weapons.js';
 import { iconSvg } from './wheel.js';
 import { fmtMoney, clamp } from './util.js';
+import { sfx } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 let mapCanvas = null, mm = null, el = {};
@@ -31,10 +32,99 @@ function buildMap() {
   for (const b of colliders) if (b.t === 0 && b.h > 3) c.fillRect(b.x0 + OFF, b.z0 + OFF, b.x1 - b.x0, b.z1 - b.z0);
 }
 
+// ---------- GPS: ruta más corta por las calles (cuadrícula de 5x5 cruces) ----------
+const NR = ROADS.length;
+let route = null, routeT = 0, routeKey = '';
+function project(p) {
+  // punto más cercano sobre alguna calle
+  let best = null, bd = Infinity;
+  for (let i = 0; i < NR; i++) {
+    const zc = clamp(p.z, GMIN, GMAX), d1 = Math.hypot(p.x - ROADS[i], p.z - zc);
+    if (d1 < bd) { bd = d1; best = { x: ROADS[i], z: zc, vert: true, line: i, t: zc }; }
+    const xc = clamp(p.x, GMIN, GMAX), d2 = Math.hypot(p.x - xc, p.z - ROADS[i]);
+    if (d2 < bd) { bd = d2; best = { x: xc, z: ROADS[i], vert: false, line: i, t: xc }; }
+  }
+  // índices de los dos cruces del tramo
+  let k = 0; while (k < NR - 2 && best.t > ROADS[k + 1]) k++;
+  best.seg = k;
+  best.ends = best.vert ? [best.line * NR + k, best.line * NR + k + 1] : [k * NR + best.line, (k + 1) * NR + best.line];
+  return best;
+}
+const nodeXY = (n) => ({ x: ROADS[Math.floor(n / NR)], z: ROADS[n % NR] });
+function computeRoute(from, to) {
+  const S = project(from), T = project(to);
+  const N = NR * NR, s = N, t = N + 1, pos = (n) => (n === s ? S : n === t ? T : nodeXY(n));
+  const adj = Array.from({ length: N + 2 }, () => []);
+  const link = (a, b) => { const A = pos(a), B = pos(b), w = Math.abs(A.x - B.x) + Math.abs(A.z - B.z); adj[a].push([b, w]); adj[b].push([a, w]); };
+  for (let i = 0; i < NR; i++) for (let j = 0; j < NR; j++) {
+    const n = i * NR + j;
+    if (i < NR - 1) link(n, n + NR);
+    if (j < NR - 1) link(n, n + 1);
+  }
+  for (const e of S.ends) link(s, e);
+  for (const e of T.ends) link(t, e);
+  if (S.vert === T.vert && S.line === T.line && S.seg === T.seg) link(s, t);
+  const dist = new Array(N + 2).fill(Infinity), prev = new Array(N + 2).fill(-1), done = new Array(N + 2).fill(false);
+  dist[s] = 0;
+  for (;;) {
+    let u = -1;
+    for (let i = 0; i < N + 2; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
+    if (u < 0 || u === t) break;
+    done[u] = true;
+    for (const [v, w] of adj[u]) if (dist[u] + w < dist[v]) { dist[v] = dist[u] + w; prev[v] = u; }
+  }
+  const pts = [];
+  for (let n = t; n >= 0; n = prev[n]) pts.push(pos(n));
+  pts.reverse();
+  const out = [{ x: from.x, z: from.z }];
+  for (const p of pts.concat([{ x: to.x, z: to.z }])) { const l = out[out.length - 1]; if (Math.hypot(p.x - l.x, p.z - l.z) > 0.5) out.push({ x: p.x, z: p.z }); }
+  // si estás más cerca en línea recta que por la calle (por ejemplo, ya en la misma cuadra), ruta directa
+  if (Math.hypot(to.x - from.x, to.z - from.z) < 45) return [out[0], out[out.length - 1]];
+  return out;
+}
+const routeTarget = () => G.waypoint || G.objectivePos || (!G.mission ? G.nextMissionPos : null);
+function updateRoute(dt) {
+  const tg = routeTarget(), pp = G.player.getPos();
+  if (!tg) { route = null; return; }
+  if (G.waypoint && Math.hypot(pp.x - G.waypoint.x, pp.z - G.waypoint.z) < 14) {
+    G.waypoint = null; sfx('pickup', 0.6); HUD.hint('Llegaste a tu destino'); route = null; return;
+  }
+  routeT -= dt;
+  const key = Math.round(tg.x) + ',' + Math.round(tg.z);
+  if (routeT > 0 && key === routeKey && route) { route[0] = { x: pp.x, z: pp.z }; return; }
+  routeT = 0.4; routeKey = key;
+  route = computeRoute(pp, tg);
+}
+function routeLen() { let L = 0; for (let i = 1; i < route.length; i++) L += Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z); return L; }
+function strokeRoute(c, toXY, width) {
+  if (!route || route.length < 2) return;
+  c.lineJoin = c.lineCap = 'round';
+  for (const [w, col] of [[width + 6, 'rgba(20,0,40,.75)'], [width, G.waypoint ? '#d65cff' : '#ffd34d']]) {
+    c.strokeStyle = col; c.lineWidth = w; c.beginPath();
+    route.forEach((p, i) => { const [x, y] = toXY(p.x, p.z); if (i) c.lineTo(x, y); else c.moveTo(x, y); });
+    c.stroke();
+  }
+}
+// clic o toque en el mapa grande: pone (o quita) el destino
+function onMapTap(e) {
+  e.preventDefault();
+  const r = el.bigmapc.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width * 1400 - OFF, z = (e.clientY - r.top) / r.height * 1400 - OFF;
+  if (G.waypoint && Math.hypot(x - G.waypoint.x, z - G.waypoint.z) < 30) { G.waypoint = null; sfx('click', 0.6); }
+  else { G.waypoint = { x: clamp(x, -690, 600), z: clamp(z, -690, 690) }; sfx('pickup', 0.5); }
+  routeT = 0;
+  const tg = routeTarget(); route = tg ? computeRoute(G.player.getPos(), tg) : null; routeKey = '';
+  drawBigMap();
+}
+
 export const HUD = {
   init() {
+    for (const id of ['mapClose', 'mapClear']) el[id] = $(id);
     for (const id of ['hud', 'money', 'stars', 'wname', 'wammo', 'clock', 'hp', 'armor', 'speedo', 'spd', 'vname', 'vhp', 'alt', 'objective', 'timer', 'arrow', 'arrowDist', 'subtitle', 'big', 'hint', 'crosshair', 'progress', 'progressBar', 'hurt', 'bigmap', 'bigmapc', 'race'])
       el[id] = $(id);
+    el.bigmapc.addEventListener('pointerdown', onMapTap);
+    el.mapClose.addEventListener('pointerdown', (e) => { e.preventDefault(); G.closeMap && G.closeMap(); });
+    el.mapClear.addEventListener('pointerdown', (e) => { e.preventDefault(); G.waypoint = null; const tg = routeTarget(); route = tg ? computeRoute(G.player.getPos(), tg) : null; drawBigMap(); });
     mm = $('minimap').getContext('2d');
     buildMap();
   },
@@ -96,19 +186,26 @@ export const HUD = {
     } else el.speedo.style.display = 'none';
     el.crosshair.style.display = !v && !w.melee ? 'block' : 'none';
     el.crosshair.className = P.aiming ? 'aim' : '';
-    // flecha del objetivo
-    const ob = G.objectivePos;
+    // flecha: con destino marcado apunta a la próxima esquina de la ruta; si no, al objetivo
+    updateRoute(dt);
+    const pp = P.getPos();
+    let ob = G.objectivePos, dist = ob ? Math.hypot(ob.x - pp.x, ob.z - pp.z) : 0;
+    if (G.waypoint && route && route.length > 1) {
+      ob = route.find((q, i) => i > 0 && Math.hypot(q.x - pp.x, q.z - pp.z) > 12) || route[route.length - 1];
+      dist = routeLen();
+    }
     if (ob) {
-      const pp = P.getPos();
       const rel = Math.atan2(ob.x - pp.x, ob.z - pp.z) - P.camYaw;
       el.arrow.style.display = 'block';
+      el.arrow.classList.toggle('gps', !!G.waypoint);
       el.arrow.firstElementChild.style.transform = `rotate(${-rel}rad)`;
-      el.arrowDist.textContent = Math.round(Math.hypot(ob.x - pp.x, ob.z - pp.z)) + ' m';
+      el.arrowDist.textContent = (dist >= 1000 ? (dist / 1000).toFixed(1) + ' km' : Math.round(dist) + ' m');
     } else el.arrow.style.display = 'none';
     drawMinimap();
     if (!el.bigmap.classList.contains('hidden')) drawBigMap();
   },
-  toggleMap() { el.bigmap.classList.toggle('hidden'); },
+  showMap(on) { el.bigmap.classList.toggle('hidden', !on); document.body.classList.toggle('map-open', on); if (on) drawBigMap(); },
+  drawBigMap() { drawBigMap(); },
 };
 
 function nextSub() {
@@ -121,6 +218,7 @@ function blips() {
   const out = [];
   const P = G.player;
   if (G.objectivePos) out.push({ ...G.objectivePos, c: '#ffd34d', s: 7, edge: true, label: '' });
+  if (G.waypoint) out.push({ ...G.waypoint, c: '#d65cff', s: 8, edge: true, label: '★' });
   if (!G.mission && G.nextMissionPos) out.push({ ...G.nextMissionPos, c: '#ffd34d', s: 9, edge: true, label: 'M' });
   out.push({ ...LOC.shop, c: '#ff5050', s: 7, label: 'A', edge: false });
   for (const st of ROB_SITES) if (G.time >= (st.cool || 0)) out.push({ x: st.x, z: st.z, c: '#6cff6c', s: st.type === 'bank' ? 8 : 6, label: { bank: 'B', jewel: 'J', safe: '♪' }[st.type] || '$', edge: false });
@@ -147,6 +245,9 @@ function drawMinimap() {
   mm.restore();
   const cs = Math.cos(th), sn = Math.sin(th);
   const toMini = (x, z) => { const dx = (x - pp.x) * zoom, dz = (z - pp.z) * zoom; return [R + dx * cs - dz * sn, R + dx * sn + dz * cs]; };
+  mm.save(); mm.beginPath(); mm.arc(R, R, R - 6, 0, Math.PI * 2); mm.clip();
+  strokeRoute(mm, toMini, 9);
+  mm.restore();
   for (const b of blips()) {
     let [x, y] = toMini(b.x, b.z);
     const dx = x - R, dy = y - R, d = Math.hypot(dx, dy);
@@ -181,6 +282,7 @@ function drawBigMap() {
     { ...LOC.airport, c: '#ffffff', s: 9, label: '✈' }, { ...LOC.police, c: '#2a6bff', s: 8, label: 'P' },
     { ...LOC.casino, c: '#c77dff', s: 8, label: '$' }, { ...LOC.marina, c: '#3fa9ff', s: 8, label: '⚓' }, { ...LOC.dealer, c: '#ff8800', s: 8, label: 'S' },
   ]);
+  strokeRoute(c, (x, z) => [(x + OFF) * k, (z + OFF) * k], 7);
   for (const b of items) drawBlip(c, (b.x + OFF) * k, (b.z + OFF) * k, { ...b, s: b.s * 1.1 });
   const ph = P.vehicle ? P.vehicle.heading : P.heading;
   c.save(); c.translate((pp.x + OFF) * k, (pp.z + OFF) * k); c.rotate(Math.atan2(Math.cos(ph), Math.sin(ph)) + Math.PI / 2);
