@@ -5,9 +5,21 @@ Juego 3D de mundo abierto que corre en el navegador (Three.js). Es un juego orig
 ## Cómo jugar
 1. Abre `index.html` en Chrome, Edge o Firefox (doble click funciona; no hace falta servidor).
 2. Pulsa **JUGAR**. Necesitas teclado y ratón.
-3. Ve a la marca amarilla frente a la casa para empezar la historia.
+3. La primera vez sale un tráiler (se salta con cualquier tecla o tocando la pantalla; se puede volver a ver con **▶ Ver tráiler** en el menú).
+4. Ve a la marca amarilla frente a la casa para empezar la historia.
+
+## Multijugador con amigos
+1. Publica el juego (por ejemplo en Netlify) para que todos abran la misma dirección.
+2. Uno escribe su nombre y pulsa **Crear sala**: sale un código de 4 letras. Luego pulsa JUGAR.
+3. Los demás escriben el código y pulsan **Unirme** (o abren el enlace de invitación que se copia desde la pausa).
+4. En la pausa: **Ir con mis amigos** te lleva al lado del resto.
+
+Se ven los demás jugadores con su nombre, sus carros, botes y avionetas, y los disparos. Se pueden hacer daño entre ellos y la hora del día es la misma para todos.
+Limitaciones: la conexión es directa entre navegadores (WebRTC con el servidor gratuito de PeerJS); en algunas redes (datos móviles con NAT estricto, redes de empresa) puede no conectar. Los peatones, el tráfico, la policía y las misiones **no** se comparten: cada uno tiene los suyos. Máximo recomendado unas 8 personas, y quien creó la sala tiene que quedarse conectado.
 
 ## Qué tiene
+- Protagonista: **Marcos «El Tiguere» Reyes** (gorra blanca, gafas oscuras y cadena de oro).
+- Tráiler de presentación con tomas por la isla, textos y música.
 - Ciudad con hoteles, torres de vidrio, casas de colores, playa con palmas y sombrillas, mar con olas, marina con yates y aeropuerto con techos de cana.
 - Ciclo de día y noche (las ventanas y los postes se encienden de noche).
 - Carros: Bugatta Veloce, Porsa Carrera 9T, Mustango GT500, Rango Royal, Ferrino Rosso, Lambora Toro, Aston Marlin, Tacona 4x4, taxis, sedanes, patrullas y patrullas SWAT. Se pueden robar. Concesionario con los deportivos.
@@ -23,6 +35,7 @@ Juego 3D de mundo abierto que corre en el navegador (Three.js). Es un juego orig
 - Avioneta que despega, vuela y aterriza.
 - Lanchas y motos acuáticas manejables en el muelle de la marina y en la playa, con olas y estela.
 - Personajes con articulaciones (rodillas, codos), hombres y mujeres, ropa variada.
+- Playa con bañistas: gente en traje de baño y bikini tomando sol en toallas o paseando por la orilla (huyen si hay tiros).
 - Calidad Ultra / Alta con resplandor de luces (bloom), sombras finas y faros del carro de noche.
 - Armas: puños, pistola, subfusil, escopeta y rifle, cada una con su modelo en la mano y rueda de armas para elegir. Armería para comprar armas, munición, chaleco y botiquín.
 - Peatones que esquivan carros y huyen de los tiros (algunos están armados y responden), tráfico con IA.

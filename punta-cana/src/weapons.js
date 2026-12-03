@@ -4,6 +4,7 @@ import { sfx } from './audio.js';
 import { tracer, muzzle, sparks, dust, blood } from './effects.js';
 import { noise, addCrime } from './combat.js';
 import { rand } from './util.js';
+import { netShot, netTargets } from './net.js';
 
 export const WEAPONS = [
   { id: 'fists', name: 'Puños', dmg: 18, range: 2.4, rate: 0.45, melee: true },
@@ -49,6 +50,7 @@ export function fireWeapon(player) {
   for (const p of G.peds) if (p.pos.distanceTo(player.pos) < w.range + 10) targets.push(p.root);
   for (const v of G.vehicles) if (v.pos.distanceTo(player.pos) < w.range + 10 && v !== player.vehicle) targets.push(v.root);
   for (const h of G.helis) if (!h.dead && h.pos.distanceTo(player.pos) < w.range + 60) targets.push(h.root);
+  netTargets(targets, player.pos, w.range);
   for (const t of targets) t.updateMatrixWorld(true);
   const camToPlayer = cam.position.distanceTo(player.pos) + 0.6;
   const n = w.pellets || 1;
@@ -68,9 +70,13 @@ export function fireWeapon(player) {
     }
     if (hit) endP.copy(hit.point); else endP.copy(origin).addScaledVector(dir, w.range + camToPlayer);
     if (k < 3) tracer(muzzlePos, endP);
+    if (k === 0) netShot(muzzlePos, endP, w.sound);
     if (!hit) continue;
     const e = hit.entity;
-    if (e && e.isPed) {
+    if (e && e.isRemote) {
+      const head = !e.ghost && e.pos && hit.point.y > e.pos.y + 1.55;
+      e.netHit(w.dmg * (head ? 2.5 : 1) * (e.pos ? 1 : 0.6));
+    } else if (e && e.isPed) {
       const head = hit.point.y > e.pos.y + 1.55;
       e.damage(w.dmg * (head ? 3 : 1), 'player', { x: dir.x, z: dir.z });
       blood(hit.point, head ? 16 : 8);

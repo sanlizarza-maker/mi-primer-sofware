@@ -16,7 +16,8 @@ const v3 = new THREE.Vector3();
 
 export class Player {
   constructor() {
-    this.m = makeHuman({ shirt: 0x1f9e89, pants: 0xe9dcc0, skin: 0x8d5524, hair: 0x111111, cap: 0xffffff });
+    // protagonista: Marcos «El Tiguere» Reyes
+    this.m = makeHuman({ shirt: 0x1f9e89, pants: 0xe9dcc0, skin: 0x8d5524, hair: 0x111111, cap: 0xffffff, female: false, shades: true, chain: true, shoe: 0xffffff });
     this.root = this.m.root; this.root.userData.entity = this;
     this.pos = new THREE.Vector3(LOC.spawn.x, 0, LOC.spawn.z);
     this.heading = LOC.spawn.h; this.vy = 0; this.onGround = true;
@@ -194,6 +195,7 @@ export class Player {
     const ml = Math.hypot(mx, mz);
     this.moving = ml > 0.01;
     const sprint = keys.ShiftLeft || keys.ShiftRight || stick > 0.92;
+    this.sprinting = sprint && this.moving;
     const speed = (this.aiming ? 2.6 : sprint ? 8.5 : 4.2) * (stick > 0.05 && stick < 0.92 ? Math.max(0.45, stick) : 1);
     if (this.moving) {
       mx /= ml; mz /= ml;

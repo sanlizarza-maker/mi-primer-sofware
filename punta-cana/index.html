@@ -104,6 +104,12 @@
   body.touch #bigmap { flex-direction: row; gap: 14px; }
   body.touch .mapbar { flex-direction: column; margin-top: 0; max-width: 24vw; font-size: 12px; }
   #arrow.gps div { color: #d65cff; }
+  .mp { margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.15); }
+  .mp h3 { margin: 0 0 8px; }
+  .mp input { background: rgba(0,0,0,.4); border: 2px solid rgba(255,255,255,.4); color: #fff; border-radius: 8px; padding: 8px 10px; font: 700 15px Inter, sans-serif; width: 150px; }
+  .mp .or { opacity: .7; margin: 0 4px; }
+  .mpbig { font-size: 26px; color: #ffd34d; letter-spacing: 3px; }
+  #pauseNet { margin-top: 14px; } .mpcode { font-size: 18px; } .mpcode b { color: #ffd34d; letter-spacing: 2px; } .mpnames { opacity: .8; margin: 4px 0 10px; }
   body.map-open #subtitle, body.map-open #big, body.map-open #hint, body.map-open #objective { opacity: 0 !important; }
   #bigmapc { width: min(88vh, 92vw); height: min(88vh, 92vw); border: 3px solid #000; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
 
@@ -219,7 +225,13 @@
     <div class="row">
       <button id="playBtn" class="btn" disabled>JUGAR</button>
       <button id="newBtn" class="btn sec">Nueva partida</button>
+      <button id="trailerBtn" class="btn sec">▶ Ver tráiler</button>
       <span id="continueInfo"></span>
+    </div>
+    <div class="mp">
+      <h3>👥 Multijugador con amigos</h3>
+      <div class="row"><input id="mpName" maxlength="14" placeholder="Tu nombre"><button id="mpHost" class="btn sec">Crear sala</button><span class="or">o</span><input id="mpCode" maxlength="4" placeholder="CÓDIGO" style="width:90px;text-transform:uppercase"><button id="mpJoin" class="btn sec">Unirme</button></div>
+      <div id="mpStatus" class="note"></div>
     </div>
     <div class="row q" style="margin-top:16px">Gráficos:
       <button data-q="ultra">Ultra</button><button data-q="alta">Alta</button><button data-q="media">Media</button><button data-q="baja">Baja (PC lenta)</button>
@@ -248,7 +260,7 @@
   </div>
 </div>
 
-<div id="pause" class="panel hidden"><div class="card"><h1>PAUSA</h1><button id="resumeBtn" class="btn">CONTINUAR</button><p class="note">Haz click para volver al juego.</p></div></div>
+<div id="pause" class="panel hidden"><div class="card"><h1>PAUSA</h1><button id="resumeBtn" class="btn">CONTINUAR</button><div id="pauseNet"></div><p class="note">Haz click para volver al juego.</p></div></div>
 
 <div id="shop" class="panel hidden"><div class="card">
   <h1>ARMERÍA</h1><p>Tu dinero: <b id="shopMoney" style="color:#7ee081"></b></p>

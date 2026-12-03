@@ -263,6 +263,7 @@ function flush(acc, opts = { shadow: true, hit: true }) {
 
 // ---------- Colocación de objetos ----------
 const palms = [], umbrellas = [], lamps = [];
+export const BEACH_UMBRELLAS = umbrellas;
 function addPalm(x, z, s = 1) {
   palms.push({ x, z, s: s * rr(0.8, 1.25), r: R() * 6.28 });
   addCircle(x, z, 0.45, 8);

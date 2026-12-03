@@ -5,6 +5,7 @@ import { WEAPONS } from './weapons.js';
 import { iconSvg } from './wheel.js';
 import { fmtMoney, clamp } from './util.js';
 import { sfx } from './audio.js';
+import { netBlips } from './net.js';
 
 const $ = (id) => document.getElementById(id);
 let mapCanvas = null, mm = null, el = {};
@@ -227,6 +228,7 @@ function blips() {
   for (const v of G.vehicles) if (v.ai && v.ai.mode === 'police' && !v.dead) out.push({ x: v.pos.x, z: v.pos.z, c: Math.floor(G.time * 4) % 2 ? '#ff2a2a' : '#2a6bff', s: 4 });
   for (const p of G.peds) if (p.type === 'gang' && !p.dead && p.mission) out.push({ x: p.pos.x, z: p.pos.z, c: '#ff3b3b', s: 4 });
   if (G.mission && G.mission.blips) for (const b of G.mission.blips()) out.push(b);
+  netBlips(out);
   return out;
 }
 

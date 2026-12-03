@@ -126,3 +126,47 @@ export function setWaves(v) {
   waveGain.gain.setTargetAtTime(muted ? 0 : v * 0.25, ctx.currentTime, 0.5);
 }
 export function toggleMute() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.45; return muted; }
+
+// Música del tráiler: sintetizador sencillo (acordes + bajo + batería) programado de una vez.
+// Devuelve una función para cortarla (por si el jugador salta el tráiler).
+export function trailerMusic(len = 30) {
+  if (!ctx) return () => {};
+  const out = ctx.createGain(); out.gain.value = 0.9; out.connect(master);
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; lp.connect(out);
+  const t0 = ctx.currentTime + 0.05, beat = 60 / 96;
+  const note = (f, start, dur, vol, type, dest = lp, slide = 0) => {
+    const t = t0 + start, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, f * slide), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.08, dur * 0.3));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05);
+  };
+  const noise = (start, dur, freq, vol) => {
+    const t = t0 + start, s = ctx.createBufferSource(); s.buffer = noiseBuf;
+    const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = freq;
+    const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(out); s.start(t); s.stop(t + dur + 0.05);
+  };
+  // La menor – Fa – Do – Sol
+  const chords = [[220, 261.6, 329.6], [174.6, 220, 261.6], [130.8, 196, 261.6], [196, 246.9, 293.7]];
+  const roots = [55, 43.65, 65.4, 49];
+  const bars = Math.ceil(len / (beat * 4));
+  for (let b = 0; b < bars; b++) {
+    const s = b * beat * 4, c = chords[b % 4];
+    for (const f of c) { note(f, s, beat * 4, 0.05, 'sawtooth'); note(f * 1.005, s, beat * 4, 0.03, 'sawtooth'); }
+    if (b >= 1) for (let i = 0; i < 8; i++) note(roots[b % 4] * (i % 2 ? 2 : 1), s + i * beat / 2, beat * 0.45, 0.22, 'square');
+    if (b >= 2) for (let i = 0; i < 4; i++) {
+      note(120, s + i * beat, 0.2, 0.6, 'sine', out, 0.3);
+      if (i % 2) noise(s + i * beat, 0.16, 1800, 0.25);
+      noise(s + i * beat + beat / 2, 0.04, 7000, 0.12);
+    }
+    // melodía en los compases centrales
+    if (b >= 4 && b < bars - 1) {
+      const mel = [659.3, 587.3, 523.3, 587.3, 659.3, 784, 659.3, 523.3];
+      for (let i = 0; i < 4; i++) note(mel[(b * 4 + i) % 8], s + i * beat, beat * 0.9, 0.06, 'triangle');
+    }
+  }
+  note(55, bars * beat * 4, 3, 0.4, 'sawtooth', out, 0.5);
+  return () => { const t = ctx.currentTime; out.gain.setValueAtTime(out.gain.value, t); out.gain.linearRampToValueAtTime(0.0001, t + 0.4); setTimeout(() => out.disconnect(), 600); };
+}

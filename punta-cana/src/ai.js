@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { G } from './state.js';
 import { makeHuman, animateHuman, sirenRed, sirenBlue, makeHeliModel } from './models.js';
 import { Vehicle, circles } from './vehicles.js';
-import { ROADS, SIDEWALKS, GMIN, GMAX, groundHeight, parkingSpots, LOC, lightState, BEACH_X } from './world.js';
+import { ROADS, SIDEWALKS, GMIN, GMAX, groundHeight, parkingSpots, LOC, lightState, BEACH_X, BEACH_UMBRELLAS, PIER } from './world.js';
 import { resolveCircle, lineOfSight, pointInside } from './collision.js';
 import { rand, pick, clamp, wrapAngle } from './util.js';
 import { blood, muzzle, tracer, decal } from './effects.js';
@@ -20,7 +20,9 @@ export class Ped {
   constructor(x, z, opts = {}) {
     this.isPed = true;
     this.type = opts.type || 'civ';
-    const look = this.type === 'gang' ? { shirt: 0x8b0000, pants: 0x111111, cap: 0x111111 } : this.type === 'cop' ? { shirt: 0x1b3a6b, pants: 0x0d1b2a, cap: 0x0d1b2a } : {};
+    this.beach = !!opts.beach;
+    const fem = Math.random() < 0.55;
+    const look = this.beach ? { swim: fem ? 'f' : 'm', female: fem } : this.type === 'gang' ? { shirt: 0x8b0000, pants: 0x111111, cap: 0x111111 } : this.type === 'cop' ? { shirt: 0x1b3a6b, pants: 0x0d1b2a, cap: 0x0d1b2a } : {};
     this.m = makeHuman(look); this.root = this.m.root; this.root.userData.entity = this;
     this.pos = new THREE.Vector3(x, groundHeight(x, z), z);
     this.heading = 0; this.vy = 0;
@@ -33,7 +35,7 @@ export class Ped {
   reset(opts = {}) {
     this.dead = false; this.fly = null; this.deadTime = 0; this.needRespawn = false; this.alert = false;
     this.hp = opts.hp || (this.type === 'gang' ? 90 : this.type === 'cop' ? 100 : 60);
-    this.state = this.type === 'gang' ? 'enemy' : 'walk';
+    this.state = this.type === 'gang' ? 'enemy' : this.beach ? (opts.sun ? 'sun' : 'stroll') : 'walk';
     this.timer = 0; this.shootCD = rand(0.8, 2);
     this.root.rotation.set(0, 0, 0);
     this.m.gun.visible = this.type !== 'civ';
@@ -45,7 +47,7 @@ export class Ped {
     if (this.hp <= 0) { this.die(src, dir, explosive); return; }
     if (this.type === 'civ') {
       // algunos ciudadanos sacan un arma y se defienden
-      if (src === 'player' && !this.clerk && Math.random() < 0.3) { this.type = 'gang'; this.state = 'enemy'; this.alert = true; this.m.gun.visible = true; this.armed = true; }
+      if (src === 'player' && !this.clerk && !this.beach && Math.random() < 0.3) { this.type = 'gang'; this.state = 'enemy'; this.alert = true; this.m.gun.visible = true; this.armed = true; }
       else this.startFlee(src === 'player' ? G.player.getPos() : this.pos);
     } else this.alert = true;
     if (src === 'player' && this.type === 'cop') addCrime(1);
@@ -99,6 +101,7 @@ export class Ped {
   startFlee(from) {
     if (this.type !== 'civ' || this.dead) return;
     this.state = 'flee'; this.timer = rand(6, 10); this.fleeFrom = { x: from.x, z: from.z };
+    this.root.rotation.set(0, this.heading, 0);
   }
   update(dt) {
     if (this.dead) {
@@ -125,6 +128,25 @@ export class Ped {
       this.pos.x += this.dodgeX * 7 * dt; this.pos.z += this.dodgeZ * 7 * dt;
       resolveCircle(this.pos, 0.35, 0.5); amp = 1.1;
     } else if (this.state === 'walk') this.walk(dt);
+    else if (this.state === 'sun') {
+      // tomando sol en la toalla
+      if (this.heard()) this.startFlee(this.heard());
+      else {
+        this.pos.y = groundHeight(this.pos.x, this.pos.z);
+        this.root.position.set(this.pos.x, this.pos.y + 0.16, this.pos.z);
+        this.root.rotation.set(-Math.PI / 2, this.heading, 0, 'YXZ');
+        animateHuman(this.m, 0, 0, false);
+        this.m.armL.rotation.x = this.m.armR.rotation.x = this.sunArms;
+        this.m.foreL.rotation.x = this.m.foreR.rotation.x = this.sunArms ? -1.2 : 0;
+        return;
+      }
+    } else if (this.state === 'stroll') {
+      // paseo por la orilla, ida y vuelta
+      this.pos.x = this.line; this.pos.z += this.dir * this.speed * 0.8 * dt;
+      if (Math.abs(this.pos.z - this.z0) > 70) this.dir = Math.sign(this.z0 - this.pos.z);
+      this.heading = this.dir > 0 ? 0 : Math.PI;
+      const h = this.heard(); if (h) this.startFlee(h);
+    }
     else if (this.state === 'flee') {
       this.timer -= dt;
       const dx = this.pos.x - this.fleeFrom.x, dz = this.pos.z - this.fleeFrom.z, l = Math.hypot(dx, dz) || 1;
@@ -147,6 +169,10 @@ export class Ped {
     this.root.rotation.y = this.heading;
     animateHuman(this.m, this.phase, moved > 0.001 ? amp : 0, aim);
     if (this.dance && this.state === 'idle') danceAnim(this, G.time * 1.04 + this.phase);
+  }
+  heard() {
+    for (const n of G.noises) if (G.time - n.t < 0.5 && Math.hypot(n.x - this.pos.x, n.z - this.pos.z) < n.r) return n;
+    return null;
   }
   walk(dt) {
     const prev = this.axis === 'z' ? this.pos.z : this.pos.x;
@@ -220,6 +246,7 @@ export class Ped {
   }
   remove() {
     G.scene.remove(this.root); this.removed = true;
+    if (this.towel) G.scene.remove(this.towel);
     if (this.m.dispose) this.m.dispose();
     const i = G.peds.indexOf(this); if (i >= 0) G.peds.splice(i, 1);
   }
@@ -423,6 +450,66 @@ export function raceCtrl(v, dt) {
 
 // ================= ACTUALIZACIÓN GENERAL =================
 let pedT = 0, trafT = 0, polT = 0;
+// ---------- gente en la playa (bañistas) ----------
+const BEACH_TARGET = 14;
+const towelGeo = new THREE.PlaneGeometry(0.95, 1.9);
+const TOWEL_COLS = [0xff5d8f, 0x3a86ff, 0xffd60a, 0x2ec4b6, 0xffffff, 0xff9f1c, 0x9b5de5];
+const towelMats = TOWEL_COLS.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 }));
+function spawnBeachPed(pz, minD, maxD) {
+  const P = G.player.getPos();
+  for (let t = 0; t < 12; t++) {
+    const z = pz + rand(-maxD, maxD);
+    if (Math.abs(z - PIER.z) < 12 || Math.abs(z) > 670) continue;
+    const sun = Math.random() < 0.55;
+    let x, heading = 0;
+    if (sun) {
+      const near = BEACH_UMBRELLAS.filter((u) => Math.abs(u.z - z) < 8);
+      const u = near.length ? pick(near) : null;
+      x = u ? u.x + rand(-1, 1) * 0.6 + (Math.random() < 0.5 ? 2.2 : -2.2) : rand(452, 484);
+      heading = Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2;
+    } else x = rand(474, 488);
+    const zz = sun && BEACH_UMBRELLAS.length ? z + rand(-1.5, 1.5) : z;
+    const d = Math.hypot(x - P.x, zz - P.z);
+    if (d < minD || d > maxD) continue;
+    return makeBeachPed(x, zz, sun, heading);
+  }
+  return null;
+}
+function makeBeachPed(x, zz, sun, heading) {
+  const p = new Ped(x, zz, { beach: true, sun, line: x });
+  p.z0 = zz; p.heading = heading; p.speed = rand(0.9, 1.3); p.sunArms = Math.random() < 0.4 ? -2.9 : 0;
+  if (sun) {
+    const tw = new THREE.Mesh(towelGeo, pick(towelMats));
+    tw.rotation.set(-Math.PI / 2, heading, 0, 'YXZ'); tw.position.set(x, groundHeight(x, zz) + 0.03, zz); tw.receiveShadow = true;
+    // la toalla queda debajo del cuerpo (la cabeza apunta hacia -sin(heading))
+    tw.position.x -= Math.sin(heading) * 0.85;
+    G.scene.add(tw); p.towel = tw;
+  }
+  return p;
+}
+// coloca bañistas en un tramo concreto (para el tráiler)
+export function stageBeach([z0, z1]) {
+  for (const p of G.peds.filter((q) => q.beach && q.pos.z > z0 - 10 && q.pos.z < z1 + 10)) p.remove();
+  for (let z = z0; z < z1; z += rand(5, 8)) {
+    const sun = Math.random() < 0.6, x = sun ? rand(458, 470) : rand(474, 482);
+    makeBeachPed(x, z, sun, Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2);
+  }
+}
+let beachT = 0;
+function updateBeach(dt, pp) {
+  beachT -= dt;
+  const nearBeach = pp.x > 300;
+  let n = 0;
+  for (let i = G.peds.length - 1; i >= 0; i--) {
+    const p = G.peds[i];
+    if (!p.beach) continue;
+    const d = Math.hypot(p.pos.x - pp.x, p.pos.z - pp.z);
+    if (d > 210 || (p.needRespawn && d > 50) || (p.dead && p.deadTime > 40 && d > 30)) { p.remove(); continue; }
+    n++;
+  }
+  if (nearBeach && beachT <= 0 && n < BEACH_TARGET) { beachT = 0.25; spawnBeachPed(pp.z, n < 4 ? 20 : 60, 150); }
+}
+
 export function initAI() {
   G.spawnFleeingDriver = spawnFleeingDriver;
   const P = G.player;
@@ -449,7 +536,7 @@ export function updateAI(dt) {
     const d = Math.hypot(p.pos.x - pp.x, p.pos.z - pp.z);
     p.root.visible = d < 170 || !!p.mission;
     if (d < 260 || p.mission) p.update(dt);
-    if (p.mission) continue;
+    if (p.mission || p.beach) continue;
     const recycle = d > 250 || (p.needRespawn && d > 50) || (p.dead && p.deadTime > 40 && d > 30) || (p.dead && p.deadTime > 90);
     if (recycle) {
       if (p.type !== 'civ') { p.remove(); continue; }
@@ -460,7 +547,8 @@ export function updateAI(dt) {
     }
   }
   pedT -= dt;
-  const civs = G.peds.filter((p) => p.type === 'civ' && !p.mission).length;
+  updateBeach(dt, pp);
+  const civs = G.peds.filter((p) => p.type === 'civ' && !p.mission && !p.beach).length;
   if (pedT <= 0 && civs < CIV_TARGET) {
     pedT = 0.5;
     const s = sidewalkSpawn(pp.x, pp.z, 80, 200);

@@ -1,5 +1,7 @@
+import { NET, hostRoom, joinRoom, leaveRoom, updateNet, goToFriend } from './net.js';
 import { updateInteriors } from './interiors.js';
 import { initWheel, updateWheel } from './wheel.js';
+import { playTrailer, updateTrailer } from './trailer.js';
 import * as THREE from 'three';
 import { G } from './state.js';
 import { initInput, endFrame, wasPressed, clearInput, keys, mouse } from './input.js';
@@ -229,8 +231,9 @@ function loop() {
   requestAnimationFrame(loop);
   clock.update(); const dt = Math.min(clock.getDelta(), 0.05);
   if (G.mapOpen && (wasPressed('KeyM') || wasPressed('Escape'))) closeMap();
-  const ts = updateWheel(dt);
-  if (G.started && !G.paused && !G.uiOpen) step(dt * ts);
+  const ts = G.inTrailer ? 0 : updateWheel(dt);
+  if (G.inTrailer) updateTrailer(dt);
+  else if (G.started && !G.paused && !G.uiOpen) step(dt * ts);
   else if (G.started) { G.player.updateCamera(0); }
   const focus = G.player.vehicle ? G.player.vehicle.pos : G.player.pos;
   env.update(G.hour, focus, G.time);
@@ -251,6 +254,7 @@ function step(dt) {
   if (wasPressed('KeyN')) { const m = toggleMute(); HUD.hint(m ? 'Sonido apagado' : 'Sonido encendido'); hintT = 1.5; }
   if (wasPressed('KeyT')) { G.hour = (G.hour + 3) % 24; }
   P.update(dt);
+  updateNet(dt);
   updateAI(dt);
   vehicleInteractions(dt);
   updateEffects(dt);
@@ -286,23 +290,55 @@ function step(dt) {
 // ---------- Menú / pausa ----------
 function startGame() {
   initAudio();
-  document.body.classList.add('playing');
   if (G.touch) {
-    resetTouch();
     try { const el = document.documentElement; const r = el.requestFullscreen && el.requestFullscreen({ navigationUI: 'hide' }); if (r && r.then) r.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}); } catch { /* */ }
   }
+  $('menu').classList.add('hidden');
+  // la primera vez se ve el tráiler antes de empezar
+  let seen = false; try { seen = !!localStorage.getItem('pcTrailer'); } catch { /* */ }
+  if (navigator.webdriver && !new URLSearchParams(location.search).has('trailer')) seen = true; // pruebas automáticas
+  if (!G.started && !seen) {
+    try { localStorage.setItem('pcTrailer', '1'); } catch { /* */ }
+    playTrailer(beginPlay);
+    return;
+  }
+  beginPlay();
+}
+function beginPlay() {
+  document.body.classList.add('playing');
+  if (G.touch) resetTouch();
   $('menu').classList.add('hidden');
   $('hud').classList.remove('hidden');
   if (!G.started) {
     G.started = true;
     HUD.big('PUNTA CANA', '#ffd34d', 4, 'Calle y Playa');
-    if (G.progress === 0) HUD.say('Ve a la marca <b style="color:#ffd34d">amarilla</b> frente a la casa para empezar la historia. ' + (G.touch ? 'Toca <b>MAPA</b> para ver el mapa.' : 'Pulsa <b>M</b> para ver el mapa.'), 7);
+    if (G.progress === 0) HUD.say('Eres <b style="color:#ffd34d">Marcos «El Tiguere» Reyes</b>. Ve a la marca <b style="color:#ffd34d">amarilla</b> frente a la casa para empezar la historia. ' + (G.touch ? 'Toca <b>MAPA</b> para ver el mapa.' : 'Pulsa <b>M</b> para ver el mapa.'), 7);
   }
   G.paused = false;
   $('pause').classList.add('hidden');
   lockPointer();
 }
-G.pauseGame = () => { if (!G.started || G.uiOpen) return; G.paused = true; $('pause').classList.remove('hidden'); clearInput(); resetTouch(); };
+G.pauseGame = () => { if (!G.started || G.uiOpen) return; G.paused = true; $('pause').classList.remove('hidden'); clearInput(); resetTouch(); renderNetPause(); };
+// ---------- multijugador: menú y pausa ----------
+function renderNetPause() {
+  const box = $('pauseNet');
+  if (!NET.on) { box.innerHTML = ''; return; }
+  const names = [NET.name + ' (tú)'].concat([...NET.remotes.values()].map((r) => r.name));
+  box.innerHTML = `<div class="mpcode">Sala <b>${NET.code}</b> · ${names.length} jugador${names.length > 1 ? 'es' : ''}</div><div class="mpnames">${names.map((n) => n.replace(/[<>&]/g, '')).join(' · ')}</div>
+    <div class="row"><button id="mpGo" class="btn sec">Ir con mis amigos</button><button id="mpCopy" class="btn sec">Copiar invitación</button><button id="mpLeave" class="btn sec">Salir de la sala</button></div>`;
+  $('mpGo').onclick = () => { if (goToFriend()) startGame(); else $('mpGo').textContent = 'Todavía no hay nadie'; };
+  $('mpCopy').onclick = () => { const url = location.origin + location.pathname + '?sala=' + NET.code; navigator.clipboard && navigator.clipboard.writeText(url).then(() => { $('mpCopy').textContent = '¡Copiado!'; }, () => { $('mpCopy').textContent = url; }); };
+  $('mpLeave').onclick = () => { leaveRoom(); renderNetPause(); };
+}
+function initNetMenu() {
+  const q = new URLSearchParams(location.search);
+  try { $('mpName').value = localStorage.getItem('pcName') || ''; } catch { /* */ }
+  if (q.get('sala')) $('mpCode').value = q.get('sala').toUpperCase().slice(0, 4);
+  const name = () => { const n = $('mpName').value.trim() || 'Jugador'; try { localStorage.setItem('pcName', n); } catch { /* */ } return n; };
+  G.onNetStatus = (s) => { $('mpStatus').textContent = s; if (NET.on && NET.host) $('mpStatus').innerHTML = `Sala creada. Código: <b class="mpbig">${NET.code}</b> — dáselo a tus amigos y dale a JUGAR`; };
+  $('mpHost').onclick = () => hostRoom(name());
+  $('mpJoin').onclick = () => joinRoom(name(), $('mpCode').value);
+}
 document.addEventListener('pointerlockerror', () => { mouse.free = true; });
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
@@ -346,7 +382,9 @@ function init() {
   $('playBtn').disabled = false;
   $('playBtn').onclick = startGame;
   $('resumeBtn').onclick = startGame;
+  $('trailerBtn').onclick = () => { initAudio(); $('menu').classList.add('hidden'); playTrailer(() => { $('menu').classList.remove('hidden'); }); };
   $('shopClose').onclick = closeShop;
+  initNetMenu();
   $('newBtn').onclick = () => {
     const b = $('newBtn');
     if (b.dataset.sure) { try { localStorage.removeItem(SAVE_KEY); } catch { /* */ } location.reload(); }
@@ -357,7 +395,7 @@ function init() {
     b.onclick = () => { try { localStorage.setItem('pcQuality', b.dataset.q); } catch { /* */ } location.reload(); };
   });
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && G.uiOpen && !G.mapOpen) closeShop(); });
-  window.__G = G;
+  window.__G = G; G.__net = NET;
   window.__step = (dt, n) => { for (let i = 0; i < n; i++) { step(dt); endFrame(); } };
 }
 
