@@ -564,3 +564,37 @@ export function animateHuman(m, phase, amp, aiming) {
   m.torso.rotation.y = s * 0.12;
   m.torso.position.y = 0.95 + Math.abs(Math.cos(phase)) * amp * 0.04;
 }
+
+// Armas en la mano del jugador. Marco del antebrazo: el cañón apunta a -Y y la parte de arriba del arma a +Z.
+// muzzle = distancia de la boca del cañón (para colocar el fogonazo).
+const gunMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.55 });
+export function makeGunModels() {
+  const B = 0x1b1c1f, D = 0x2c2e33, W = 0x6e4022, A = 0x8a8f99;
+  const bx = (c, w, l, h, y, z, rx = 0) => piece(G_.box(), c, 0, y, z, w, l, h, rx);
+  const cy = (c, r, l, y, z) => piece(new THREE.CylinderGeometry(r, r, l, 8), c, 0, y, z);
+  const defs = {
+    pistol: { muzzle: 0.47, parts: [
+      bx(D, 0.034, 0.21, 0.048, -0.35, 0.045), bx(B, 0.03, 0.17, 0.03, -0.34, 0.012),
+      bx(B, 0.03, 0.05, 0.11, -0.275, -0.02, -0.25), bx(A, 0.012, 0.02, 0.012, -0.44, 0.075)] },
+    smg: { muzzle: 0.62, parts: [
+      bx(D, 0.045, 0.3, 0.07, -0.37, 0.045), cy(B, 0.012, 0.12, -0.57, 0.05),
+      bx(B, 0.032, 0.05, 0.16, -0.38, -0.06, 0.12), bx(B, 0.03, 0.05, 0.1, -0.27, -0.02, -0.25),
+      bx(B, 0.02, 0.14, 0.02, -0.17, 0.05), bx(B, 0.03, 0.03, 0.07, -0.11, 0.03), bx(A, 0.02, 0.06, 0.02, -0.36, 0.09)] },
+    shotgun: { muzzle: 0.86, parts: [
+      cy(B, 0.019, 0.62, -0.52, 0.06), cy(B, 0.015, 0.5, -0.5, 0.025), bx(W, 0.044, 0.15, 0.05, -0.55, 0.02),
+      bx(D, 0.048, 0.16, 0.07, -0.25, 0.045), bx(W, 0.04, 0.05, 0.1, -0.22, -0.02, -0.3),
+      bx(W, 0.046, 0.26, 0.075, -0.06, 0.02, 0.12)] },
+    rifle: { muzzle: 0.82, parts: [
+      bx(D, 0.05, 0.36, 0.08, -0.36, 0.045), bx(B, 0.046, 0.18, 0.062, -0.6, 0.045), cy(B, 0.012, 0.14, -0.75, 0.05),
+      bx(B, 0.035, 0.06, 0.17, -0.42, -0.07, 0.3), bx(B, 0.032, 0.05, 0.1, -0.27, -0.02, -0.25),
+      bx(D, 0.04, 0.24, 0.07, -0.06, 0.03), bx(B, 0.04, 0.05, 0.12, 0.05, -0.0),
+      bx(A, 0.028, 0.1, 0.035, -0.36, 0.105), bx(B, 0.008, 0.008, 0.04, -0.66, 0.09)] },
+  };
+  const out = {};
+  for (const k in defs) {
+    const mesh = new THREE.Mesh(mergeGeometries(defs[k].parts), gunMat);
+    mesh.castShadow = true; mesh.visible = false; mesh.raycast = () => {};
+    out[k] = { mesh, muzzle: defs[k].muzzle };
+  }
+  return out;
+}

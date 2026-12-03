@@ -18,17 +18,17 @@ Juego 3D de mundo abierto que corre en el navegador (Three.js). Es un juego orig
 - Lanchas y motos acuáticas manejables en el muelle de la marina y en la playa, con olas y estela.
 - Personajes con articulaciones (rodillas, codos), hombres y mujeres, ropa variada.
 - Calidad Ultra / Alta con resplandor de luces (bloom), sombras finas y faros del carro de noche.
-- Armas: puños, pistola, subfusil, escopeta y rifle. Armería para comprar armas, munición, chaleco y botiquín.
+- Armas: puños, pistola, subfusil, escopeta y rifle, cada una con su modelo en la mano y rueda de armas para elegir. Armería para comprar armas, munición, chaleco y botiquín.
 - Peatones que esquivan carros y huyen de los tiros (algunos están armados y responden), tráfico con IA.
 - Policía más difícil: 5 estrellas, cortan el paso y hacen maniobra PIT, te buscan donde te vieron por última vez, barricadas (3+ estrellas), helicóptero que dispara (4+ estrellas, se puede derribar), patrullas SWAT y lanchas policiales en el mar.
 - 8 misiones de historia (incluye el golpe al banco, la cacería de El Pinto y sobrevivir a 5 estrellas), dinero, guardado automático en el navegador.
 
 ## Controles
-- **A pie:** WASD, Shift correr, Espacio saltar, click izq. disparar, click der. apuntar, 1-5 / rueda armas, R recargar, F subir/bajar, G robar (en una marca verde).
+- **A pie:** WASD, Shift correr, Espacio saltar, click izq. disparar, click der. apuntar, **mantén Tab = rueda de armas** (mueve el ratón hacia el arma y suelta; el juego va en cámara lenta), 1-5 / rueda del ratón / Q-E cambiar rápido, R recargar, F subir/bajar, G robar (en una marca verde).
 - **Carro:** W/S acelerar/frenar, A/D girar, Espacio freno de mano, Shift nitro, H bocina.
 - **Avioneta:** W/S motor, ↑/↓ nariz, A/D inclinar, Q/E timón, Espacio frenos.
 - **Bote / moto acuática:** igual que el carro. Solo te puedes bajar cerca del muelle o de la orilla.
-- **Celular (pantalla táctil):** teléfono horizontal. Lado izquierdo = joystick para moverte, arrastrar en el lado derecho = mirar, botones en pantalla según el modo (a pie, carro, bote, avioneta).
+- **Celular (pantalla táctil):** teléfono horizontal. Lado izquierdo = joystick para moverte, arrastrar en el lado derecho = mirar, botones en pantalla según el modo (a pie, carro, bote, avioneta). Toca ⇄ para la siguiente arma o mantenlo y arrastra para abrir la rueda de armas.
 - **Otros:** M mapa, T adelantar la hora, N silenciar, Esc pausa.
 
 ## Desarrollo

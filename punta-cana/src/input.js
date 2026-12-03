@@ -29,5 +29,6 @@ export function initInput(canvas) {
 export const axes = { x: 0, y: 0 };
 export function virtualKey(code, down) { if (down && !keys[code]) pressed.add(code); keys[code] = down; }
 export const wasPressed = (code) => pressed.has(code);
+export const consume = (code) => pressed.delete(code);
 export function endFrame() { pressed.clear(); mouse.dx = 0; mouse.dy = 0; mouse.wheel = 0; }
 export function clearInput() { for (const k in keys) keys[k] = false; mouse.left = mouse.right = false; pressed.clear(); axes.x = axes.y = 0; }

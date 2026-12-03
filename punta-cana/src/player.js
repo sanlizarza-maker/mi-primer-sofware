@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { G } from './state.js';
 import { keys, mouse, wasPressed, axes } from './input.js';
-import { makeHuman, animateHuman } from './models.js';
+import { makeHuman, animateHuman, makeGunModels } from './models.js';
 import { groundHeight, BOUNDS, PIER, onPier, LOC } from './world.js';
 import { resolveCircle, pointInside } from './collision.js';
 import { clamp, wrapAngle, lerp } from './util.js';
@@ -28,6 +28,10 @@ export class Player {
     this.phase = 0; this.aiming = false; this.moving = false;
     this.camPos = new THREE.Vector3();
     this.hurtT = 0;
+    // modelo distinto para cada arma; m.gun queda invisible y marca la boca del cañón
+    this.guns = makeGunModels();
+    for (const k in this.guns) this.m.foreR.add(this.guns[k].mesh);
+    this.swapT = 0;
     G.scene.add(this.root);
   }
   getPos() { return this.vehicle ? this.vehicle.pos : this.pos; }
@@ -244,8 +248,11 @@ export class Player {
     animateHuman(this.m, this.phase, this.moving ? (sprint ? 0.9 : 0.6) : 0, (this.aiming || this.shootT > 0) && !w.melee);
     if (!this.moving) { this.m.legL.rotation.x *= 0.8; this.m.legR.rotation.x *= 0.8; }
     if (this.punchT > 0) this.m.armR.rotation.x = -Math.PI / 2 * Math.sin((this.punchT / 0.25) * Math.PI);
-    this.m.gun.visible = !w.melee;
-    this.m.gun.scale.set(w.id === 'pistol' ? 0.06 : 0.08, w.id === 'pistol' ? 0.24 : 0.55, 0.11);
+    this.m.gun.visible = false;
+    for (const k in this.guns) this.guns[k].mesh.visible = k === w.id;
+    if (this.guns[w.id]) this.m.gun.position.set(0, -this.guns[w.id].muzzle, 0.05);
+    // animación corta al cambiar de arma: baja y sube el brazo
+    if (this.swapT > 0) { this.swapT -= dt; this.m.armR.rotation.x = -0.4 - Math.sin((this.swapT / 0.35) * Math.PI) * 0.9; }
   }
 
   startReload() {
@@ -253,7 +260,7 @@ export class Player {
     if (w.melee || this.reload > 0 || this.ammo[this.weapon] <= 0 || this.clip[this.weapon] >= w.clip) return;
     this.reload = 1.3; sfx('reload', 0.6);
   }
-  selectWeapon(i) { if (this.owned[i] && i !== this.weapon) { this.weapon = i; this.reload = 0; this.cool = 0.25; } }
+  selectWeapon(i) { if (this.owned[i] && i !== this.weapon) { this.weapon = i; this.reload = 0; this.cool = 0.3; this.swapT = 0.35; G.weaponFlash = 1.6; } }
   cycleWeapon(d) {
     for (let k = 1; k <= 5; k++) {
       const i = (this.weapon + d * k + 50) % 5;

@@ -2,6 +2,7 @@ import { G } from './state.js';
 import { ROADS, RH, GMIN, GMAX, RUNWAY, PIER, LOC, BEACH_X, ROB_SITES } from './world.js';
 import { colliders } from './collision.js';
 import { WEAPONS } from './weapons.js';
+import { iconSvg } from './wheel.js';
 import { fmtMoney, clamp } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -76,6 +77,8 @@ export const HUD = {
     el.stars.innerHTML = st;
     const w = WEAPONS[P.weapon];
     el.wname.textContent = w.name;
+    if (el.wiconId !== w.id) { el.wiconId = w.id; document.getElementById('wicon').innerHTML = iconSvg(w.id); }
+    if (G.weaponFlash > 0) { G.weaponFlash -= 1 / 60; document.getElementById('weapon').classList.toggle('flash', G.weaponFlash > 1.3); }
     el.wammo.textContent = w.melee ? '' : P.reload > 0 ? 'Recargando…' : `${P.clip[P.weapon]} / ${P.ammo[P.weapon]}`;
     const h = Math.floor(G.hour), m = Math.floor((G.hour % 1) * 60);
     el.clock.textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;

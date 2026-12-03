@@ -1,3 +1,4 @@
+import { initWheel, updateWheel } from './wheel.js';
 import * as THREE from 'three';
 import { G } from './state.js';
 import { initInput, endFrame, wasPressed, clearInput, keys, mouse } from './input.js';
@@ -9,7 +10,7 @@ import { Player } from './player.js';
 import { initAI, updateAI, setPoliceHooks } from './ai.js';
 import { vehicleInteractions } from './vehicles.js';
 import { HUD } from './hud.js';
-import { initMissions, updateMissions, failMission } from './missions.js';
+import { initMissions, updateMissions, failMission, MISSION_COUNT } from './missions.js';
 import { initAudio, setEngine, setWaves, sfx, toggleMute, setSkid } from './audio.js';
 import { WEAPONS } from './weapons.js';
 import { setWanted } from './combat.js';
@@ -212,7 +213,8 @@ function handleDeath(dt) {
 function loop() {
   requestAnimationFrame(loop);
   clock.update(); const dt = Math.min(clock.getDelta(), 0.05);
-  if (G.started && !G.paused && !G.uiOpen) step(dt);
+  const ts = updateWheel(dt);
+  if (G.started && !G.paused && !G.uiOpen) step(dt * ts);
   else if (G.started) { G.player.updateCamera(0); }
   const focus = G.player.vehicle ? G.player.vehicle.pos : G.player.pos;
   env.update(G.hour, focus, G.time);
@@ -313,12 +315,12 @@ function init() {
     if (save.ammo) G.player.ammo = save.ammo;
     if (save.clip) G.player.clip = save.clip;
     if (typeof save.hour === 'number') G.hour = save.hour;
-    $('continueInfo').textContent = `Partida guardada: ${fmtMoney(G.money)} · Misión ${Math.min(G.progress + 1, 5)} de 5`;
+    $('continueInfo').textContent = `Partida guardada: ${fmtMoney(G.money)} · Misión ${Math.min(G.progress + 1, MISSION_COUNT)} de ${MISSION_COUNT}`;
   }
   G.player.camYaw = G.player.heading;
   initAI();
   initMissions();
-  initRobbery();
+  initRobbery(); initWheel();
   setPoliceHooks((t) => HUD.big(t, '#ffd34d', 2.5), (p) => fire({ x: p.x, y: p.y, z: p.z }, 1.5));
   clock = new THREE.Timer(); clock.connect && clock.connect(document);
   G.player.updateCamera(0.016);

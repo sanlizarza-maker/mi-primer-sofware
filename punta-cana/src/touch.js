@@ -6,6 +6,7 @@ const LOOK_GAIN = 2.4;
 let layer, stick, knob, mode = '';
 let stickId = null, stickX = 0, stickY = 0;
 const lookIds = new Map();
+let wheelTouch = null, wheelTimer = 0;
 
 export function isTouchDevice() {
   return (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints || 0) > 0 && 'ontouchstart' in window;
@@ -16,7 +17,7 @@ const BTNS = [
   ['fire', '🔫', 'foot', 'fire'],
   ['aim', '◎', 'foot', 'aim'],
   ['jump', '⤒', 'foot', 'Space'],
-  ['wpn', '⇄', 'foot', 'KeyE'],
+  ['wpn', '⇄', 'foot', 'wheel'],
   ['reload', 'R', 'foot', 'KeyR'],
   ['enter', 'SUBIR', 'foot', 'KeyF'],
   ['exit', 'BAJAR', 'car plane boat', 'KeyF'],
@@ -48,14 +49,39 @@ export function initTouch() {
       if (act === 'fire') { mouse.left = true; virtualKey('Mouse0', true); }
       else if (act === 'aim') { mouse.right = !mouse.right; b.classList.toggle('lock', mouse.right); }
       else if (act === 'pause') { G.pauseGame && G.pauseGame(); }
+      else if (act === 'wheel') {
+        // toque corto = siguiente arma; mantener = rueda de armas (arrastra y suelta)
+        const t = e.changedTouches[0];
+        wheelTouch = { id: t.identifier, x: t.clientX, y: t.clientY, t0: e.timeStamp, moved: false };
+        clearTimeout(wheelTimer);
+        wheelTimer = setTimeout(() => { if (wheelTouch && G.wheel) { G.wheel.tx = G.wheel.ty = 0; G.wheel.touchHold = true; } }, 220);
+      }
       else virtualKey(act, true);
     };
     const up = (e) => {
       e.preventDefault(); e.stopPropagation();
       b.classList.remove('on');
       if (act === 'fire') { mouse.left = false; virtualKey('Mouse0', false); }
+      else if (act === 'wheel') {
+        clearTimeout(wheelTimer);
+        // toque rápido sin arrastrar = siguiente arma (aunque el celular vaya lento y la rueda ya se haya abierto)
+        const tap = wheelTouch && !wheelTouch.moved && e.timeStamp - wheelTouch.t0 < 350;
+        if (G.wheel && G.wheel.touchHold) { if (tap) G.wheel.tx = G.wheel.ty = 0; G.wheel.touchHold = false; } // al soltar se elige el arma
+        if (tap) { virtualKey('KeyE', true); setTimeout(() => virtualKey('KeyE', false), 50); }
+        wheelTouch = null;
+      }
       else if (act !== 'aim' && act !== 'pause') virtualKey(act, false);
     };
+    if (act === 'wheel') b.addEventListener('touchmove', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (!wheelTouch) return;
+      for (const t of e.changedTouches) if (t.identifier === wheelTouch.id && G.wheel) {
+        G.wheel.tx = (t.clientX - wheelTouch.x) * 1.6; G.wheel.ty = (t.clientY - wheelTouch.y) * 1.6;
+        if (Math.hypot(G.wheel.tx, G.wheel.ty) > 30) wheelTouch.moved = true;
+        // si arrastra mucho antes de que pase el tiempo, abre la rueda igual
+        if (!G.wheel.touchHold && Math.hypot(G.wheel.tx, G.wheel.ty) > 30) { clearTimeout(wheelTimer); G.wheel.touchHold = true; }
+      }
+    }, { passive: false });
     b.addEventListener('touchstart', down, { passive: false });
     b.addEventListener('touchend', up, { passive: false });
     b.addEventListener('touchcancel', up, { passive: false });
@@ -104,6 +130,7 @@ function onEnd(e) {
 
 export function resetTouch() {
   stickId = null; lookIds.clear(); clearInput();
+  wheelTouch = null; clearTimeout(wheelTimer); if (G.wheel) G.wheel.touchHold = false;
   if (stick) stick.classList.remove('on');
   document.querySelectorAll('.tbtn.on, .tbtn.lock').forEach((b) => b.classList.remove('on', 'lock'));
 }
