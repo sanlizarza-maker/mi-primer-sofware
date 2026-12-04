@@ -278,9 +278,9 @@ export class Player {
     let mx = sy * f - cy * r, mz = cy * f + sy * r;
     const ml = Math.hypot(mx, mz);
     this.moving = ml > 0.01;
-    const sprint = keys.ShiftLeft || keys.ShiftRight || stick > 0.92;
+    const sprint = keys.ShiftLeft || keys.ShiftRight || stick > 0.92 || G.touchRun;
     this.sprinting = sprint && this.moving;
-    const speed = (this.aiming ? 2.6 : sprint ? 8.5 : 4.2) * (stick > 0.05 && stick < 0.92 ? Math.max(0.45, stick) : 1);
+    const speed = (this.aiming ? 2.6 : sprint ? 10.5 : 4.4) * (stick > 0.05 && stick < 0.92 ? Math.max(0.45, stick) : 1);
     if (this.moving) {
       mx /= ml; mz /= ml;
       this.pos.x += mx * speed * dt; this.pos.z += mz * speed * dt;
@@ -288,7 +288,7 @@ export class Player {
         const target = Math.atan2(mx, mz);
         this.heading = wrapAngle(this.heading + wrapAngle(target - this.heading) * Math.min(1, dt * 12));
       }
-      this.phase += dt * (sprint ? 13 : 9);
+      this.phase += dt * (sprint ? 15 : 9);
     }
     if (this.aiming || this.shootT > 0) this.heading = this.camYaw;
     // salto y gravedad
@@ -346,7 +346,7 @@ export class Player {
     // animación
     this.root.position.set(this.pos.x, this.pos.y + 0.03, this.pos.z);
     this.root.rotation.y = this.heading;
-    animateHuman(this.m, this.phase, this.moving ? (sprint ? 0.9 : 0.6) : 0, (this.aiming || this.shootT > 0) && !w.melee);
+    animateHuman(this.m, this.phase, this.moving ? (sprint ? 1.0 : 0.6) : 0, (this.aiming || this.shootT > 0) && !w.melee);
     if (!this.moving) { this.m.legL.rotation.x *= 0.8; this.m.legR.rotation.x *= 0.8; }
     if (this.punchT > 0) this.m.armR.rotation.x = -Math.PI / 2 * Math.sin((this.punchT / 0.25) * Math.PI);
     this.m.gun.visible = false;

@@ -199,6 +199,7 @@
   #tb_fire { right: 4vw; bottom: 12vh; width: 86px; height: 86px; font-size: 32px; border-color: #ff6b6b; }
   #tb_aim { right: calc(4vw + 98px); bottom: 7vh; font-size: 26px; }
   #tb_jump { right: calc(4vw + 12px); bottom: calc(12vh + 100px); font-size: 26px; }
+  #tb_run { right: calc(4vw + 100px); bottom: calc(12vh + 150px); width: 76px; height: 44px; border-radius: 12px; font-size: 13px; border-color: #7ee081; }
   #tb_wpn { right: calc(4vw + 90px); bottom: calc(7vh + 76px); font-size: 22px; }
   #tb_reload { right: calc(4vw + 172px); bottom: 5vh; width: 50px; height: 50px; }
   #tb_enter, #tb_exit { left: 12px; top: 180px; width: 100px; height: 46px; border-radius: 12px; background: rgba(255,211,77,.35); }
@@ -236,6 +237,31 @@
   body.touch #arrow { top: 8px; }
   body.touch .controls { display: none; }
   body.touch .touchHelp { display: block !important; }
+
+  /* ===== HUD moderno ===== */
+  #clock { font: 700 20px Inter, system-ui, sans-serif; letter-spacing: 1px; opacity: .9; }
+  #money { font: 900 40px Inter, system-ui, sans-serif; letter-spacing: -0.5px; color: #8ff0a4; text-shadow: 0 2px 10px rgba(0,0,0,.6), 0 0 2px #000; }
+  #weapon { background: linear-gradient(90deg, rgba(10,14,22,0), rgba(10,14,22,.55)); border-radius: 10px; padding: 4px 10px; font: 800 18px Inter, system-ui, sans-serif; }
+  #minimapWrap { width: 230px; }
+  #minimap { width: 230px; height: 230px; filter: drop-shadow(0 6px 16px rgba(0,0,0,.55)); }
+  .barRow { display: flex; gap: 6px; margin-top: 8px; }
+  .bar { height: 8px; background: rgba(255,255,255,.14); border: none; border-radius: 6px; margin-top: 0; box-shadow: 0 2px 6px rgba(0,0,0,.5), inset 0 0 0 1px rgba(0,0,0,.35); backdrop-filter: blur(4px); }
+  .barRow .bar { flex: 1; }
+  .bar > div { border-radius: 6px; }
+  #hp { background: linear-gradient(90deg, #2fbf5b, #63f08a); box-shadow: 0 0 8px rgba(99,240,138,.55); }
+  #armor { background: linear-gradient(90deg, #2b8fe0, #6cc4ff); box-shadow: 0 0 8px rgba(108,196,255,.55); }
+  #vhp, #nitroWrap { margin-top: 6px; }
+  #gaugeWrap { position: relative; width: 170px; height: 170px; margin-left: auto; }
+  #gauge { position: absolute; inset: 0; width: 170px; height: 170px; filter: drop-shadow(0 4px 10px rgba(0,0,0,.6)); }
+  #gaugeWrap #spd { position: absolute; left: 0; right: 0; top: 52px; text-align: center; font: 900 48px Inter, system-ui, sans-serif; letter-spacing: -1px; }
+  #gaugeWrap .unit { position: absolute; left: 0; right: 0; top: 104px; text-align: center; font: 800 13px Inter, system-ui, sans-serif; letter-spacing: 2px; color: #ffd34d; }
+  #vname { font: 800 14px Inter, system-ui, sans-serif; }
+  body.touch #minimapWrap { width: 124px; }
+  body.touch #minimap { width: 124px; height: 124px; }
+  body.touch #money { font-size: 26px; }
+  body.touch #gaugeWrap, body.touch #gauge { width: 110px; height: 110px; }
+  body.touch #gaugeWrap #spd { top: 33px; font-size: 30px; }
+  body.touch #gaugeWrap .unit { top: 68px; font-size: 10px; }
 </style>
 </head>
 <body>
@@ -254,10 +280,9 @@
   </div>
   <div id="minimapWrap">
     <canvas id="minimap" width="440" height="440"></canvas>
-    <div class="bar"><div id="hp"></div></div>
-    <div class="bar"><div id="armor"></div></div>
+    <div class="barRow"><div class="bar hpbar"><div id="hp"></div></div><div class="bar arbar"><div id="armor"></div></div></div>
   </div>
-  <div id="speedo"><div id="spd">0</div><div class="unit">KM/H</div><div id="vname"></div><div id="vhp" class="bar"><div></div></div><div id="nitroWrap" class="bar" style="display:none"><div id="nitroBar"></div></div><div id="alt"></div></div>
+  <div id="speedo"><div id="gaugeWrap"><canvas id="gauge" width="320" height="320"></canvas><div id="spd">0</div><div class="unit">KM/H</div></div><div id="vname"></div><div id="vhp" class="bar"><div></div></div><div id="nitroWrap" class="bar" style="display:none"><div id="nitroBar"></div></div><div id="alt"></div></div>
   <div id="subtitle"></div>
   <div id="big"></div>
   <div id="hint"></div>

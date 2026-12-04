@@ -10,12 +10,14 @@ import { sfx, setSiren } from './audio.js';
 import { addCrime, camVolume, STAR_T, explodeAt } from './combat.js';
 import { SHORE_X } from './vehicles.js';
 import { routeVia } from './interiors.js';
+import { HUD } from './hud.js';
 
 const SW_MIN = GMIN - 10.5, SW_MAX = GMAX + 10.5;
 const CIV_TARGET = 34, TRAFFIC_TARGET = 16;
 const tv = new THREE.Vector3();
 
 // ================= PEATONES =================
+let HUD_SAY_T = 0;
 export class Ped {
   constructor(x, z, opts = {}) {
     this.isPed = true;
@@ -226,6 +228,19 @@ export class Ped {
     const via = !los ? routeVia(this.pos, tp) : null;
     const hurt = this.hp < (cop ? 50 : 35);
     let mv = 0;
+    // con 1 estrella la policía no dispara: corre a esposarte
+    if (this.m.gun) this.m.gun.visible = !(cop && G.wanted <= 1);
+    if (cop && G.wanted <= 1) {
+      const mh2 = via ? Math.atan2(via.x - this.pos.x, via.z - this.pos.z) : this.heading;
+      this.heading = mh2;
+      const sp = d > 1.6 ? (d > 12 ? 5.6 : 4.2) : 0;
+      this.pos.x += Math.sin(mh2) * sp * dt; this.pos.z += Math.cos(mh2) * sp * dt;
+      resolveCircle(this.pos, 0.35, this.pos.y + 0.5);
+      this.arrestRun = sp > 0;
+      if (d < 3 && HUD_SAY_T < G.time) { HUD_SAY_T = G.time + 6; HUD.say('<b>Policía:</b> ¡Alto! ¡Las manos donde las vea!', 2.5); }
+      return false;
+    }
+    this.arrestRun = false;
     // herido: retrocede buscando cubrirse; sano: se acerca hasta tener línea de tiro
     if (hurt && los && d < 35) mv = -3.5;
     else if (d > 22 || !los) mv = cop ? 4.2 : 3.4;
@@ -251,7 +266,7 @@ export class Ped {
       const end = new THREE.Vector3(tp.x + (hit ? 0 : rand(-2, 2)), tp.y + 1.2 + (hit ? 0 : rand(-1, 1)), tp.z + (hit ? 0 : rand(-2, 2)));
       tracer(mp, end);
       sfx((cop && G.wanted >= 4) || sold ? 'rifle' : 'shot', camVolume(this.pos.x, this.pos.y, this.pos.z) * 0.8);
-      const dmg = (cop ? 2.6 + G.wanted * 0.5 : sold ? 7 : 6) * (this.weak ? 0.45 : 1);
+      const dmg = (cop ? 2 + G.wanted * 0.4 : sold ? 7 : 6) * (this.weak ? 0.45 : 1);
       if (hit) { if (P.vehicle) P.vehicle.damage(dmg * 4, 'enemy'); else P.damage(dmg, cop ? 'police' : 'gang'); }
     }
     return true;
@@ -335,22 +350,35 @@ export function spawnTraffic(px, pz, minD, maxD, spec, mode = 'traffic') {
   return null;
 }
 
-function obstacleAhead(v, range) {
+function obstacleAhead(v, range, skip = null) {
   const sh = Math.sin(v.heading), ch = Math.cos(v.heading);
   const rx = -ch, rz = sh;
   let nearest = range;
-  const test = (x, z, w) => {
+  obHit = null;
+  const test = (x, z, w, o, lat = 0) => {
     const ex = x - v.pos.x, ez = z - v.pos.z;
     const f = ex * sh + ez * ch;
     if (f <= 1 || f > range) return;
-    const l = Math.abs(ex * rx + ez * rz);
-    if (l < w) nearest = Math.min(nearest, f);
+    const l = Math.abs(ex * rx + ez * rz - lat);
+    if (l < w && f < nearest) { nearest = f; obHit = o; }
   };
-  for (const o of G.vehicles) if (o !== v && !(o.isPlane && !o.onGround)) test(o.pos.x, o.pos.z, 2.6);
-  for (const p of G.peds) if (!p.dead && Math.abs(p.pos.x - v.pos.x) < range && Math.abs(p.pos.z - v.pos.z) < range) test(p.pos.x, p.pos.z, 1.8);
+  const lat = 0;
+  for (const o of G.vehicles) if (o !== v && o !== skip && !(o.isPlane && !o.onGround)) test(o.pos.x, o.pos.z, 2.6, o, lat);
+  for (const p of G.peds) if (!p.dead && Math.abs(p.pos.x - v.pos.x) < range && Math.abs(p.pos.z - v.pos.z) < range) test(p.pos.x, p.pos.z, 1.8, p, lat);
   const P = G.player;
-  if (!P.vehicle && !P.dead) test(P.pos.x, P.pos.z, 1.9);
+  if (!P.vehicle && !P.dead) test(P.pos.x, P.pos.z, 1.9, P, lat);
   return nearest < range ? nearest : -1;
+}
+let obHit = null;
+// ¿está libre el carril contrario para rebasar? (mira 30 m hacia adelante a la izquierda)
+function passClear(v, off, L) {
+  const sh = L.dx, ch = L.dz, rx = L.rx, rz = L.rz;
+  for (const o of G.vehicles) {
+    if (o === v) continue;
+    const ex = o.pos.x - v.pos.x, ez = o.pos.z - v.pos.z, f = ex * sh + ez * ch, l = ex * rx + ez * rz;
+    if (f > -4 && f < 34 && Math.abs(l - off) < 2.8 && !(o.speed < 0.5 && f < 9)) return false;
+  }
+  return true;
 }
 
 function steerTo(v, tx, tz, desired, gain = 2.2) {
@@ -391,7 +419,19 @@ function trafficCtrl(v, dt) {
     const toLine = L.len - 13.5 - along;
     if (st !== 'g' && toLine > -1 && toLine < 32 && !(st === 'y' && toLine < 8)) desired = Math.min(desired, Math.max(0, toLine * 0.8));
   }
-  const ob = obstacleAhead(v, ai.panic > 0 ? 9 : 15);
+  // rebasar: si lo que tiene adelante está parado (choque, carro abandonado, tú estacionado) y el otro carril está libre, lo esquiva
+  const ob0 = obstacleAhead(v, ai.panic > 0 ? 9 : 15);
+  const blocker = obHit;
+  const stuckBehind = ob0 > 0 && ob0 < 11 && blocker && blocker !== G.player && (blocker.dead || (blocker.speed !== undefined && blocker.speed < 0.6 && !(blocker.ai && blocker.ai.mode === 'traffic' && !blocker.ai.passOff && lightState(L.dx !== 0 ? 'x' : 'z') !== 'g')));
+  if (stuckBehind && v.speed < 3) ai.waitT = (ai.waitT || 0) + dt; else if (!ai.passOff) ai.waitT = 0;
+  if (!ai.passOff && ai.waitT > 1.5 && !turning && passClear(v, -4.1, L)) { ai.passOff = -4.1; ai.passT = 4; ai.passBy = blocker; }
+  if (ai.passOff) {
+    ai.passT -= dt;
+    // vuelve a su carril cuando ya pasó (o si viene alguien de frente)
+    if (ai.passT <= 0 || turning || (ai.passT < 3 && !passClear(v, -4.1, L))) { ai.passOff = 0; ai.waitT = 0; ai.passBy = null; }
+    else { const rx = L.rx, rz = L.rz; tx += rx * ai.passOff; tz += rz * ai.passOff; desired = Math.min(desired, 9); }
+  }
+  const ob = ai.passOff ? obstacleAhead(v, 10, ai.passBy) : ob0;
   if (ob > 0) {
     desired = ob < 7 ? 0 : Math.min(desired, (ob - 6) * 1.2);
     ai.honk -= dt;
@@ -711,6 +751,17 @@ export function updateWanted(dt) {
   const ph = Math.floor(sirenFlip * 6) % 2;
   sirenRed.emissiveIntensity = on ? (ph ? 3 : 0.1) : 0;
   sirenBlue.emissiveIntensity = on ? (ph ? 0.1 : 3) : 0;
+  // una luz real de sirena (roja/azul) sobre la patrulla más cercana: ilumina la calle y los carros
+  const sirenLight = G.sirenLight;
+  if (sirenLight) {
+  let nv = null, nd = 1e9;
+  for (const v of police) { const d = Math.hypot(v.pos.x - pp.x, v.pos.z - pp.z); if (d < nd) { nd = d; nv = v; } }
+  if (on && nv && nd < 120) {
+    sirenLight.position.set(nv.pos.x, nv.pos.y + 2.4, nv.pos.z);
+    sirenLight.color.setHex(Math.floor(sirenFlip * 3) % 2 ? 0x1050ff : 0xff1010);
+    sirenLight.intensity = (Math.floor(sirenFlip * 12) % 4 < 3 ? 28 : 4);
+  } else sirenLight.intensity = 0;
+  }
   let nearest = 1e9;
   for (const v of police) nearest = Math.min(nearest, Math.hypot(v.pos.x - pp.x, v.pos.z - pp.z));
   for (const h of G.helis) if (!h.dead) nearest = Math.min(nearest, Math.hypot(h.pos.x - pp.x, h.pos.z - pp.z) * 1.5);
@@ -779,7 +830,7 @@ export function updateWanted(dt) {
       const hit = Math.random() < (fast ? 0.1 : 0.2) * (1 + G.wanted * 0.06);
       tracer(mp, new THREE.Vector3(pp.x + (hit ? 0 : rand(-2, 2)), pp.y + 1.2, pp.z + (hit ? 0 : rand(-2, 2))));
       sfx(G.wanted >= 4 ? 'rifle' : 'shot', camVolume(mp.x, mp.y, mp.z) * 0.7);
-      if (hit) { if (P.vehicle) P.vehicle.damage(12 + G.wanted * 2, 'police'); else P.damage(2 + G.wanted * 0.4, 'police'); }
+      if (hit) { if (P.vehicle) P.vehicle.damage(12 + G.wanted * 2, 'police'); else P.damage(1.6 + G.wanted * 0.3, 'police'); }
     }
   }
   // arresto
@@ -793,3 +844,4 @@ export function updateWanted(dt) {
   if (bustT > 2.2) { bustT = 0; G.busted = true; }
   G.bustProgress = bustT / 2.2;
 }
+G.__lane = (a, b) => lane(a, b);

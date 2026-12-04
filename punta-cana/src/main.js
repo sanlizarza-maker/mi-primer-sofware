@@ -91,6 +91,8 @@ function setupRenderer() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   G.renderer = renderer;
   G.scene = new THREE.Scene();
+  // luz de sirena (se crea desde el principio para no recompilar los shaders a mitad del juego)
+  G.sirenLight = new THREE.PointLight(0xff0000, 0, 22, 2); G.scene.add(G.sirenLight);
   G.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 4000);
   addEventListener('resize', onResize);
 }

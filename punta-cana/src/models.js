@@ -60,6 +60,8 @@ const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, metalness: 1
 export const drlMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe8f4ff, emissiveIntensity: 2.2 });
 const tireMat = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.95 });
 const rimMat = new THREE.MeshStandardMaterial({ color: 0xc8ccd0, metalness: 1, roughness: 0.25 });
+const rimDark = new THREE.MeshStandardMaterial({ color: 0x2c2f33, metalness: 0.85, roughness: 0.3 });
+const rimGold = new THREE.MeshStandardMaterial({ color: 0xb8945a, metalness: 1, roughness: 0.28 });
 export const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6dd, emissiveIntensity: 0.6 });
 export const tailMat = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1010, emissiveIntensity: 0.8 });
 export const brakeMat = new THREE.MeshStandardMaterial({ color: 0x880000, emissive: 0xff2020, emissiveIntensity: 3 });
@@ -285,9 +287,17 @@ function carGeometries(profileKey, W) {
   for (const sx of [-1, 1]) {
     const lip = new THREE.TorusGeometry(R * 0.64, 0.025, 6, 22).rotateY(Math.PI / 2); lip.translate(sx * 0.135, 0, 0); rimParts.push(lip);
     const hub = new THREE.CylinderGeometry(R * 0.14, R * 0.16, 0.06, 10).rotateZ(Math.PI / 2); hub.translate(sx * 0.12, 0, 0); rimParts.push(hub);
-    for (let k = 0; k < 5; k++) {
-      const sp = new THREE.BoxGeometry(0.05, R * 0.56, 0.075); sp.translate(0, R * 0.36, 0); sp.rotateX(k * Math.PI * 2 / 5); sp.translate(sx * 0.12, 0, 0); rimParts.push(sp);
+    // estilo del rin según el carro: deportivo = 5 rayos dobles, todoterreno = 6 gruesos, resto = 7 rayos
+    const offroad = ['suv', 'jeep', 'pickup'].includes(profileKey), sportyR = ['super', 'wedge', 'gt', 'hyper', 'mid', 'coupe'].includes(profileKey);
+    const nSp = offroad ? 6 : sportyR ? 5 : 7;
+    for (let k = 0; k < nSp; k++) {
+      const offs = sportyR ? [-0.11, 0.11] : [0];
+      for (const o of offs) {
+        const sp = new THREE.BoxGeometry(0.045, R * 0.56, offroad ? 0.11 : sportyR ? 0.045 : 0.06); sp.translate(0, R * 0.36, 0); sp.rotateY(sx * 0.18); sp.rotateX(k * Math.PI * 2 / nSp + o); sp.translate(sx * 0.115, 0, 0); rimParts.push(sp);
+      }
     }
+    // tuercas
+    for (let k = 0; k < 5; k++) { const n = new THREE.CylinderGeometry(0.014, 0.014, 0.03, 6).rotateZ(Math.PI / 2); n.translate(sx * 0.15, Math.cos(k * 1.2566) * R * 0.09, Math.sin(k * 1.2566) * R * 0.09); rimParts.push(n); }
   }
   const tireG = mergeGeometries([tire.toNonIndexed(), barrel.toNonIndexed()]);
   const rimG = mergeGeometries(rimParts.map((g) => g.toNonIndexed()));
@@ -304,6 +314,12 @@ function carGeometries(profileKey, W) {
   if (profileKey === 'muscle') trimParts.push(bx(W - 0.3, 0.04, 0.22, 0, 1.1, rear + 0.2));
   const skL = p.wf - p.wr - ar * 2 - 0.1;
   for (const sx of [-1, 1]) trimParts.push(bx(0.05, 0.12, skL, sx * ((W / 2) * shapeF(by + 0.06, 0) + 0.005), by + 0.06, (p.wf + p.wr) / 2));
+  // parrilla en rejilla, faros antiniebla y difusor trasero
+  const gy = by + (sporty ? 0.12 : 0.3), gw = W * (sporty ? 0.62 : 0.5);
+  for (let i = -3; i <= 3; i++) trimParts.push(bx(0.025, sporty ? 0.14 : 0.22, 0.04, i * gw / 7, gy, front + 0.04));
+  for (let j = -1; j <= 1; j++) trimParts.push(bx(gw, 0.02, 0.04, 0, gy + j * (sporty ? 0.05 : 0.07), front + 0.045));
+  for (const s2 of [-1, 1]) trimParts.push(bx(0.24, 0.1, 0.06, s2 * W * 0.33 * shapeF(by0 + 0.2, front - 0.1), by0 + 0.2, front - 0.08));
+  for (let i = -2; i <= 2; i++) trimParts.push(bx(0.025, 0.14, 0.32, i * W * 0.13, by0 + 0.05, rear + 0.2));
   const trim = mergeGeometries(trimParts);
   const plates = mergeGeometries([bx(0.46, 0.12, 0.02, 0, by + 0.3, front + 0.03), bx(0.46, 0.12, 0.02, 0, by + 0.38, rear - 0.03)]);
   // interior: asientos, tablero y volante (se ve por los vidrios)
@@ -497,9 +513,10 @@ export function makeCarModel(spec, colorOverride) {
   }
   const wheels = [];
   const wx = W / 2 - 0.12;
+  const rmat = spec.police || spec.military ? rimDark : sporty ? (Math.random() < 0.6 ? rimDark : rimGold) : rimMat;
   for (const [x, z, front] of [[wx, p.wf, true], [-wx, p.wf, true], [wx, p.wr, false], [-wx, p.wr, false]]) {
     const pivot = new THREE.Group(); pivot.position.set(x, p.wheelR, z);
-    const spin = new THREE.Mesh(g.wheel, [tireMat, rimMat]); spin.castShadow = true;
+    const spin = new THREE.Mesh(g.wheel, [tireMat, rmat]); spin.castShadow = true;
     pivot.add(spin); root.add(pivot);
     if (sporty || spec.police) {
       const dsc = new THREE.Mesh(g.disc, discMat); dsc.position.x = -Math.sign(x) * 0.02; pivot.add(dsc); const cal = new THREE.Mesh(g.caliper, sporty ? caliperMat : trimMat); cal.position.x = Math.sign(x) * 0.03; if (!front) cal.rotation.x = Math.PI; pivot.add(cal); }
@@ -1076,10 +1093,14 @@ export function animateHuman(m, phase, amp, aiming) {
   m.legR.rotation.x = -s;
   m.kneeL.rotation.x = Math.max(0, -Math.cos(phase)) * amp * 1.3;
   m.kneeR.rotation.x = Math.max(0, Math.cos(phase)) * amp * 1.3;
-  m.armL.rotation.x = -s * 0.8;
-  m.foreL.rotation.x = -0.25 - amp * 0.4;
+  // corriendo (amp alto): brazos doblados a 90°, más zancada y cuerpo inclinado hacia adelante
+  const run = Math.max(0, (amp - 0.7) / 0.3);
+  m.armL.rotation.x = -s * (0.8 + run * 0.5);
+  m.foreL.rotation.x = -0.25 - amp * 0.4 - run * 0.9;
   if (aiming) { m.armR.rotation.x = -Math.PI / 2; m.foreR.rotation.x = 0; }
-  else { m.armR.rotation.x = s * 0.8; m.foreR.rotation.x = -0.25 - amp * 0.4; }
+  else { m.armR.rotation.x = s * (0.8 + run * 0.5); m.foreR.rotation.x = -0.25 - amp * 0.4 - run * 0.9; }
+  if (run) { m.kneeL.rotation.x *= 1 + run * 0.6; m.kneeR.rotation.x *= 1 + run * 0.6; }
+  m.torso.rotation.x = run * 0.2;
   m.torso.rotation.y = s * 0.12;
   m.torso.position.y = 0.95 + Math.abs(Math.cos(phase)) * amp * 0.04;
 }

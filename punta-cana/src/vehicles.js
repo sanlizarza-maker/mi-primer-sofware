@@ -373,6 +373,8 @@ export class Vehicle {
 
   damage(a, src) {
     if (this.dead || a <= 0) return;
+    // los carros aguantan más: el del jugador recibe la mitad del daño, el resto un 30% menos
+    if (!this.isPlane) a *= this.driver === 'player' ? 0.5 : 0.7;
     this.hp -= a;
     if (src) this.lastHitBy = src;
     if (src === 'player') {

@@ -19,6 +19,13 @@ Juego 3D de mundo abierto que corre en el navegador (Three.js). Es un juego orig
 Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servidor gratuito de PeerJS, que también trae servidores de retransmisión para redes difíciles; aun así, alguna red muy cerrada puede no conectar. Los peatones, el tráfico, la policía y las misiones **no** se comparten: cada uno tiene los suyos. Hay que abrir el juego publicado (por ejemplo en Netlify); dentro de la vista previa de Claude puede no conectar.
 
 ## Qué tiene
+- **HUD moderno**: minimapa cuadrado redondeado con borde fino, barras de vida y chaleco con brillo una al lado de la otra, velocímetro circular que se llena con la velocidad (se pone naranja con el nitro) y textos con letra más limpia.
+- **Locales a pie de calle**: los edificios de la ciudad tienen tiendas a los lados de la puerta, con vidriera iluminada, toldo de rayas de colores y letrero (Colmado La Esquina, Farmacia Caribe, Barbería El Tíguere, Pica Pollo Don Luis…).
+- **Carros con más detalle**: rines distintos según el carro (5 rayos dobles en los deportivos, 7 rayos en los sedanes, 6 gruesos en los todoterreno), tuercas, rines oscuros o dorados en los deportivos, parrilla en rejilla, faros antiniebla y difusor trasero.
+- **Los carros aguantan más**: el tuyo recibe la mitad del daño y los demás un 30% menos.
+- **Policía menos letal**: con 1 estrella los policías no disparan, guardan el arma y corren a esposarte («¡Alto!»). Desde 2 estrellas disparan, pero hacen menos daño que antes. Las patrullas iluminan la calle con luz roja y azul de verdad.
+- **Correr**: más rápido (Shift o botón CORRER en el celular, que se queda activado) con animación de carrera: brazos doblados, más zancada y el cuerpo inclinado.
+- **Tráfico más listo**: si hay un carro parado o chocado en su carril, los conductores esperan un momento, miran que no venga nadie y lo rebasan.
 - **Entrar a los edificios**: casi todas las torres, hoteles, edificios y casas de la ciudad tienen puerta (F / botón ENTRAR). Las torres y hoteles tienen vestíbulo con recepción y **ascensor al penthouse** (vista al mar, cama para descansar); las casas tienen sala, cocina y cuarto con gente adentro. No se puede entrar con la policía detrás.
 - **Golpe al Casino Caribe (con amigos)**: marca morada frente al casino. Funciona solo o con toda tu sala: entran al casino, hackean la bóveda (con más amigos en la marca va más rápido), agarran el dinero de los carritos y lo llevan al garaje. Es fácil: guardias flojitos y solo 2 estrellas. $60,000 para cada uno.
 - **Llamada de voz con tus amigos** (tecla K o Teléfono → Llamada): cuando estás en una sala, hablas con todos por el micrófono. Muestra quién está hablando y se puede silenciar.
@@ -72,7 +79,7 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
 - 12 misiones de historia (incluye el golpe al banco, la cacería de El Pinto y sobrevivir a 5 estrellas), dinero, guardado automático en el navegador.
 
 ## Controles
-- **A pie:** WASD, Shift correr, Espacio saltar, click izq. disparar, click der. apuntar, **mantén Tab = rueda de armas** (mueve el ratón hacia el arma y suelta; el juego va en cámara lenta), 1-9 / rueda del ratón / Q-E cambiar rápido, R recargar, F subir/bajar, G robar (en una marca verde).
+- **A pie:** WASD, Shift correr (en el celular, botón CORRER), Espacio saltar, click izq. disparar, click der. apuntar, **mantén Tab = rueda de armas** (mueve el ratón hacia el arma y suelta; el juego va en cámara lenta), 1-9 / rueda del ratón / Q-E cambiar rápido, R recargar, F subir/bajar, G robar (en una marca verde).
 - **Carro / moto:** W/S acelerar/frenar, A/D girar, Espacio freno de mano, Shift nitro, H bocina.
 - **Tanque:** igual que el carro; la torreta gira hacia donde mira la cámara y el click izquierdo dispara el cañón (en el celular, botón 💥).
 - **Avioneta / jet / caza:** W/S motor, ↑/↓ nariz, A/D inclinar, Q/E timón, Espacio frenos, Shift postcombustión, G tren de aterrizaje (en el aire), V cabina. Caza: click izq. ametralladora, click der. o R misil. Si sueltas todo, el avión se nivela solo. Si aterrizas sin tren, chocas.

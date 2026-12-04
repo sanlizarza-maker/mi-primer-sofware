@@ -17,6 +17,7 @@ const BTNS = [
   ['fire', '🔫', 'foot', 'fire'],
   ['aim', '◎', 'foot', 'aim'],
   ['jump', '⤒', 'foot', 'Space'],
+  ['run', 'CORRER', 'foot', 'run'],
   ['wpn', '⇄', 'foot', 'wheel'],
   ['reload', 'R', 'foot', 'KeyR'],
   ['enter', 'SUBIR', 'foot', 'KeyF'],
@@ -56,6 +57,7 @@ export function initTouch() {
       if (act === 'fire') { mouse.left = true; virtualKey('Mouse0', true); }
       else if (act === 'aim') { mouse.right = !mouse.right; b.classList.toggle('lock', mouse.right); }
       else if (act === 'pause') { G.pauseGame && G.pauseGame(); }
+      else if (act === 'run') { G.touchRun = !G.touchRun; b.classList.toggle('lock', G.touchRun); }
       else if (act === 'wheel') {
         // toque corto = siguiente arma; mantener = rueda de armas (arrastra y suelta)
         const t = e.changedTouches[0];
@@ -77,7 +79,7 @@ export function initTouch() {
         if (tap) { virtualKey('KeyE', true); setTimeout(() => virtualKey('KeyE', false), 50); }
         wheelTouch = null;
       }
-      else if (act !== 'aim' && act !== 'pause') virtualKey(act, false);
+      else if (act !== 'aim' && act !== 'pause' && act !== 'run') virtualKey(act, false);
     };
     if (act === 'wheel') b.addEventListener('touchmove', (e) => {
       e.preventDefault(); e.stopPropagation();
@@ -139,7 +141,7 @@ export function resetTouch() {
   stickId = null; lookIds.clear(); clearInput();
   wheelTouch = null; clearTimeout(wheelTimer); if (G.wheel) G.wheel.touchHold = false;
   if (stick) stick.classList.remove('on');
-  document.querySelectorAll('.tbtn.on, .tbtn.lock').forEach((b) => b.classList.remove('on', 'lock'));
+  document.querySelectorAll('.tbtn.on, .tbtn.lock').forEach((b) => b.classList.remove('on', 'lock')); G.touchRun = false;
 }
 
 // Muestra los botones del modo actual

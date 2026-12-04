@@ -298,6 +298,73 @@ function buildCasino() {
 
 // ---------- puertas en los edificios de la ciudad ----------
 const roadDist = (x, z) => { let m = 1e9; for (const r of ROADS) { m = Math.min(m, Math.abs(x - r), Math.abs(z - r)); } return m; };
+// ---------- locales comerciales a pie de calle ----------
+// a los lados de la puerta de cada edificio: vidriera iluminada, toldo de color y letrero con nombre
+const SHOP_NAMES = ['Colmado La Esquina', 'Farmacia Caribe', 'Barbería El Tíguere', 'Pica Pollo Don Luis', 'Banca La Suerte', 'Cafetería Mamá Tingó', 'Repuestos Bávaro', 'Heladería Coco Loco', 'Super Mercado Plaza', 'Boutique Arena', 'Celulares Express', 'Pizzería Bella Vista', 'Óptica Sol', 'Ferretería El Clavo', 'Panadería Los Primos', 'Tienda de Surf Macao'];
+const AWN = [0xc8102e, 0x1d6f6a, 0x1f4fa8, 0xe8a20c, 0x2e7d32, 0x6a1b9a];
+let _shopM = null;
+function shopMats() {
+  if (_shopM) return _shopM;
+  _shopM = {};
+  AWN.forEach((c, i) => {
+    const t = ctex(64, 64, (x, w, h) => { for (let k = 0; k < 8; k++) { x.fillStyle = k % 2 ? '#f4f1ea' : '#' + c.toString(16).padStart(6, '0'); x.fillRect(k * 8, 0, 8, h); } });
+    _shopM['awn' + i] = new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, side: THREE.DoubleSide });
+  });
+  // vidriera: estantes y productos iluminados detrás del vidrio
+  const win = ctex(256, 128, (x, w, h) => {
+    x.fillStyle = '#2a2622'; x.fillRect(0, 0, w, h);
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,240,200,.55)'); g.addColorStop(1, 'rgba(255,220,160,.15)');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    for (let r = 0; r < 3; r++) {
+      x.fillStyle = '#5a4a3a'; x.fillRect(0, 30 + r * 34, w, 4);
+      for (let i = 0; i < 26; i++) { x.fillStyle = `hsl(${Math.random() * 360},60%,${45 + Math.random() * 25}%)`; const bw = 4 + Math.random() * 6; x.fillRect(i * 10 + Math.random() * 3, 30 + r * 34 - 8 - Math.random() * 12, bw, 20); }
+    }
+    x.fillStyle = 'rgba(255,255,255,.18)'; x.beginPath(); x.moveTo(30, 0); x.lineTo(80, 0); x.lineTo(30, h); x.lineTo(0, h); x.fill();
+    x.strokeStyle = '#111'; x.lineWidth = 6; x.strokeRect(0, 0, w, h); x.fillStyle = '#111'; x.fillRect(w / 2 - 3, 0, 6, h);
+  });
+  _shopM.shopWin = new THREE.MeshStandardMaterial({ map: win, emissive: 0xffffff, emissiveMap: win, emissiveIntensity: 0.5, roughness: 0.12, metalness: 0.2 });
+  // letreros: un solo atlas con todos los nombres (una sola malla para toda la ciudad)
+  const N = SHOP_NAMES.length;
+  const atlas = ctex(512, 64 * N, (x, w, h) => {
+    SHOP_NAMES.forEach((nm, i) => {
+      const y = i * 64, c = AWN[i % AWN.length];
+      x.fillStyle = '#' + c.toString(16).padStart(6, '0'); x.fillRect(0, y, w, 64);
+      x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(0, y + 54, w, 10);
+      x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      let sz = 40; x.font = `bold ${sz}px Arial Black, Arial`;
+      while (x.measureText(nm).width > w - 24 && sz > 16) { sz -= 2; x.font = `bold ${sz}px Arial Black, Arial`; }
+      x.fillText(nm, w / 2, y + 30);
+    });
+  });
+  atlas.wrapS = atlas.wrapT = THREE.ClampToEdgeWrapping;
+  _shopM.shopSign = new THREE.MeshStandardMaterial({ map: atlas, emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: 0.45, roughness: 0.5 });
+  return _shopM;
+}
+let shopN = 0;
+function shopfronts(d, len, add) {
+  const room = (len - 5.5) / 2; // espacio a cada lado de la puerta
+  if (room < 4) return;
+  const sw = Math.min(8, room - 0.8), tx = -d.nz, tz = d.nx, rot = Math.atan2(d.nx, d.nz);
+  const place = (geo, along, y, out) => {
+    const m = new THREE.Matrix4().makeRotationY(rot);
+    m.setPosition(d.fx + d.nx * out + tx * along, y, d.fz + d.nz * out + tz * along);
+    geo.applyMatrix4(m); return geo;
+  };
+  for (const sg of [-1, 1]) {
+    const along = sg * (2.9 + sw / 2), i = shopN++, ni = i % SHOP_NAMES.length, N = SHOP_NAMES.length;
+    add('shopWin', place(new THREE.BoxGeometry(sw, 2.9, 0.12), along, 1.75, 0.07));
+    add('pFrame', place(new THREE.BoxGeometry(sw + 0.3, 0.3, 0.2), along, 0.15, 0.1));
+    // toldo inclinado
+    const aw = new THREE.PlaneGeometry(sw + 0.2, 1.7); aw.rotateX(-Math.PI / 2 + 0.42);
+    add('awn' + (i % AWN.length), place(aw, along, 3.65, 0.85));
+    // letrero (UV a la fila del atlas)
+    const sgn = new THREE.BoxGeometry(sw * 0.9, 0.75, 0.1).toNonIndexed();
+    const uv = sgn.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setY(k, (N - 1 - ni + uv.getY(k)) / N);
+    add('shopSign', place(sgn, along, 4.55, 0.1));
+  }
+}
+
 function placeDoors() {
   const parts = {};
   const add = (k, geo) => (parts[k] || (parts[k] = [])).push(geo);
@@ -329,6 +396,7 @@ function placeDoors() {
         bx('pFrame', d, 3.9, 3.7, 0.16, 0);
         bx('pDoorGlass', d, 3.4, 3.3, 0.18, 0.02);
         bx('pFrame', d, 5.2, 0.25, 2.2, 3.9);
+        if (label !== 'Hotel') shopfronts(d, f.len, add);
       }
       break;
     }
@@ -339,7 +407,7 @@ function placeDoors() {
   bx('pGold', cd, 6, 4.4, 0.12, 0); bx('pDoorGlass', cd, 5, 3.8, 0.14, 0.02);
   for (const k in parts) {
     const g = mergeGeometries(parts[k]);
-    const m = new THREE.Mesh(g, mat(k) || MATS[k]);
+    const m = new THREE.Mesh(g, mat(k) || MATS[k] || shopMats()[k]);
     m.castShadow = false; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
     G.scene.add(m);
     for (const p of parts[k]) p.dispose();

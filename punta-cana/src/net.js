@@ -360,7 +360,7 @@ class Remote {
         this.root.rotation.set(0, this.heading, 0);
         const moved = Math.hypot(this.pos.x - prev.x, this.pos.z - prev.z);
         this.phase += moved * 2.6;
-        animateHuman(this.m, this.phase, moved > 0.002 ? (m.r ? 0.9 : 0.6) : 0, !!m.a);
+        animateHuman(this.m, this.phase, moved > 0.002 ? (m.r ? 1.0 : 0.6) : 0, !!m.a);
         this.m.gun.visible = WEAPONS[m.w] ? !WEAPONS[m.w].melee : false;
       }
       this.tag.position.set(this.pos.x, this.pos.y + 2.35, this.pos.z);

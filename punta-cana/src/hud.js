@@ -190,6 +190,7 @@ export const HUD = {
     if (v) {
       el.speedo.style.display = 'block';
       el.spd.textContent = Math.round((v.isPlane ? v.airSpeed : v.speed) * 3.6);
+      drawGauge((v.isPlane ? v.airSpeed : v.speed) / (v.spec.maxSpeed || 60), v.boosting || v.ab);
       el.vname.textContent = v.spec.name;
       el.vhp.firstElementChild.style.width = (v.hp / v.maxHp) * 100 + '%';
       if (v.isPlane) {
@@ -259,12 +260,34 @@ function blips() {
   return out;
 }
 
+// velocímetro circular: arco de 240° que se llena con la velocidad (rojo cerca del máximo)
+let gctx = null;
+function drawGauge(f, boost) {
+  if (!gctx) { const c = document.getElementById('gauge'); if (!c) return; gctx = c.getContext('2d'); }
+  const c = gctx, W = 320, R = W / 2, a0 = Math.PI * 0.75, sweep = Math.PI * 1.5;
+  f = Math.max(0, Math.min(1.05, f));
+  c.clearRect(0, 0, W, W);
+  c.fillStyle = 'rgba(8,12,20,.55)'; c.beginPath(); c.arc(R, R, R - 6, 0, Math.PI * 2); c.fill();
+  c.lineCap = 'round';
+  c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = 16; c.beginPath(); c.arc(R, R, R - 28, a0, a0 + sweep); c.stroke();
+  const g = c.createLinearGradient(0, W, W, 0); g.addColorStop(0, '#3fd0ff'); g.addColorStop(0.6, '#ffd34d'); g.addColorStop(1, '#ff3b3b');
+  c.strokeStyle = boost ? '#ff9f1c' : g; c.lineWidth = 16; c.shadowColor = boost ? '#ff9f1c' : '#3fd0ff'; c.shadowBlur = 14;
+  c.beginPath(); c.arc(R, R, R - 28, a0, a0 + sweep * Math.min(1, f)); c.stroke(); c.shadowBlur = 0;
+  c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 3;
+  for (let i = 0; i <= 10; i++) { const a = a0 + sweep * i / 10, r1 = R - 46, r2 = R - (i % 5 ? 54 : 62); c.beginPath(); c.moveTo(R + Math.cos(a) * r1, R + Math.sin(a) * r1); c.lineTo(R + Math.cos(a) * r2, R + Math.sin(a) * r2); c.stroke(); }
+}
+function mmPath(inset) {
+  const W = 440, r = 46;
+  mm.beginPath();
+  if (mm.roundRect) mm.roundRect(inset, inset, W - inset * 2, W - inset * 2, r);
+  else mm.rect(inset, inset, W - inset * 2, W - inset * 2);
+}
 function drawMinimap() {
   const P = G.player, pp = P.getPos();
   const W = 440, R = W / 2;
   mm.clearRect(0, 0, W, W);
   mm.save();
-  mm.beginPath(); mm.arc(R, R, R - 4, 0, Math.PI * 2); mm.clip();
+  mmPath(4); mm.clip();
   mm.fillStyle = '#1a6f9a'; mm.fillRect(0, 0, W, W);
   const v = P.vehicle;
   const zoom = v ? (v.isPlane ? 0.5 : 1.1 - Math.min(0.5, v.speed / 120)) : 2.2;
@@ -274,7 +297,7 @@ function drawMinimap() {
   mm.restore();
   const cs = Math.cos(th), sn = Math.sin(th);
   const toMini = (x, z) => { const dx = (x - pp.x) * zoom, dz = (z - pp.z) * zoom; return [R + dx * cs - dz * sn, R + dx * sn + dz * cs]; };
-  mm.save(); mm.beginPath(); mm.arc(R, R, R - 6, 0, Math.PI * 2); mm.clip();
+  mm.save(); mmPath(6); mm.clip();
   strokeRoute(mm, toMini, 9);
   mm.restore();
   for (const b of blips()) {
@@ -290,7 +313,10 @@ function drawMinimap() {
   mm.fillStyle = '#fff'; mm.strokeStyle = '#000'; mm.lineWidth = 2;
   mm.beginPath(); mm.moveTo(0, -13); mm.lineTo(9, 10); mm.lineTo(0, 5); mm.lineTo(-9, 10); mm.closePath(); mm.fill(); mm.stroke();
   mm.restore();
-  mm.strokeStyle = 'rgba(0,0,0,0.7)'; mm.lineWidth = 8; mm.beginPath(); mm.arc(R, R, R - 4, 0, Math.PI * 2); mm.stroke();
+  // marco moderno: borde fino blanco y viñeta suave
+  const vg = mm.createRadialGradient(R, R, R * 0.6, R, R, R * 1.15); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.45)');
+  mm.save(); mmPath(4); mm.clip(); mm.fillStyle = vg; mm.fillRect(0, 0, W, W); mm.restore();
+  mm.strokeStyle = 'rgba(255,255,255,.85)'; mm.lineWidth = 3; mmPath(4); mm.stroke();
   mm.fillStyle = '#fff'; mm.font = 'bold 22px sans-serif'; mm.textAlign = 'center';
   const north = toMini(pp.x, pp.z - 1000); const ndx = north[0] - R, ndy = north[1] - R, nd = Math.hypot(ndx, ndy) || 1;
   mm.fillText('N', R + (ndx / nd) * (R - 22), R + (ndy / nd) * (R - 22) + 8);
