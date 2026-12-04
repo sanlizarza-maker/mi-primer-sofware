@@ -55,6 +55,7 @@ function openPeer(id) {
     const fin = (r) => { if (done) return; done = true; clearTimeout(to); resolve(r); };
     const to = setTimeout(() => { try { pr.destroy(); } catch { /* */ } fin({ err: 'timeout' }); }, 12000);
     pr.on('open', () => fin({ peer: pr }));
+    pr.on('call', (c) => onVoiceCall(c));
     pr.on('error', (e) => { if (!done) { try { pr.destroy(); } catch { /* */ } fin({ err: e.type || 'error' }); } });
   });
 }
@@ -216,6 +217,7 @@ async function onHostLost() {
 
 export function leaveRoom() {
   session++;
+  voiceLeave(true);
   const pr = peer;
   if (pr) { try { broadcast({ t: 'bye', i: NET.id }); } catch { /* nada */ } }
   peer = null; hostConn = null; NET.on = false; NET.host = false; NET.conns.clear(); NET.roster = [];
@@ -230,10 +232,12 @@ function dropPeer(pid, c) {
   NET.conns.delete(pid);
   const r = NET.remotes.get(pid);
   if (r) { HUD.say(`<b>${esc(r.name)}</b> salió de la sala`, 3); r.remove(); NET.remotes.delete(pid); }
+  voiceDrop(pid);
   if (NET.host) { broadcast({ t: 'bye', i: pid }); sendRoster(); }
 }
 
 // envía a todos (anfitrión) o al anfitrión (cliente). except = no reenviar al que lo mandó
+export function netSend(m) { broadcast(m); }
 function broadcast(m, except) {
   if (NET.host) { for (const [pid, c] of NET.conns) if (pid !== except && c.open) c.send(m); }
   else if (hostConn && hostConn.open) hostConn.send(m);
@@ -281,7 +285,9 @@ function onData(m, from) {
       HUD.say(m.k ? `💀 <b>${esc(m.k)}</b> tumbó a <b>${esc(m.v)}</b>` : `💀 <b>${esc(m.v)}</b> se murió`, 4);
       break;
     case 'hour': if (!NET.host) G.hour = m.h; break;
-    case 'bye': { const r = NET.remotes.get(m.i); if (r) { HUD.say(`<b>${esc(r.name)}</b> salió de la sala`, 3); r.remove(); NET.remotes.delete(m.i); } break; }
+    case 'bye': { const r = NET.remotes.get(m.i); if (r) { HUD.say(`<b>${esc(r.name)}</b> salió de la sala`, 3); r.remove(); NET.remotes.delete(m.i); } voiceDrop(m.i); break; }
+    case 'voice': onVoiceMsg(m); break;
+    default: if (G.onNetMsg) G.onNetMsg(m);
   }
 }
 
@@ -424,4 +430,114 @@ export function goToFriend(id) {
   const p = r.ghost ? r.ghost.pos : r.pos;
   P.pos.set(p.x + 2.5, Math.max(0, p.y), p.z + 2.5);
   return true;
+}
+
+// ---------- llamada de voz entre amigos (WebRTC por PeerJS, todos con todos) ----------
+// Quien entra a la llamada llama a los que ya están adentro. Cada 4 s se avisa quién está en la llamada
+// para que los que llegan tarde lo sepan. Se oye a todos igual, estén donde estén en el mapa.
+export const VOICE = { on: false, muted: false, stream: null, calls: new Map(), members: new Map(), level: new Map() };
+G.__voice = VOICE;
+let vctx = null;
+function vName(id) { const r = NET.remotes.get(id); return r ? r.name : (VOICE.members.get(id) || 'Amigo'); }
+function onVoiceMsg(m) {
+  if (!m.i || m.i === NET.id) return;
+  if (m.on) {
+    const isNew = !VOICE.members.has(m.i);
+    VOICE.members.set(m.i, m.n || 'Amigo');
+    if (isNew && VOICE.on) HUD.say(`📞 <b>${esc(m.n || 'Amigo')}</b> entró a la llamada`, 3);
+    // solo llama el de id menor (así nunca hay dos llamadas entre los mismos dos)
+    if (VOICE.on && NET.id < m.i && !VOICE.calls.has(m.i)) callMember(m.i);
+  } else {
+    if (VOICE.members.has(m.i) && VOICE.on) HUD.say(`📞 <b>${esc(vName(m.i))}</b> salió de la llamada`, 3);
+    VOICE.members.delete(m.i); voiceDrop(m.i);
+  }
+  G.onVoice && G.onVoice();
+}
+function attachStream(id, stream) {
+  let a = document.getElementById('va_' + id);
+  if (!a) { a = document.createElement('audio'); a.id = 'va_' + id; a.autoplay = true; a.playsInline = true; a.style.display = 'none'; document.body.appendChild(a); }
+  a.srcObject = stream; a.play && a.play().catch(() => {});
+  // medidor para mostrar quién está hablando
+  try {
+    vctx = vctx || new (window.AudioContext || window.webkitAudioContext)();
+    const src = vctx.createMediaStreamSource(stream), an = vctx.createAnalyser(); an.fftSize = 256; src.connect(an);
+    VOICE.level.set(id, { an, buf: new Uint8Array(an.fftSize), v: 0 });
+  } catch { /* sin medidor */ }
+  G.onVoice && G.onVoice();
+}
+function setupCall(c, id) {
+  const old = VOICE.calls.get(id);
+  if (old && old !== c) { try { old.close(); } catch { /* */ } }
+  VOICE.calls.set(id, c);
+  c.on('stream', (st) => attachStream(id, st));
+  const end = () => { if (VOICE.calls.get(id) === c) voiceDrop(id); };
+  c.on('close', end); c.on('error', end);
+}
+function onVoiceCall(c) {
+  if (!VOICE.on || !VOICE.stream) { try { c.close(); } catch { /* */ } return; }
+  c.answer(VOICE.stream);
+  setupCall(c, c.peer);
+  VOICE.members.set(c.peer, (c.metadata && c.metadata.n) || vName(c.peer));
+}
+function voiceDrop(id) {
+  const c = VOICE.calls.get(id);
+  if (c) { VOICE.calls.delete(id); try { c.close(); } catch { /* */ } }
+  const a = document.getElementById('va_' + id); if (a) { a.srcObject = null; a.remove(); }
+  VOICE.level.delete(id);
+  G.onVoice && G.onVoice();
+}
+function callMember(id) {
+  if (!peer || !VOICE.stream || id === NET.id || VOICE.calls.has(id)) return;
+  try { const c = peer.call(id, VOICE.stream, { metadata: { n: NET.name } }); if (c) setupCall(c, id); } catch { /* */ }
+}
+export async function voiceJoin() {
+  if (VOICE.on) return true;
+  if (!NET.on) { HUD.say('📞 Primero entra a una sala o a «Jugar online» con tus amigos', 4); return false; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { HUD.say('📞 Este navegador no deja usar el micrófono aquí (prueba la versión de Netlify con https)', 5); return false; }
+  try {
+    VOICE.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) {
+    HUD.say('📞 No se pudo usar el micrófono: ' + (e && e.name === 'NotAllowedError' ? 'diste «no permitir» (o esta página no puede pedirlo)' : (e && e.name) || 'error'), 5);
+    return false;
+  }
+  VOICE.on = true; VOICE.muted = false;
+  broadcast({ t: 'voice', i: NET.id, n: NET.name, on: 1 });
+  for (const id of VOICE.members.keys()) if (NET.id < id) callMember(id);
+  HUD.say(`📞 Entraste a la llamada${VOICE.members.size ? ' · ' + [...VOICE.members.keys()].map(vName).map(esc).join(', ') : ' · esperando a tus amigos'}`, 4);
+  G.onVoice && G.onVoice();
+  return true;
+}
+export function voiceLeave(silent) {
+  if (!VOICE.on) return;
+  VOICE.on = false;
+  try { broadcast({ t: 'voice', i: NET.id, n: NET.name, on: 0 }); } catch { /* */ }
+  for (const id of [...VOICE.calls.keys()]) voiceDrop(id);
+  if (VOICE.stream) for (const t of VOICE.stream.getTracks()) t.stop();
+  VOICE.stream = null;
+  if (!silent) HUD.say('📞 Saliste de la llamada', 2);
+  G.onVoice && G.onVoice();
+}
+export function voiceMute(m) {
+  VOICE.muted = m === undefined ? !VOICE.muted : !!m;
+  if (VOICE.stream) for (const t of VOICE.stream.getAudioTracks()) t.enabled = !VOICE.muted;
+  G.onVoice && G.onVoice();
+  return VOICE.muted;
+}
+export function voiceToggle() { if (VOICE.on) voiceLeave(); else voiceJoin(); }
+// cada 4 s: avisar que sigo en la llamada y llamar a quien falte
+setInterval(() => {
+  if (!NET.on || !VOICE.on) return;
+  broadcast({ t: 'voice', i: NET.id, n: NET.name, on: 1 });
+  for (const id of VOICE.members.keys()) if (!VOICE.calls.has(id) && NET.id < id) callMember(id);
+}, 4000);
+export function voiceSpeaking() {
+  const out = [];
+  for (const [id, L] of VOICE.level) {
+    L.an.getByteTimeDomainData(L.buf);
+    let s = 0; for (let i = 0; i < L.buf.length; i++) { const d = (L.buf[i] - 128) / 128; s += d * d; }
+    L.v = Math.max(Math.sqrt(s / L.buf.length), L.v * 0.85);
+    out.push({ id, name: vName(id), talk: L.v > 0.03 });
+  }
+  for (const id of VOICE.members.keys()) if (!VOICE.level.has(id)) out.push({ id, name: vName(id), talk: false, wait: !document.getElementById('va_' + id) });
+  return out;
 }

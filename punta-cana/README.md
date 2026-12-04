@@ -19,6 +19,12 @@ Juego 3D de mundo abierto que corre en el navegador (Three.js). Es un juego orig
 Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servidor gratuito de PeerJS, que también trae servidores de retransmisión para redes difíciles; aun así, alguna red muy cerrada puede no conectar. Los peatones, el tráfico, la policía y las misiones **no** se comparten: cada uno tiene los suyos. Hay que abrir el juego publicado (por ejemplo en Netlify); dentro de la vista previa de Claude puede no conectar.
 
 ## Qué tiene
+- **Entrar a los edificios**: casi todas las torres, hoteles, edificios y casas de la ciudad tienen puerta (F / botón ENTRAR). Las torres y hoteles tienen vestíbulo con recepción y **ascensor al penthouse** (vista al mar, cama para descansar); las casas tienen sala, cocina y cuarto con gente adentro. No se puede entrar con la policía detrás.
+- **Golpe al Casino Caribe (con amigos)**: marca morada frente al casino. Funciona solo o con toda tu sala: entran al casino, hackean la bóveda (con más amigos en la marca va más rápido), agarran el dinero de los carritos y lo llevan al garaje. Es fácil: guardias flojitos y solo 2 estrellas. $60,000 para cada uno.
+- **Llamada de voz con tus amigos** (tecla K o Teléfono → Llamada): cuando estás en una sala, hablas con todos por el micrófono. Muestra quién está hablando y se puede silenciar.
+- **Policía nueva**: uniforme con gorra de visera y escudo, chaleco, placa, radio y cinturón; patrullas con barra de luces, letrero POLICÍA a los lados y defensa delantera. Disparan peor y hacen menos daño.
+- **Manejo mejorado**: control de estabilidad, los carros ya no dan trompos al girar rápido, se enderezan solos al soltar el volante y el freno de mano derrapa de forma controlada.
+- **Sensación de velocidad** (Alta/Ultra): desenfoque en los bordes de la pantalla a mucha velocidad o con nitro.
 - **Teléfono** (tecla P o botón 📱): contactos (mecánico que te trae tus carros, taxi, helicóptero privado a tus islas, abogado que te quita estrellas por $2,500 cada una, mamá), mapa, misiones con GPS, banco, bienes raíces, clima y hora, y trucos (salud y chaleco, todas las armas, sin policía, sacar caza, jet, tanque, superdeportivo y más; no hay truco de dinero).
 - **Islas privadas** al este de la costa, se compran desde el teléfono o caminando a su marca: **Cayo Arena** ($450,000, cabaña), **Isla Paraíso** ($1.2M, villa con piscina y helipuerto) e **Isla del Magnate** ($3M, mansión, piscina y pista de aterrizaje propia). Cada una tiene muelle y moto acuática gratis, y en ellas guardas la partida, duermes y sacas tus barcos y aviones.
 - **Choques de verdad**: la carrocería se abolla donde pegas, los vidrios se rajan y en un choque fuerte de frente (o en moto) sales volando por el parabrisas.
@@ -74,6 +80,8 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
 - **Bote / moto acuática:** igual que el carro. Solo te puedes bajar cerca del muelle o de la orilla.
 - **Celular (pantalla táctil):** teléfono horizontal. Lado izquierdo = joystick para moverte, arrastrar en el lado derecho = mirar, botones en pantalla según el modo (a pie, carro, bote, avioneta). Toca ⇄ para la siguiente arma o mantenlo y arrastra para abrir la rueda de armas.
 - **GPS:** abre el mapa (M o botón MAPA; el juego se pausa) y toca o haz clic donde quieras ir. Sale una ruta morada por las calles en el minimapa y la flecha de arriba te dice hacia dónde doblar y cuántos metros faltan. Sin destino marcado, la ruta amarilla va a tu objetivo.
+- **Edificios:** F en una puerta para entrar; adentro camina a las marcas (azul = salir, amarilla = ascensor, verde = descansar).
+- **Llamada:** K para unirte o colgar (necesitas estar en una sala y dar permiso al micrófono).
 - **Otros:** P teléfono, M mapa, T adelantar la hora, N silenciar, Esc pausa.
 
 ## Desarrollo

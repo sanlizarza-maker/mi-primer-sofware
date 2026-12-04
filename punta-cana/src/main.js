@@ -1,4 +1,5 @@
-import { NET, hostRoom, joinRoom, leaveRoom, updateNet, goToFriend, playOnline, netChat } from './net.js';
+import { NET, hostRoom, joinRoom, leaveRoom, updateNet, goToFriend, playOnline, netChat, voiceToggle, voiceSpeaking, VOICE } from './net.js';
+import { initCoop, updateCoop } from './coop.js';
 import { updateInteriors } from './interiors.js';
 import { updateBase, buildBase } from './base.js';
 import { initWheel, updateWheel } from './wheel.js';
@@ -6,7 +7,7 @@ import { playTrailer, updateTrailer } from './trailer.js';
 import * as THREE from 'three';
 import { G } from './state.js';
 import { initInput, endFrame, wasPressed, clearInput, keys, mouse } from './input.js';
-import { buildWorld, createEnvironment, LOC, groundHeight, updateTrafficLights } from './world.js';
+import { buildWorld, createEnvironment, LOC, groundHeight, floorY, updateTrafficLights } from './world.js';
 import { initRobbery, updateRobbery } from './robbery.js';
 import { fire } from './effects.js';
 import { initEffects, updateEffects } from './effects.js';
@@ -27,15 +28,25 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { initPhone, openPhone } from './phone.js';
+import { updatePockets, pocketRoom } from './pockets.js';
 import { initProperty, updateProperty, loadProps, propsSave } from './property.js';
 
 // Corrección de color: un poco más de contraste y saturación + viñeta suave
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, sat: { value: 1.1 }, contrast: { value: 1.08 }, vig: { value: 0.36 }, px: { value: new THREE.Vector2(1 / 1920, 1 / 1080) } },
+  uniforms: { tDiffuse: { value: null }, sat: { value: 1.1 }, contrast: { value: 1.08 }, vig: { value: 0.36 }, speed: { value: 0 }, px: { value: new THREE.Vector2(1 / 1920, 1 / 1080) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float sat, contrast, vig; uniform vec2 px; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float sat, contrast, vig, speed; uniform vec2 px; varying vec2 vUv;
     void main(){
       vec4 c = texture2D(tDiffuse, vUv);
+      // sensación de velocidad: desenfoque radial y aberración de color en los bordes cuando vas muy rápido
+      if (speed > 0.01) {
+        vec2 dir = vUv - 0.5; float edge = smoothstep(0.12, 0.55, length(dir)) * speed;
+        vec3 acc = c.rgb;
+        for (int i = 1; i < 7; i++) acc += texture2D(tDiffuse, vUv - dir * float(i) * 0.011 * edge).rgb;
+        c.rgb = acc / 7.0;
+        c.r = mix(c.r, texture2D(tDiffuse, vUv + dir * 0.006 * edge).r, edge);
+        c.b = mix(c.b, texture2D(tDiffuse, vUv - dir * 0.006 * edge).b, edge);
+      }
       // enfoque suave (más nitidez en bordes y texturas)
       vec3 blur = (texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb) * 0.25;
       c.rgb = clamp(c.rgb + (c.rgb - blur) * 0.35, 0.0, 1.0);
@@ -210,7 +221,7 @@ const cashGeo = new THREE.BoxGeometry(0.4, 0.15, 0.25);
 const cashMat = new THREE.MeshStandardMaterial({ color: 0x2e8b57, emissive: 0x1d5c39, emissiveIntensity: 0.5 });
 G.dropCash = (pos, amount) => {
   const m = new THREE.Mesh(cashGeo, cashMat);
-  m.position.set(pos.x, groundHeight(pos.x, pos.z) + 0.3, pos.z);
+  m.position.set(pos.x, floorY(pos.x, pos.z, pos.y) + 0.3, pos.z);
   G.scene.add(m);
   cashDrops.push({ m, amount: Math.round(amount), t: 0 });
 };
@@ -218,7 +229,7 @@ function updateCash(dt) {
   const P = G.player;
   for (let i = cashDrops.length - 1; i >= 0; i--) {
     const c = cashDrops[i];
-    c.t += dt; c.m.rotation.y += dt * 3; c.m.position.y = groundHeight(c.m.position.x, c.m.position.z) + 0.35 + Math.sin(c.t * 4) * 0.1;
+    c.t += dt; c.m.rotation.y += dt * 3; c.m.position.y = floorY(c.m.position.x, c.m.position.z, c.m.position.y) + 0.35 + Math.sin(c.t * 4) * 0.1;
     const pp = P.getPos();
     if (!P.dead && Math.hypot(pp.x - c.m.position.x, pp.z - c.m.position.z) < 1.6) {
       G.money += c.amount; sfx('cash', 0.6); HUD.hint(`+${fmtMoney(c.amount)}`); hintT = 1.2;
@@ -228,7 +239,15 @@ function updateCash(dt) {
 }
 
 // ---------- Muerte / arresto ----------
-let deathT = 0, hintT = 0;
+let deathT = 0, hintT = 0, voiceT = 0;
+function drawVoice() {
+  const el = document.getElementById('voice'); if (!el) return;
+  if (!VOICE.on) { if (el.style.display !== 'none') el.style.display = 'none'; return; }
+  el.style.display = '';
+  const esc = (t) => String(t).replace(/[<>&]/g, '');
+  const rows = voiceSpeaking().map((q) => `<div class="${q.talk ? 'talk' : ''}">${q.wait ? '⏳' : q.talk ? '🔊' : '🎧'} ${esc(q.name)}</div>`).join('');
+  el.innerHTML = `<div class="vh">📞 Llamada ${VOICE.muted ? '· 🔇 silenciado' : '· 🎙️'}</div>${rows || '<div>Esperando a tus amigos…</div>'}<div class="vk">${G.touch ? 'Teléfono → Llamada' : 'K colgar'}</div>`;
+}
 G.flashHint = (t, d = 2) => { HUD.hint(t); hintT = d; };
 function handleDeath(dt) {
   const P = G.player;
@@ -278,6 +297,7 @@ function loop() {
   if (G.started) updateHeadlight();
   if (composer) {
     bloom.threshold = 2.2 - G.night * 0.7; bloom.strength = 0.3 + G.night * 0.2;
+    { const v = G.player && G.player.vehicle; const sp = v && !v.isBoat ? (v.isPlane ? v.airSpeed / 160 : Math.abs(v.speed) / 62) : 0; const tgt = Math.min(1, Math.max(0, (sp - 0.55) * 1.6) + (v && v.boosting ? 0.45 : 0) + (v && v.ab ? 0.35 : 0)); gradePass.uniforms.speed.value += (tgt - gradePass.uniforms.speed.value) * 0.08; }
     composer.render();
   } else renderer.render(G.scene, G.camera);
   endFrame();
@@ -292,6 +312,7 @@ function step(dt) {
   if (wasPressed('KeyP')) { openPhone(); return; }
   if (wasPressed('KeyN')) { const m = toggleMute(); HUD.hint(m ? 'Sonido apagado' : 'Sonido encendido'); hintT = 1.5; }
   if (wasPressed('KeyT')) { G.hour = (G.hour + 3) % 24; }
+  if (wasPressed('KeyK')) voiceToggle();
   P.update(dt);
   updateNet(dt);
   updateAI(dt);
@@ -308,12 +329,18 @@ function step(dt) {
     let hint = '';
     if (!P.vehicle && !P.dead) {
       const v = P.nearestVehicle();
-      if (v) hint = G.touch ? `Toca SUBIR · ${v.spec.name}` : `F · Subir al ${v.spec.name}`;
+      const dp = P.doorPick();
+      if (dp) hint = G.touch ? `Toca ENTRAR · ${dp.label}` : `F · Entrar · ${dp.label}`;
+      else if (v) hint = G.touch ? `Toca SUBIR · ${v.spec.name}` : `F · Subir al ${v.spec.name}`;
+      else if (P.pos.y < -100) { const R = pocketRoom(); if (R) hint = R.marks.map((m) => m.label).filter((l) => l !== 'Salir').length ? 'Camina a las marcas: salida (azul), ascensor (amarillo), cama (verde)' : 'Camina a la marca azul de la puerta para salir'; }
     } else if (P.vehicle && P.vehicle.isPlane && P.vehicle.onGround && P.vehicle.airSpeed < 2) hint = G.touch ? 'Mantén MOTOR + · joystick arriba para despegar' : 'W acelera · ↑ sube la nariz al despegar · F para bajar';
     HUD.hint(hint);
   }
   updateRobbery(dt);
   updateInteriors(dt);
+  updatePockets(dt);
+  updateCoop(dt);
+  voiceT -= dt; if (voiceT <= 0) { voiceT = 0.2; drawVoice(); }
   updateBase(dt);
   updateProjectiles(dt);
   updateProperty(dt);
@@ -468,6 +495,7 @@ function init() {
   initMissions();
   initProperty();
   initPhone();
+  initCoop();
   loadProps(save && save.props);
   initRobbery(); initWheel();
   setPoliceHooks((t) => HUD.big(t, '#ffd34d', 2.5), (p) => fire({ x: p.x, y: p.y, z: p.z }, 1.5));

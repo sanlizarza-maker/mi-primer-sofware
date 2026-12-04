@@ -157,8 +157,11 @@ export function updateTouch() {
     });
   }
   if (m === 'foot') {
-    const near = !G.player.dead && G.player.nearestVehicle();
-    document.getElementById('tb_enter').style.display = near ? '' : 'none';
+    const dp = G.player.doorPick(); const near = !G.player.dead && (dp || G.player.nearestVehicle());
+    const eb = document.getElementById('tb_enter');
+    eb.style.display = near ? '' : 'none';
+    const lbl = dp ? 'ENTRAR' : 'SUBIR';
+    if (eb.textContent !== lbl) eb.textContent = lbl;
     document.getElementById('tb_rob').style.display = G.nearRob ? '' : 'none';
   }
 }

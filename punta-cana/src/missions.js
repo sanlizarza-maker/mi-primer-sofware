@@ -12,14 +12,14 @@ import { smoke } from './effects.js';
 // ---------- Marcadores ----------
 const markerGeo = new THREE.CylinderGeometry(1, 1, 1, 32, 1, true);
 export class Marker {
-  constructor(x, z, r = 1.6, color = 0xffd34d, h = 3) {
-    this.x = x; this.z = z; this.r = r;
+  constructor(x, z, r = 1.6, color = 0xffd34d, h = 3, y) {
+    this.x = x; this.z = z; this.r = r; this.y = y;
     this.mesh = new THREE.Mesh(markerGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.mesh.scale.set(r, h, r);
-    this.mesh.position.set(x, groundHeight(x, z) + h / 2, z);
+    this.mesh.position.set(x, (y ?? groundHeight(x, z)) + h / 2, z);
     G.scene.add(this.mesh);
   }
-  inside(p, extra = 0) { return Math.hypot(p.x - this.x, p.z - this.z) < this.r + extra; }
+  inside(p, extra = 0) { return Math.hypot(p.x - this.x, p.z - this.z) < this.r + extra && (this.y === undefined ? p.y > -100 : Math.abs(p.y - this.y) < 20); }
   update(t) { this.mesh.material.opacity = 0.3 + Math.sin(t * 4) * 0.12; this.mesh.rotation.y = t; }
   remove() { G.scene.remove(this.mesh); this.mesh.material.dispose(); }
 }
@@ -462,6 +462,7 @@ export function refreshStart() {
   if (startMarker) { startMarker.remove(); startMarker = null; }
   G.nextMissionPos = null; G.nextMissionTitle = null;
   if (G.progress < MISSIONS.length && !G.mission) {
+    if (G.coop) { setTimeout(refreshStart, 3000); return; }
     const s = MISSIONS[G.progress].start;
     startMarker = new Marker(s.x, s.z, 1.8, 0xffd34d, 4);
     G.nextMissionPos = { x: s.x, z: s.z }; G.nextMissionTitle = MISSIONS[G.progress].title;
@@ -497,6 +498,7 @@ export function updateMissions(dt) {
     }
   }
   if (!G.mission) {
+    if (G.coop) return;
     G.objectivePos = null;
     if (startMarker && !p.dead && startMarker.inside(p.getPos(), p.vehicle ? 1.5 : 0) && G.wanted === 0) {
       const def = MISSIONS[G.progress];

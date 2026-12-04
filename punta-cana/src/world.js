@@ -95,6 +95,12 @@ export function groundHeight(x, z) {
   }
   return h;
 }
+// Cuartos "de bolsillo" (interiores genéricos de los edificios): se construyen muy por debajo del mar
+export const POCKET = { y: -200 };
+export function floorY(x, z, y) { return y !== undefined && y < -100 ? POCKET.y : groundHeight(x, z); }
+// edificios de la ciudad a los que se puede entrar (las puertas las pone pockets.js)
+export const BLDGS = [];
+let regB = false;
 export function onPier(x, z) { return x > PIER.x0 && x < PIER.x1 - 2 && Math.abs(z - PIER.z) <= PIER.hw - 0.5; }
 export function isOnRoad(x, z, m = 0) {
   const h = RH + m;
@@ -402,6 +408,7 @@ function addPalm(x, z, s = 1) {
   addCircle(x, z, 0.45, 8);
 }
 function building(acc, key, x, z, w, d, h, roofKey = 'roof') {
+  if (regB) BLDGS.push({ x, z, w, d, h, key });
   boxGeo(acc, key, roofKey, x, z, w, d, h);
   addBox(x - w / 2, z - d / 2, x + w / 2, z + d / 2, h);
   // cornisa arriba, zócalo abajo y franjas cada pocos pisos: los edificios dejan de parecer cajas lisas
@@ -770,6 +777,7 @@ function genLot(acc, lx0, lx1, lz0, lz1, theme) {
       if (R() < 0.55) {
         boxGeo(acc, key, 'roof', x, z, w, d, h);
         addBox(x - w / 2, z - d / 2, x + w / 2, z + d / 2, h);
+        BLDGS.push({ x, z, w, d, h, key });
         pyramid(acc, 'tile', x, z, w, d, h, rr(2, 3.5));
       } else building(acc, key, x, z, w, d, h);
       addPalm(ccx + (sx / 2 - 2) * (R() < 0.5 ? 1 : -1), ccz + (sz / 2 - 2) * (R() < 0.5 ? 1 : -1));
@@ -854,7 +862,7 @@ export function buildWorld() {
       const lx0 = x0 + a * lw, lx1 = lx0 + lw, lz0 = z0 + b * lz, lz1 = lz0 + lz;
       const sp2 = SPECIALS.find((s) => s.x > lx0 && s.x < lx1 && s.z > lz0 && s.z < lz1);
       if (sp2) { if (!sp2.built) { sp2.built = true; sp2.build(acc); } continue; }
-      genLot(acc, lx0, lx1, lz0, lz1, theme);
+      regB = true; genLot(acc, lx0, lx1, lz0, lz1, theme); regB = false;
     }
   }
 
@@ -891,6 +899,7 @@ export function buildWorld() {
 
   flush(flatAcc, { shadow: false, hit: true });
   flush(acc, { shadow: true, hit: true });
+  G.buildPockets && G.buildPockets();
   flushInteriors();
 
   // sombrillas en la playa

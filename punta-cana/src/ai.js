@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { G } from './state.js';
 import { makeHuman, animateHuman, sirenRed, sirenBlue, makeHeliModel } from './models.js';
 import { Vehicle, circles } from './vehicles.js';
-import { ROADS, SIDEWALKS, GMIN, GMAX, groundHeight, parkingSpots, LOC, lightState, BEACH_X, BEACH_UMBRELLAS, PIER } from './world.js';
+import { ROADS, SIDEWALKS, GMIN, GMAX, groundHeight, floorY, parkingSpots, LOC, lightState, BEACH_X, BEACH_UMBRELLAS, PIER } from './world.js';
 import { resolveCircle, lineOfSight, pointInside } from './collision.js';
 import { rand, pick, clamp, wrapAngle } from './util.js';
 import { blood, muzzle, tracer, decal } from './effects.js';
@@ -22,9 +22,9 @@ export class Ped {
     this.type = opts.type || 'civ';
     this.beach = !!opts.beach;
     const fem = Math.random() < 0.55;
-    const look = this.type === 'soldier' ? { shirt: 0x556b2f, pants: 0x4a5530, helmet: 0x3b4423, shoe: 0x2a2018, female: false } : this.beach ? { swim: fem ? 'f' : 'm', female: fem } : this.type === 'gang' ? { shirt: 0x8b0000, pants: 0x111111, cap: 0x111111 } : this.type === 'cop' ? { shirt: 0x1b3a6b, pants: 0x0d1b2a, cap: 0x0d1b2a } : {};
+    const look = opts.look ? opts.look : this.type === 'soldier' ? { shirt: 0x556b2f, pants: 0x4a5530, helmet: 0x3b4423, shoe: 0x2a2018, female: false } : this.beach ? { swim: fem ? 'f' : 'm', female: fem } : this.type === 'gang' ? { shirt: 0x8b0000, pants: 0x111111, cap: 0x111111 } : this.type === 'cop' ? { shirt: 0x24447a, pants: 0x0f1a2b, shoe: 0x111111, police: true, sleeves: true, female: false } : {};
     this.m = makeHuman(look); this.root = this.m.root; this.root.userData.entity = this;
-    this.pos = new THREE.Vector3(x, groundHeight(x, z), z);
+    this.pos = new THREE.Vector3(x, opts.y ?? groundHeight(x, z), z);
     this.heading = 0; this.vy = 0;
     this.axis = opts.axis || 'z'; this.dir = opts.dir || 1; this.line = opts.line ?? x;
     this.speed = rand(1.1, 1.6); this.phase = Math.random() * 6;
@@ -113,7 +113,7 @@ export class Ped {
         this.pos.x += this.fly.vx * dt; this.pos.y += this.fly.vy * dt; this.pos.z += this.fly.vz * dt;
         this.root.rotation.x += this.fly.spin * dt;
         resolveCircle(this.pos, 0.3, this.pos.y);
-        const gh = groundHeight(this.pos.x, this.pos.z);
+        const gh = floorY(this.pos.x, this.pos.z, this.pos.y);
         if (this.pos.y <= gh) {
           this.pos.y = gh; this.fly = null; this.root.rotation.set(-Math.PI / 2, this.heading, 0, 'YXZ');
           decal(this.pos.x, this.pos.y, this.pos.z, rand(0.7, 1.1), 0x4a0000);
@@ -128,7 +128,7 @@ export class Ped {
       // salto para esquivar un carro
       this.dodgeT -= dt;
       this.pos.x += this.dodgeX * 7 * dt; this.pos.z += this.dodgeZ * 7 * dt;
-      resolveCircle(this.pos, 0.35, 0.5); amp = 1.1;
+      resolveCircle(this.pos, 0.35, this.pos.y + 0.5); amp = 1.1;
     } else if (this.state === 'walk') this.walk(dt);
     else if (this.state === 'sun') {
       // tomando sol en la toalla
@@ -155,7 +155,7 @@ export class Ped {
       const sp = 5.5;
       this.heading = Math.atan2(dx / l + Math.sin(this.phase * 0.1) * 0.3, dz / l);
       this.pos.x += Math.sin(this.heading) * sp * dt; this.pos.z += Math.cos(this.heading) * sp * dt;
-      resolveCircle(this.pos, 0.35, 0.5);
+      resolveCircle(this.pos, 0.35, this.pos.y + 0.5);
       amp = 1.0;
       if (this.timer <= 0) this.needRespawn = true;
     } else if (this.state === 'guard') {
@@ -164,7 +164,7 @@ export class Ped {
       if (G.baseAlert && Math.hypot(P.x - this.pos.x, P.z - this.pos.z) < 170) { this.state = 'enemy'; this.alert = true; }
       else if (pt) {
         const dx = pt.x - this.pos.x, dz = pt.z - this.pos.z, d = Math.hypot(dx, dz);
-        if (d > 0.8) { this.heading = Math.atan2(dx, dz); const sp = Math.min(d, 1.6 * dt); this.pos.x += dx / d * sp; this.pos.z += dz / d * sp; resolveCircle(this.pos, 0.35, 0.5); }
+        if (d > 0.8) { this.heading = Math.atan2(dx, dz); const sp = Math.min(d, 1.6 * dt); this.pos.x += dx / d * sp; this.pos.z += dz / d * sp; resolveCircle(this.pos, 0.35, this.pos.y + 0.5); }
         else this.heading = pt.look + Math.sin(G.time * 0.3 + this.phase) * 0.6;
       }
     } else if (this.state === 'enemy') { aim = this.enemy(dt); if (this.type === 'soldier' && !G.baseAlert && G.wanted === 0) { this.state = 'guard'; this.alert = false; } }
@@ -175,7 +175,7 @@ export class Ped {
     if (this.type === 'civ' && !this.clerk && !(this.dodgeT > 0)) this.watchCars();
     const moved = Math.hypot(this.pos.x - prevx, this.pos.z - prevz);
     this.phase += moved * 2.6;
-    this.pos.y = groundHeight(this.pos.x, this.pos.z);
+    this.pos.y = floorY(this.pos.x, this.pos.z, this.pos.y);
     this.root.position.set(this.pos.x, this.pos.y + 0.03, this.pos.z);
     this.root.rotation.y = this.heading;
     animateHuman(this.m, this.phase, moved > 0.001 ? amp : 0, aim);
@@ -235,7 +235,7 @@ export class Ped {
     if (via) { mh = Math.atan2(via.x - this.pos.x, via.z - this.pos.z); mv = cop ? 4.4 : 3.6; strafe = 0; this.heading = mh; }
     const sh = Math.sin(mh), ch = Math.cos(mh);
     this.pos.x += (sh * mv - ch * strafe) * dt; this.pos.z += (ch * mv + sh * strafe) * dt;
-    resolveCircle(this.pos, 0.35, 0.5);
+    resolveCircle(this.pos, 0.35, this.pos.y + 0.5);
     this.shootCD -= dt;
     this.aimT = los ? (this.aimT || 0) + dt : 0;
     if (this.shootCD <= 0 && los && d < 65) {
@@ -246,12 +246,12 @@ export class Ped {
       muzzle(mp);
       // más puntería mientras más tiempo te tienen en la mira y más estrellas tengas
       const settle = Math.min(1, this.aimT / 2.5);
-      const hitChance = clamp(0.5 - d / 120 + settle * 0.15 + lvl * 0.03, 0.12, 0.65) * (P.vehicle ? 0.75 : 1) * (P.moving ? 0.8 : 1) * (cop ? 0.75 : 1);
+      const hitChance = clamp(0.5 - d / 120 + settle * 0.15 + lvl * 0.03, 0.12, 0.65) * (P.vehicle ? 0.75 : 1) * (P.moving ? 0.8 : 1) * (cop ? 0.6 : 1);
       const hit = Math.random() < hitChance;
       const end = new THREE.Vector3(tp.x + (hit ? 0 : rand(-2, 2)), tp.y + 1.2 + (hit ? 0 : rand(-1, 1)), tp.z + (hit ? 0 : rand(-2, 2)));
       tracer(mp, end);
       sfx((cop && G.wanted >= 4) || sold ? 'rifle' : 'shot', camVolume(this.pos.x, this.pos.y, this.pos.z) * 0.8);
-      const dmg = cop ? 4 + G.wanted * 0.8 : sold ? 8 : 6;
+      const dmg = (cop ? 2.6 + G.wanted * 0.5 : sold ? 7 : 6) * (this.weak ? 0.45 : 1);
       if (hit) { if (P.vehicle) P.vehicle.damage(dmg * 4, 'enemy'); else P.damage(dmg, cop ? 'police' : 'gang'); }
     }
     return true;
@@ -668,7 +668,7 @@ class Heli {
       const hit = Math.random() < (fast ? 0.08 : 0.15);
       tracer(mp, new THREE.Vector3(tp.x + (hit ? 0 : rand(-3, 3)), tp.y + 1, tp.z + (hit ? 0 : rand(-3, 3))));
       sfx('smg', camVolume(mp.x, mp.y, mp.z, 220) * 0.8);
-      if (hit) { if (P.vehicle) P.vehicle.damage(26, 'police'); else P.damage(5, 'police'); }
+      if (hit) { if (P.vehicle) P.vehicle.damage(17, 'police'); else P.damage(3, 'police'); }
     }
   }
   remove() { G.scene.remove(this.root); const i = G.helis.indexOf(this); if (i >= 0) G.helis.splice(i, 1); this.removed = true; }
@@ -779,7 +779,7 @@ export function updateWanted(dt) {
       const hit = Math.random() < (fast ? 0.1 : 0.2) * (1 + G.wanted * 0.06);
       tracer(mp, new THREE.Vector3(pp.x + (hit ? 0 : rand(-2, 2)), pp.y + 1.2, pp.z + (hit ? 0 : rand(-2, 2))));
       sfx(G.wanted >= 4 ? 'rifle' : 'shot', camVolume(mp.x, mp.y, mp.z) * 0.7);
-      if (hit) { if (P.vehicle) P.vehicle.damage(18 + G.wanted * 3, 'police'); else P.damage(3 + G.wanted * 0.6, 'police'); }
+      if (hit) { if (P.vehicle) P.vehicle.damage(12 + G.wanted * 2, 'police'); else P.damage(2 + G.wanted * 0.4, 'police'); }
     }
   }
   // arresto

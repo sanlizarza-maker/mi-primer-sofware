@@ -153,7 +153,9 @@ function drawDance(t) {
   x.fillStyle = '#000'; for (let i = 0; i <= n; i++) { x.fillRect(i * s - 1, 0, 2, 128); x.fillRect(0, i * s - 1, 128, 2); }
   if (anim.dance) anim.dance.needsUpdate = true;
 }
-const mat = (k) => (IM && IM[k]) || MATS[k];
+export const mat = (k) => (IM && IM[k]) || MATS[k];
+export const IMATS = () => IM;
+export { ctex, lit, grain };
 
 // ---------- geometría ----------
 function acc(k) { return A[k] || (A[k] = { pos: [], nor: [], uv: [] }); }
@@ -164,7 +166,11 @@ function face(k, p0, p1, p2, p3, n, uv) {
   }
 }
 // Caja alineada a los ejes. o: { inKey, ic:[x,z], top, bottom, s, vs, collide, ch (alto del colisionador) }
-function box(k, x0, z0, x1, z1, y0, y1, o = {}) {
+// YO: desplazamiento vertical (los cuartos "de bolsillo" se construyen muy por debajo del mapa)
+let YO = 0;
+export function setYO(v) { YO = v; }
+export function box(k, x0, z0, x1, z1, y0, y1, o = {}) {
+  y0 += YO; y1 += YO;
   const s = o.s || 2, vs = o.vs || s;
   // las caras que miran hacia adentro usan la textura interior; las de afuera pueden tener otra escala (os/ovs)
   const sides = [
@@ -177,17 +183,17 @@ function box(k, x0, z0, x1, z1, y0, y1, o = {}) {
     const inner = o.inKey && o.ic && (n[0] * (o.ic[0] - cx) + n[2] * (o.ic[1] - cz)) > 0;
     const key = inner ? o.inKey : k;
     const ss = inner ? s : (o.os || s), vv = inner ? vs : (o.ovs || vs);
-    face(key, ps[0], ps[1], ps[2], ps[3], n, uvf(ss, y0 / vv, y1 / vv));
+    face(key, ps[0], ps[1], ps[2], ps[3], n, o.fit ? [[0, 0], [1, 0], [1, 1], [0, 1]] : uvf(ss, y0 / vv, y1 / vv));
   }
   const ts = o.ts || s;
   face(o.top || k, [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0], [[x0 / ts, -z1 / ts], [x1 / ts, -z1 / ts], [x1 / ts, -z0 / ts], [x0 / ts, -z0 / ts]]);
   if (o.bottom !== false) face(o.bottom || k, [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0], [[x0 / ts, z0 / ts], [x1 / ts, z0 / ts], [x1 / ts, z1 / ts], [x0 / ts, z1 / ts]]);
-  if (o.collide) return addBox(x0, z0, x1, z1, o.ch ?? y1);
+  if (o.collide) return addBox(x0, z0, x1, z1, o.ch != null ? o.ch + YO : y1);
   return null;
 }
 
 // Marco local de un edificio: f hacia la calle (la puerta está en f = 0), r hacia la derecha
-class Frame {
+export class Frame {
   constructor(x, z, fx, fz) { this.x = x; this.z = z; this.fx = fx; this.fz = fz; this.rx = -fz; this.rz = fx; }
   p(f, r) { return [this.x + this.fx * f + this.rx * r, this.z + this.fz * f + this.rz * r]; }
   v(f, r) { const [x, z] = this.p(f, r); return { x, z }; }
@@ -201,7 +207,7 @@ class Frame {
 }
 
 // Cascarón: piso, paredes (puerta en el frente), techo. Devuelve el interior registrado.
-function shell(F, W, D, H, o) {
+export function shell(F, W, D, H, o) {
   const t = 0.3, ic = F.p(-D / 2, 0), dw = o.door || 2.4, dh = o.doorH || 3;
   const wk = o.ext, ik = o.int, top = H + 0.35;
   const worldTex = !wk.startsWith('i'); // fachadas de la ciudad: misma escala que los demás edificios
@@ -215,11 +221,11 @@ function shell(F, W, D, H, o) {
   // umbral / alfombra de entrada
   F.box('iBlack', -1.4, 0.6, -dw / 2, dw / 2, 0.02, 0.115, { bottom: false });
   const [x0, z0, x1, z1] = F.rect(-D + t, -t, -W / 2 + t, W / 2 - t);
-  const I = { id: o.id, x0, z0, x1, z1, ceil: H, F, door: { o: F.v(1.6, 0), i: F.v(-1.6, 0), d: F.v(0, 0) }, doorRect: F.rect(-0.6, 0.2, -dw / 2 - 0.1, dw / 2 + 0.1) };
+  const I = { id: o.id, x0, z0, x1, z1, ceil: H + YO, y: YO, F, door: { o: F.v(1.6, 0), i: F.v(-1.6, 0), d: F.v(0, 0) }, doorRect: F.rect(-0.6, 0.2, -dw / 2 - 0.1, dw / 2 + 0.1) };
   INTERIORS.push(I);
   return I;
 }
-const signAt = (F, f, r, y, w, h, text, bg, fg, e = 0.9) => { const [x, z] = F.p(f, r); return sign(text, x, y, z, w, h, F.yaw(), bg, fg, e); };
+export const signAt = (F, f, r, y, w, h, text, bg, fg, e = 0.9) => { const [x, z] = F.p(f, r); return sign(text, x, y + YO, z, w, h, F.yaw(), bg, fg, e); };
 
 // ---------- edificios ----------
 // Tienda / colmado / farmacia / bomba / casa de cambio: mostrador al fondo con cajero
@@ -427,8 +433,8 @@ export function flushInteriors() {
 export function initInteriorMats() { if (!IM) makeMats(); }
 
 // ---------- consultas ----------
-export function interiorAt(x, z) {
-  for (const I of INTERIORS) if (x > I.x0 && x < I.x1 && z > I.z0 && z < I.z1) return I;
+export function interiorAt(x, z, y) {
+  for (const I of INTERIORS) if (x > I.x0 && x < I.x1 && z > I.z0 && z < I.z1 && (y === undefined || Math.abs(y - I.y) < 30)) return I;
   return null;
 }
 // Si hay que pasar por una puerta para llegar, devuelve el punto al que caminar primero

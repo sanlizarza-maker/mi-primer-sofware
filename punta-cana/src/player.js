@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { G } from './state.js';
 import { keys, mouse, wasPressed, axes } from './input.js';
 import { makeHuman, animateHuman, makeGunModels } from './models.js';
-import { groundHeight, BOUNDS, PIER, onPier, LOC, islandAt, islandNorm, ISLANDS, onIslandDock } from './world.js';
+import { groundHeight, floorY, BOUNDS, PIER, onPier, LOC, islandAt, islandNorm, ISLANDS, onIslandDock } from './world.js';
 import { resolveCircle, pointInside } from './collision.js';
 import { clamp, wrapAngle, lerp } from './util.js';
 import { WEAPONS, fireWeapon, fighterGuns } from './weapons.js';
@@ -38,6 +38,13 @@ export class Player {
     G.scene.add(this.root);
   }
   getPos() { return this.vehicle ? this.vehicle.pos : this.pos; }
+  // puerta cercana, salvo que haya un vehículo todavía más cerca
+  doorPick() {
+    const d = G.doorNear; if (!d || this.vehicle) return null;
+    const v = this.nearestVehicle(); if (!v) return d;
+    const dd = Math.hypot(d.x - this.pos.x, d.z - this.pos.z), dv = Math.hypot(v.pos.x - this.pos.x, v.pos.z - this.pos.z) - (v.spec.W || 2) / 2;
+    return dd < dv ? d : null;
+  }
 
   damage(a, src) {
     if (this.dead || G.godMode) return;
@@ -127,8 +134,9 @@ export class Player {
         if (this.vehicle.speed < 12 || this.vehicle.isPlane || this.vehicle.dead) this.exitVehicle();
         else HUD.hint('Frena para bajarte');
       } else {
-        const v = this.nearestVehicle();
-        if (v) this.enterVehicle(v);
+        const d = this.doorPick();
+        if (d && G.enterDoor) G.enterDoor(d);
+        else { const v = this.nearestVehicle(); if (v) this.enterVehicle(v); }
       }
     }
     if (this.vehicle) { this.driveUpdate(dt); return; }
@@ -203,7 +211,7 @@ export class Player {
   }
   flyUpdate(dt) {
     const F = this.fly; F.t += dt;
-    const gh = groundHeight(this.pos.x, this.pos.z);
+    const gh = floorY(this.pos.x, this.pos.z, this.pos.y);
     if (!F.down) {
       this.pos.x += F.vx * dt; this.pos.z += F.vz * dt;
       this.vy -= 22 * dt; this.pos.y += this.vy * dt;
@@ -284,7 +292,8 @@ export class Player {
     }
     if (this.aiming || this.shootT > 0) this.heading = this.camYaw;
     // salto y gravedad
-    const gh = groundHeight(this.pos.x, this.pos.z);
+    const pocket = this.pos.y < -100;
+    const gh = floorY(this.pos.x, this.pos.z, this.pos.y);
     if (wasPressed('Space') && this.onGround) { this.vy = 6.5; this.onGround = false; }
     this.vy -= 22 * dt;
     this.pos.y += this.vy * dt;
@@ -321,7 +330,8 @@ export class Player {
     const pierOk = onPier(this.pos.x, this.pos.z);
     const isl = this.pos.x > 650 ? (islandAt(this.pos.x, this.pos.z, 1.0) || this.lastIsland) : null;
     const dock = this.pos.x > 650 && onIslandDock(this.pos.x, this.pos.z);
-    if (dock) { this.pos.z = clamp(this.pos.z, dock.z - 1.8, dock.z + 1.8); this.pos.x = Math.max(this.pos.x, dock.dockX0 + 0.5); }
+    if (pocket) { /* dentro de un edificio: las paredes del cuarto mandan */ }
+    else if (dock) { this.pos.z = clamp(this.pos.z, dock.z - 1.8, dock.z + 1.8); this.pos.x = Math.max(this.pos.x, dock.dockX0 + 0.5); }
     else if (isl && islandNorm(isl, this.pos.x, this.pos.z) < 1.2) {
       // en una isla: no te sales al agua (salvo por el muelle)
       this.lastIsland = isl;
@@ -423,7 +433,7 @@ export class Player {
       this.camPos.copy(this.camSm);
     } else if (this.camSm) this.camSm.copy(this.camPos);
     else this.camSm = this.camPos.clone();
-    const gmin = groundHeight(this.camPos.x, this.camPos.z) + 0.4;
+    const gmin = floorY(this.camPos.x, this.camPos.z, this.pos.y) + 0.4;
     if (this.camPos.y < gmin) this.camPos.y = gmin;
     cam.position.copy(this.camPos);
     if (G.shake > 0) {

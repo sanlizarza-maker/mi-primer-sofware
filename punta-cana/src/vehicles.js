@@ -69,17 +69,24 @@ export class Vehicle {
     vf -= vf * Math.abs(vf) * 0.00045 * dt;
     if (hb) { const b = (c ? 7 : 14) * dt; vf = Math.abs(vf) < b ? 0 : vf - Math.sign(vf) * b; }
     // agarre: carga aerodinámica a alta velocidad, menos agarre si ya está derrapando
-    const slip = Math.abs(vr);
+    const slip = Math.abs(vr), pl = this.driver === 'player';
     let grip = s.grip * (1 + Math.min(0.35, Math.abs(vf) / 90));
-    if (slip > 4) grip *= 0.55; // deslizando: el carro sigue derrapando
-    if (hb && c) grip = 1.3;
+    if (slip > (pl ? 6 : 4)) grip *= pl ? 0.78 : 0.55; // deslizando: el carro sigue derrapando (el jugador tiene control de estabilidad)
+    if (pl && c && Math.abs(c.steer) < 0.1 && !hb) grip *= 1.35; // sin girar, el carro se endereza solo
+    if (hb && c) grip = pl ? 2.0 : 1.3;
     if (c && thr > 0.5 && Math.abs(c.steer) > 0.4 && Math.abs(vf) > 12 && s.grip < 8.5) grip *= 0.7; // los muscle derrapan con potencia
     vr *= Math.exp(-grip * dt);
     // dirección: más rápida, menos ángulo a alta velocidad
     const steerIn = c && !this.dead ? c.steer : 0;
-    const target = steerIn * s.steer / (1 + Math.abs(vf) / 32);
-    this.steer += (target - this.steer) * Math.min(1, dt * (Math.abs(target) > Math.abs(this.steer) ? 9 : 12));
+    const target = steerIn * s.steer / (1 + Math.abs(vf) / (pl ? 27 : 32));
+    this.steer += (target - this.steer) * Math.min(1, dt * (Math.abs(target) > Math.abs(this.steer) ? (pl ? 7 : 9) : 12));
     let yaw = (vf * Math.tan(this.steer) / 2.7) * (hb && c ? 1.55 : 1);
+    if (pl && !hb && !s.bike) {
+      // límite de agarre lateral (~2.5 g): a alta velocidad gira firme pero ya no da latigazos ni trompos
+      const maxYaw = (18 + s.grip * 1.0) / Math.max(5, Math.abs(vf));
+      yaw = clamp(yaw, -maxYaw, maxYaw);
+    }
+    if (pl) { this.yawSm = lerp(this.yawSm || 0, yaw, Math.min(1, dt * 11)); yaw = this.yawSm; }
     // asistencia de contravolante: si derrapa, el carro tiende a alinearse con su trayectoria
     if (slip > 2 && Math.abs(vf) > 5 && !hb) yaw += clamp(vr * 0.12, -0.8, 0.8) * Math.sign(vf);
     // al derrapar con freno de mano la cola sale hacia fuera

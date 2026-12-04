@@ -438,17 +438,33 @@ export function makeCarModel(spec, colorOverride) {
   body.add(new THREE.Mesh(g.trim, trimMat), new THREE.Mesh(g.plates, plateMat));
   body.add(new THREE.Mesh(g.interior, interiorMat), new THREE.Mesh(g.handleG, chromeMat), new THREE.Mesh(g.drl, drlMat));
   // conductor (solo cabeza, torso y brazos: una malla)
-  const driver = new THREE.Mesh(driverGeo(spec.police ? 0x1b3a6b : pick(SHIRTS), pick(SKINS)), humanMat);
+  const driver = new THREE.Mesh(spec.police ? driverGeo(0x24447a, pick(SKINS), 0x0f1a2b) : driverGeo(pick(SHIRTS), pick(SKINS)), humanMat);
   driver.position.set(g.sx, g.by + 0.32, g.zSeat - 0.05); driver.visible = false; body.add(driver);
   const topY = Math.max(...p.pts.map((q) => q[1]));
   if (spec.police) {
-    const bar = new THREE.Group();
-    const r = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.3), sirenRed); r.position.x = 0.3;
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.3), sirenBlue); b.position.x = -0.3;
-    bar.add(r, b); bar.position.set(0, topY + 0.08, -0.2); body.add(bar);
     const suv = spec.profile === 'suv';
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(W + 0.02, 0.18, 3.0), stdMat(suv ? 0xf2f2f2 : 0x0b3d91));
-    stripe.position.set(0, suv ? 1.05 : 0.72, 0); body.add(stripe);
+    // barra de luces: base negra, lentes rojo/azul y luces blancas al centro
+    const bar = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.07, 0.34), trimMat); bar.add(base);
+    for (let i = 0; i < 3; i++) {
+      const r = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.3), sirenRed); r.position.set(0.22 + i * 0.2, 0.08, 0); bar.add(r);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.3), sirenBlue); b.position.set(-0.22 - i * 0.2, 0.08, 0); bar.add(b);
+    }
+    const mid = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.28), stdMat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.25 })); mid.position.y = 0.07; bar.add(mid);
+    bar.position.set(0, topY + 0.06, -0.2); body.add(bar);
+    // letrero lateral POLICÍA con escudo
+    const dec = policeDecal(suv);
+    const sy = suv ? 1.0 : 0.78, sw = W / 2 * (g.shapeF ? g.shapeF(sy, 0) : 1) + 0.025;
+    for (const sx of [-1, 1]) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 0.42), dec); m.position.set(sx * sw, sy, 0.05); m.rotation.y = sx * Math.PI / 2; body.add(m);
+    }
+    // defensa delantera (push bar) y antena
+    const pb = new THREE.Group();
+    for (const sx of [-0.35, 0.35]) { const v = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.55, 0.07), trimMat); v.position.set(sx, 0, 0); pb.add(v); }
+    const hb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.07, 0.07), trimMat); hb.position.y = 0.18; pb.add(hb);
+    const hb2 = hb.clone(); hb2.position.y = -0.12; pb.add(hb2);
+    pb.position.set(0, p.pts[0][1] + 0.45, g.front + 0.12); body.add(pb);
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.7), trimMat); ant.position.set(0.4, topY + 0.35, -1.0); body.add(ant);
   }
   if (spec.taxi) {
     const sign = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.22, 0.3), stdMat(0xffffff, { emissive: 0xffe9a0, emissiveIntensity: 0.4 }));
@@ -491,6 +507,20 @@ export function makeCarModel(spec, colorOverride) {
   }
   contactShadow(root, W * 1.75, (g.front - g.rear) * 1.3);
   return { root, body, bodyMesh, wheels, color, tails, driver, glass };
+}
+// letrero lateral de las patrullas (canvas)
+const decals = {};
+function policeDecal(suv) {
+  if (decals[suv]) return decals[suv];
+  const c = document.createElement('canvas'); c.width = 512; c.height = 72;
+  const x = c.getContext('2d');
+  x.fillStyle = suv ? '#f2f2f2' : '#0b3d91'; x.fillRect(0, 10, 512, 52);
+  x.fillStyle = suv ? '#0b3d91' : '#e8eef8'; x.fillRect(0, 6, 512, 4); x.fillRect(0, 62, 512, 4);
+  x.fillStyle = '#e0b02a'; x.beginPath(); x.moveTo(40, 14); x.lineTo(70, 14); x.lineTo(70, 40); x.lineTo(55, 58); x.lineTo(40, 40); x.fill();
+  x.fillStyle = suv ? '#0b3d91' : '#ffffff'; x.font = 'bold 40px Arial Black, Arial'; x.textBaseline = 'middle'; x.fillText(suv ? 'POLICÍA · SWAT' : 'POLICÍA', 92, 37);
+  x.font = 'bold 18px Arial'; x.fillText('911', 440, 37);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return (decals[suv] = new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.35, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide }));
 }
 // Torso del conductor sentado (geometría con colores por vértice, en caché)
 const driverCache = new Map();
@@ -988,6 +1018,16 @@ export function makeHuman(o = {}) {
   if (o.chain) tp.push(piece(new THREE.TorusGeometry(0.105, 0.013, 6, 18), 0xd4a017, 0, 0.635, 0.035, 1, 1, 1, Math.PI / 2 - 0.35));
   if (o.helmet) tp.push(piece(G_.hair(0.155), o.helmet, 0, 0.88, 0, 1.04, 0.95, 1.08), piece(G_.cyl(0.165, 0.17, 0.025), o.helmet, 0, 0.885, 0.0));
   if (o.cap) { tp.push(piece(G_.cyl(0.14, 0.14, 0.07), o.cap, 0, 0.95, 0), piece(G_.box(), o.cap, 0, 0.925, 0.13, 0.22, 0.025, 0.14)); }
+  if (o.police) {
+    tp.push(piece(G_.cyl(0.218, 0.186, 0.4), 0x1b2330, 0, 0.42, 0, 1.02, 1, 0.72)); // chaleco
+    tp.push(piece(G_.box(), 0xf2f2f2, 0, 0.5, 0.15, 0.21, 0.045, 0.012), piece(G_.box(), 0xf2f2f2, 0, 0.5, -0.15, 0.26, 0.06, 0.012)); // franja POLICÍA
+    tp.push(piece(G_.box(), 0xe0b02a, 0.075, 0.575, 0.15, 0.042, 0.052, 0.012)); // placa
+    tp.push(piece(G_.box(), 0x111111, -0.12, 0.6, 0.11, 0.05, 0.085, 0.04), piece(G_.box(), 0x111111, -0.135, 0.665, 0.11, 0.008, 0.06, 0.008)); // radio
+    tp.push(piece(G_.box(), 0x111111, 0.195, 0.06, 0.02, 0.06, 0.16, 0.09), piece(G_.box(), 0x2a2a2a, -0.18, 0.08, 0.08, 0.05, 0.08, 0.05)); // pistolera y esposas
+    // gorra de policía con visera y escudo
+    tp.push(piece(G_.cyl(0.152, 0.137, 0.085), 0x0f1a2b, 0, 0.965, 0), piece(G_.cyl(0.162, 0.162, 0.022), 0x0f1a2b, 0, 1.01, 0),
+      piece(G_.cyl(0.14, 0.14, 0.022), 0x111111, 0, 0.935, 0), piece(G_.box(), 0x050505, 0, 0.93, 0.125, 0.2, 0.018, 0.11, -0.2), piece(G_.box(), 0xe0b02a, 0, 0.968, 0.148, 0.045, 0.045, 0.01));
+  }
   // flequillo despeinado hacia un lado
   if (o.fringe) tp.push(piece(G_.sph(0.05), hair, 0.03, 0.935, 0.098, 1.6, 0.5, 0.6, 0.2), piece(G_.sph(0.035), hair, -0.05, 0.94, 0.092, 1.3, 0.5, 0.7));
   // estampado blanco en el pecho (genérico, sin marca)

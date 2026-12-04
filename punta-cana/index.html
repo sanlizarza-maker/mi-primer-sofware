@@ -29,6 +29,10 @@
   #weapon { display: flex; align-items: center; justify-content: flex-end; transform-origin: right center; transition: transform .2s; }
   #weapon.flash { transform: scale(1.25); }
   #wicon svg { width: 62px; height: 25px; margin-right: 8px; color: #fff; filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 1px 2px #000); display: block; }
+  #voice { display: none; position: fixed; left: 12px; top: 230px; z-index: 14; background: rgba(8,12,20,.72); border: 1px solid rgba(126,224,129,.5); border-radius: 10px; padding: 6px 10px; color: #dfe; font: 600 12px Inter, system-ui, sans-serif; min-width: 120px; pointer-events: none; }
+  #voice .vh { color: #7ee081; font-weight: 800; margin-bottom: 3px; }
+  #voice .talk { color: #fff; text-shadow: 0 0 6px #7ee081; }
+  #voice .vk { color: #8a9; font-size: 10px; margin-top: 3px; }
   #lock { display: none; position: fixed; width: 56px; height: 56px; margin: -28px 0 0 -28px; border: 3px solid #ff3b3b; border-radius: 6px; z-index: 15; pointer-events: none; box-shadow: 0 0 8px rgba(255,59,59,.7); }
   #lock span { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); color: #ff3b3b; font: 900 11px Inter, sans-serif; text-shadow: 0 1px 2px #000; }
   /* teléfono */
@@ -264,6 +268,7 @@
 <div id="hurt"></div>
 <div id="chatBox"><input id="chatIn" maxlength="120" placeholder="Escribe y pulsa Enter (Esc cancela)"></div>
 <div id="netInfo"></div>
+<div id="voice"></div>
 <div id="phone" class="hidden"><div class="phScreen"><div class="phNotch"></div><div class="phTop"><span id="phTime">12:00</span><span>5G ▮▮▮ 🔋</span></div><div id="phBody"></div><div id="phClose" title="Cerrar (P)"></div></div></div>
 <div id="scope"></div><div id="lock"><span>FIJADO</span></div>
 <div id="bigmap" class="hidden outline"><canvas id="bigmapc" width="1200" height="800"></canvas><div class="mapbar"><span>Toca el mapa para marcar destino ★ · la ruta sale en el minimapa</span><div id="mapClear" class="mapbtn">Quitar destino</div><div id="mapClose" class="mapbtn x">Cerrar mapa (M)</div><span style="opacity:.75;font-weight:600">M misión · A armería · C casa · $⌂ casa en venta · ⌂ tu casa · ✈ hangar · S concesionario · T taller (tunear/reparar) · $ amarillo isla en venta · ⚓ marina · H hospital · $ robar · ✪ base militar</span></div></div>
@@ -310,7 +315,8 @@
         <p>Marca roja = armería (armas, chaleco, botiquín)</p>
         <p>✪ en el mapa = base militar (tanques, jeeps, arsenal; los soldados disparan)</p>
         <p>$⌂ casas en venta · S concesionario · ✈ hangar de aviones · ⚓ marina de yates: compra y vende</p>
-        <p><kbd>P</kbd> teléfono: mecánico, taxi, islas, trucos · T en el mapa = taller (tunear y reparar)</p>
+        <p><kbd>P</kbd> teléfono: mecánico, taxi, islas, trucos, llamada · T en el mapa = taller (tunear y reparar)</p>
+        <p><kbd>F</kbd> en una puerta = entrar al edificio · <kbd>K</kbd> unirse/colgar la llamada de voz con tus amigos · marca morada frente al casino = golpe con amigos</p>
         <p>En línea: <kbd>Y</kbd> chat · pausa = lista de jugadores</p></div>
     </div>
     <div class="touchHelp note" style="display:none;font-size:14px;color:#dfe7ee">📱 <b>Celular:</b> pon el teléfono <b>horizontal</b>. Lado izquierdo de la pantalla = moverte (joystick). Arrastra el dedo en el lado derecho = mirar. Los botones cambian según vayas a pie, en carro, en bote o en avioneta. En la avioneta, el joystick inclina y sube/baja la nariz.</div>

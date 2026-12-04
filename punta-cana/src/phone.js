@@ -12,6 +12,7 @@ import { PROPS } from './property.js';
 import { resolveCircle } from './collision.js';
 import { fmtMoney } from './util.js';
 import { clearInput } from './input.js';
+import { NET, VOICE, voiceJoin, voiceLeave, voiceMute, goToFriend } from './net.js';
 
 const $ = (id) => document.getElementById(id);
 let screen = 'home';
@@ -61,7 +62,7 @@ function spawnInFront(key) {
 const APPS = [
   ['contactos', '📞', 'Contactos', '#2ecc71'], ['mapa', '🗺️', 'Mapa', '#3498db'], ['misiones', '🎯', 'Misiones', '#e67e22'],
   ['banco', '🏦', 'Banco', '#16a085'], ['inmo', '🏝️', 'Islas y casas', '#f1c40f'], ['mecanico', '🔧', 'Mecánico', '#7f8c8d'],
-  ['trucos', '🕹️', 'Trucos', '#9b59b6'], ['hora', '🌤️', 'Clima y hora', '#5dade2'], ['ajustes', '⚙️', 'Cerrar', '#555'],
+  ['llamada', '🎧', 'Llamada', '#27ae60'], ['trucos', '🕹️', 'Trucos', '#9b59b6'], ['hora', '🌤️', 'Clima y hora', '#5dade2'],
 ];
 
 function render() {
@@ -127,6 +128,8 @@ function render() {
     else if (G.nextMissionPos) item(G.nextMissionTitle || 'Siguiente misión', 'Marcar en el GPS (estrella amarilla M)', () => { G.waypoint = { ...G.nextMissionPos }; G.flashHint('Ruta marcada'); return 'close'; });
     else item('¡Completaste todo!', 'Eres una leyenda de Punta Cana', () => {}, true);
     item('Progreso', `${G.progress} misiones completadas`, () => {}, true);
+    if (G.coopActive && G.coopActive()) item('💰 Cancelar el Golpe al Casino', 'Se cancela para toda la sala', () => { G.coopCancel(); return 'close'; });
+    else item('💰 Golpe al Casino (con amigos)', 'Fácil · $60,000 para cada uno · marca morada frente al casino', () => { G.waypoint = { x: 371, z: -184 }; G.flashHint('Ruta marcada al casino'); return 'close'; }, !!G.mission);
   } else if (screen === 'banco') {
     title('Banco del Este');
     let worth = 0;
@@ -136,6 +139,21 @@ function render() {
     for (const id of PROPS.islands) worth += (ISLANDS.find((q) => q.id === id) || { price: 0 }).price;
     item('Propiedades', `${nh} casa(s) · ${ni} isla(s) · ${nv} vehículo(s)`, () => {}, true);
     item('Valor de tus casas e islas', fmtMoney(worth), () => {}, true);
+  } else if (screen === 'llamada') {
+    title('Llamada con amigos');
+    if (!NET.on) {
+      item('No estás en una sala', 'Abre el menú (Esc) → Jugar online o crea una sala con tus amigos', () => {}, true);
+    } else {
+      const others = [...NET.remotes.values()];
+      item(others.length ? `Sala: ${others.length + 1} jugadores` : 'Estás solo en la sala', others.map((r) => r.name).join(', ') || 'Comparte el código ' + NET.code, () => {}, true);
+      if (!VOICE.on) item('🟢 Unirme a la llamada', 'Te pide permiso para el micrófono · tecla K', () => { voiceJoin().then(() => render()); });
+      else {
+        item(VOICE.muted ? '🎙️ Activar micrófono' : '🔇 Silenciar micrófono', '', () => { voiceMute(); });
+        item('🔴 Colgar', 'Salir de la llamada · tecla K', () => { voiceLeave(); });
+        for (const id of VOICE.members.keys()) { const r = NET.remotes.get(id); item('   🎧 ' + (r ? r.name : VOICE.members.get(id)), VOICE.calls.has(id) ? 'conectado' : 'conectando…', () => {}, true); }
+      }
+      if (others.length) item('📍 Ir con mis amigos', 'Te lleva al lado del primero', () => { if (P.vehicle || G.mission || G.wanted) { G.flashHint('Ahora no se puede'); return; } if (goToFriend()) return 'close'; });
+    }
   } else if (screen === 'trucos') {
     title('Trucos');
     item('❤️ Vida y chaleco llenos', '', () => { P.hp = P.maxHp; P.armor = 100; G.flashHint('Vida llena'); });

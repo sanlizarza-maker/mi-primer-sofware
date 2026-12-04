@@ -8,7 +8,8 @@ import { netShot, netTargets } from './net.js';
 import { smoke, fire } from './effects.js';
 import { explodeAt } from './combat.js';
 import { pointInside } from './collision.js';
-import { groundHeight as groundH } from './world.js';
+import { floorY } from './world.js';
+const groundH = (x, z, y) => floorY(x, z, y);
 
 export const WEAPONS = [
   { id: 'fists', name: 'Puños', dmg: 18, range: 2.4, rate: 0.45, melee: true },
@@ -38,7 +39,7 @@ function launch(kind, from, vel, target = null) {
   projectiles.push({ kind, mesh, pos: from.clone(), vel: vel.clone(), t: 0 });
 }
 function hitsSomething(p, prev) {
-  if (p.y <= groundH(p.x, p.z) + 0.05) return true;
+  if (p.y <= groundH(p.x, p.z, p.y) + 0.05) return true;
   const col = pointInside(p.x, p.z, p.y); if (col && p.y < col.h) return true;
   for (const v of G.vehicles) if (!v.dead && v.driver !== 'player' && Math.hypot(v.pos.x - p.x, v.pos.z - p.z) < (v.spec.W || 2) * 0.8 && p.y < v.pos.y + 2) return true;
   for (const h of G.helis) if (!h.dead && h.pos.distanceTo(p) < 4) return true;
@@ -73,7 +74,7 @@ export function fighterGuns(v, dt, gun, missile) {
     if (tg) { to.copy(tg.pos); to.y += 1; if (Math.random() < 0.6) tg.damage(55, 'player'); sparks({ x: to.x, y: to.y, z: to.z }, 3); }
     else {
       // al suelo: polvo donde pega
-      for (let t = 10; t < 300; t += 10) { const p = from.clone().addScaledVector(_fw, t); if (p.y < groundH(p.x, p.z) + 0.2 || (pointInside(p.x, p.z, p.y) && true)) { to.copy(p); dust({ x: p.x, y: p.y, z: p.z }, 2); for (const q of G.peds) if (!q.dead && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 2) q.damage(80, 'player', null, true); break; } }
+      for (let t = 10; t < 300; t += 10) { const p = from.clone().addScaledVector(_fw, t); if (p.y < groundH(p.x, p.z, p.y) + 0.2 || (pointInside(p.x, p.z, p.y) && true)) { to.copy(p); dust({ x: p.x, y: p.y, z: p.z }, 2); for (const q of G.peds) if (!q.dead && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 2) q.damage(80, 'player', null, true); break; } }
     }
     tracer(from, to);
     sfx('rifle', 0.5); addCrime(0.05); noise(v.pos.x, v.pos.z, 80);
@@ -115,7 +116,7 @@ export function updateProjectiles(dt) {
     } else {
       pr.vel.y -= 14 * dt;
       pr.pos.addScaledVector(pr.vel, dt);
-      const gh = groundH(pr.pos.x, pr.pos.z);
+      const gh = groundH(pr.pos.x, pr.pos.z, pr.pos.y);
       if (pr.pos.y < gh + 0.09) { pr.pos.y = gh + 0.09; pr.vel.y = Math.abs(pr.vel.y) * 0.35; pr.vel.x *= 0.6; pr.vel.z *= 0.6; if (Math.abs(pr.vel.y) > 1) sfx('door', 0.25); }
       const col = pointInside(pr.pos.x, pr.pos.z, pr.pos.y);
       if (col && pr.pos.y < col.h) { pr.pos.copy(prev); pr.vel.x *= -0.4; pr.vel.z *= -0.4; }
