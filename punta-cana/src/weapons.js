@@ -29,8 +29,11 @@ const rocketGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.7, 8).rotateX(Math.PI
 const rocketMat = new THREE.MeshStandardMaterial({ color: 0x4b5320, roughness: 0.6, emissive: 0xff6a00, emissiveIntensity: 0.15 });
 const nadeGeo = new THREE.SphereGeometry(0.09, 10, 8);
 const nadeMat = new THREE.MeshStandardMaterial({ color: 0x3b4423, roughness: 0.7 });
-function launch(kind, from, vel) {
-  const mesh = new THREE.Mesh(kind === 'rocket' ? rocketGeo : nadeGeo, kind === 'rocket' ? rocketMat : nadeMat);
+const missileGeo = new THREE.CylinderGeometry(0.09, 0.09, 2.4, 8).rotateX(Math.PI / 2);
+const missileMat = new THREE.MeshStandardMaterial({ color: 0xe8e8e8, roughness: 0.4, emissive: 0xff6a00, emissiveIntensity: 0.1 });
+function launch(kind, from, vel, target = null) {
+  const mesh = new THREE.Mesh(kind === 'missile' ? missileGeo : kind === 'rocket' ? rocketGeo : nadeGeo, kind === 'missile' ? missileMat : kind === 'rocket' ? rocketMat : nadeMat);
+  if (kind === 'missile') { mesh.position.copy(from); G.scene.add(mesh); projectiles.push({ kind, mesh, pos: from.clone(), vel: vel.clone(), t: 0, target }); return; }
   mesh.position.copy(from); mesh.castShadow = true; G.scene.add(mesh);
   projectiles.push({ kind, mesh, pos: from.clone(), vel: vel.clone(), t: 0 });
 }
@@ -42,10 +45,67 @@ function hitsSomething(p, prev) {
   for (const q of G.peds) if (!q.dead && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 0.6 && p.y > q.pos.y && p.y < q.pos.y + 1.9) return true;
   void prev; return false;
 }
+const _mv = new THREE.Vector3(), _fw = new THREE.Vector3(), _np = new THREE.Vector3();
+// blanco más cercano delante del avión (vehículos y helicópteros)
+function aimTarget(from, fwd, range, cone) {
+  let best = null, bs = -1;
+  for (const e of [...G.vehicles, ...G.helis]) {
+    if (e.dead || e.driver === 'player') continue;
+    _mv.subVectors(e.pos, from); const d = _mv.length(); if (d > range || d < 8) continue;
+    const c = _mv.dot(fwd) / d; if (c < cone) continue;
+    const sc = c - d / range * 0.3; if (sc > bs) { bs = sc; best = e; }
+  }
+  return best;
+}
+// armas del caza: ametralladora (clic izq.) y misiles guiados (clic der.)
+export function fighterGuns(v, dt, gun, missile) {
+  v.gunT = (v.gunT || 0) - dt;
+  v.root.updateMatrixWorld();
+  _fw.set(0, 0, 1).applyQuaternion(v.root.quaternion);
+  if (v.missilesLeft === undefined) v.missilesLeft = 4;
+  if (v.missilesLeft < 4) { v.reloadT = (v.reloadT || 0) + dt; if (v.reloadT > 6) { v.reloadT = 0; v.missilesLeft++; } }
+  G.lockTarget = aimTarget(v.pos, _fw, 700, 0.93);
+  if (gun && v.gunT <= 0) {
+    v.gunT = 0.07;
+    const from = _np.copy(v.pos).addScaledVector(_fw, 8); from.y += 1.5;
+    let tg = aimTarget(v.pos, _fw, 450, 0.985);
+    const to = from.clone().addScaledVector(_fw, 300);
+    if (tg) { to.copy(tg.pos); to.y += 1; if (Math.random() < 0.6) tg.damage(55, 'player'); sparks({ x: to.x, y: to.y, z: to.z }, 3); }
+    else {
+      // al suelo: polvo donde pega
+      for (let t = 10; t < 300; t += 10) { const p = from.clone().addScaledVector(_fw, t); if (p.y < groundH(p.x, p.z) + 0.2 || (pointInside(p.x, p.z, p.y) && true)) { to.copy(p); dust({ x: p.x, y: p.y, z: p.z }, 2); for (const q of G.peds) if (!q.dead && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 2) q.damage(80, 'player', null, true); break; } }
+    }
+    tracer(from, to);
+    sfx('rifle', 0.5); addCrime(0.05); noise(v.pos.x, v.pos.z, 80);
+  }
+  if (missile && v.missilesLeft > 0) {
+    v.missilesLeft--; v.reloadT = 0;
+    const side = v.missilesLeft % 2 ? 1 : -1;
+    const from = _np.copy(v.pos).addScaledVector(_fw, 2); from.y += 1.0;
+    const rx = Math.cos(v.heading) * side * 2.5, rz = -Math.sin(v.heading) * side * 2.5; from.x += rx; from.z += rz;
+    launch('missile', from, _fw.clone().multiplyScalar(Math.max(60, v.airSpeed + 20)), G.lockTarget);
+    sfx('rpg', 1); addCrime(0.5);
+  }
+}
 export function updateProjectiles(dt) {
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const pr = projectiles[i]; pr.t += dt;
     const prev = pr.pos.clone();
+    if (pr.kind === 'missile') {
+      // misil guiado: gira hacia el blanco (si sigue vivo)
+      const tg = pr.target;
+      if (tg && !tg.dead && pr.t > 0.25) {
+        const want = _mv.set(tg.pos.x - pr.pos.x, tg.pos.y + 1 - pr.pos.y, tg.pos.z - pr.pos.z).normalize().multiplyScalar(pr.vel.length());
+        pr.vel.lerp(want, Math.min(1, dt * 3.2));
+      }
+      pr.vel.setLength(Math.min(160, pr.vel.length() + 60 * dt));
+      pr.pos.addScaledVector(pr.vel, dt);
+      pr.mesh.lookAt(pr.pos.clone().add(pr.vel));
+      smoke({ x: prev.x, y: prev.y, z: prev.z }, 0.6, 1.4); fire({ x: prev.x, y: prev.y, z: prev.z }, 0.5);
+      const near = tg && !tg.dead && tg.pos.distanceTo(pr.pos) < 4.5;
+      if (near || hitsSomething(pr.pos, prev) || pr.t > 7) { explodeAt(pr.pos.clone(), 'player', 1.6); if (tg && tg.damage && near) tg.damage(2500, 'player'); G.scene.remove(pr.mesh); projectiles.splice(i, 1); continue; }
+      pr.mesh.position.copy(pr.pos); continue;
+    }
     if (pr.kind === 'rocket') {
       pr.pos.addScaledVector(pr.vel, dt);
       pr.mesh.lookAt(pr.pos.clone().add(pr.vel));

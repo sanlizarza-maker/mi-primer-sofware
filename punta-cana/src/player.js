@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { G } from './state.js';
 import { keys, mouse, wasPressed, axes } from './input.js';
 import { makeHuman, animateHuman, makeGunModels } from './models.js';
-import { groundHeight, BOUNDS, PIER, onPier, LOC } from './world.js';
+import { groundHeight, BOUNDS, PIER, onPier, LOC, islandAt, islandNorm, ISLANDS, onIslandDock } from './world.js';
 import { resolveCircle, pointInside } from './collision.js';
 import { clamp, wrapAngle, lerp } from './util.js';
-import { WEAPONS, fireWeapon } from './weapons.js';
+import { WEAPONS, fireWeapon, fighterGuns } from './weapons.js';
 import { sfx, setEngine } from './audio.js';
 import { addCrime } from './combat.js';
 import { tankFire } from './base.js';
@@ -13,7 +13,7 @@ import { HUD } from './hud.js';
 import { circles, SHORE_X } from './vehicles.js';
 import { interiorAt } from './interiors.js';
 
-const v3 = new THREE.Vector3();
+const v3 = new THREE.Vector3(), _flipQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 
 export class Player {
   constructor() {
@@ -51,7 +51,7 @@ export class Player {
     let best = null, bd = 6;
     for (const v of G.vehicles) {
       if (v.dead) continue;
-      const d = Math.hypot(v.pos.x - this.pos.x, v.pos.z - this.pos.z) - (v.isPlane ? (v.spec.style === 'jet' ? 4 : 1.5) : v.isBoat ? Math.max(0, v.spec.L / 2 - 3) : 0);
+      const d = Math.hypot(v.pos.x - this.pos.x, v.pos.z - this.pos.z) - (v.isPlane ? (v.spec.style === 'jet' || v.spec.style === 'fighter' ? 4 : 1.5) : v.isBoat ? Math.max(0, v.spec.L / 2 - 3) : 0);
       if (d < bd && Math.abs(v.pos.y - this.pos.y) < 3) { bd = d; best = v; }
     }
     return best;
@@ -76,6 +76,13 @@ export class Player {
     if (v.isBoat) {
       const nearPier = v.pos.x > PIER.x0 - 2 && v.pos.x < PIER.x1 + 2 && Math.abs(v.pos.z - PIER.z) < PIER.hw + 5;
       if (nearPier) this.pos.set(clamp(v.pos.x, PIER.x0 + 2, PIER.x1 - 3), 0.8, PIER.z + Math.sign(v.pos.z - PIER.z || 1) * (PIER.hw - 1));
+      else if (v.pos.x > 650 && ISLANDS.some((q) => islandNorm(q, v.pos.x, v.pos.z) < 1.35) || onIslandDock(v.pos.x, v.pos.z + 3) || onIslandDock(v.pos.x, v.pos.z - 3)) {
+        // isla: bajas en la orilla más cercana o en el muelle
+        const isl = ISLANDS.find((q) => islandNorm(q, v.pos.x, v.pos.z) < 1.35) || onIslandDock(v.pos.x, v.pos.z + 3) || onIslandDock(v.pos.x, v.pos.z - 3);
+        const dk = v.pos.x > isl.dockX0 - 4 && v.pos.x < isl.dockX1 && Math.abs(v.pos.z - isl.z) < 9;
+        if (dk) this.pos.set(clamp(v.pos.x, isl.dockX0 + 1, isl.dockX1), 0.8, isl.z);
+        else { const a = Math.atan2((v.pos.z - isl.z) / isl.rz, (v.pos.x - isl.x) / isl.rx); const x = isl.x + Math.cos(a) * isl.rx * 0.84, z = isl.z + Math.sin(a) * isl.rz * 0.84; this.pos.set(x, groundHeight(x, z), z); }
+      }
       else if (v.pos.x < SHORE_X + 14 || v.dead) { const x = SHORE_X - 16; this.pos.set(x, groundHeight(x, v.pos.z), clamp(v.pos.z, BOUNDS.minZ, BOUNDS.maxZ)); }
       else { HUD.hint('Acércate al muelle o a la orilla para bajarte'); return; }
       this.vy = 0; this.heading = v.heading;
@@ -115,7 +122,7 @@ export class Player {
     this.camYaw = wrapAngle(this.camYaw - mouse.dx * sens);
     this.camPitch = clamp(this.camPitch - mouse.dy * sens, -1.2, 0.6);
 
-    if (wasPressed('KeyF') || wasPressed('Enter')) {
+    if (!this.fly && (wasPressed('KeyF') || wasPressed('Enter'))) {
       if (this.vehicle) {
         if (this.vehicle.speed < 12 || this.vehicle.isPlane || this.vehicle.dead) this.exitVehicle();
         else HUD.hint('Frena para bajarte');
@@ -140,8 +147,15 @@ export class Player {
         roll: clamp((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + axes.x, -1, 1),
         yaw: (keys.KeyE ? 1 : 0) - (keys.KeyQ ? 1 : 0),
         brake: !!keys.Space,
+        boost: !!(keys.ShiftLeft || keys.ShiftRight),
       };
-      setEngine(!v.dead, v.throttle, true);
+      setEngine(!v.dead, v.throttle + (v.ab ? 0.25 : 0), true);
+      // G: subir/bajar el tren de aterrizaje · V: cámara de cabina
+      if (wasPressed('KeyG') && v.parts.gear) {
+        if (!v.onGround) { v.gearUp = !v.gearUp; G.flashHint && G.flashHint(v.gearUp ? 'Tren de aterrizaje ARRIBA (G para bajarlo antes de aterrizar)' : 'Tren de aterrizaje ABAJO', 2); sfx('door', 0.5); }
+      }
+      if (wasPressed('KeyV')) { this.cockpit = !this.cockpit; }
+      if (v.spec.style === 'fighter' && !v.dead) fighterGuns(v, dt, mouse.left || keys.Mouse0, wasPressed('Mouse2') || wasPressed('KeyR'));
     } else {
       c = {
         throttle: clamp((keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - axes.y * 1.25, -1, 1),
@@ -169,7 +183,56 @@ export class Player {
     v.update(dt, c);
   }
 
+  // sale disparado por el parabrisas después de un choque fuerte
+  eject(v, force) {
+    const sh = Math.sin(v.heading), ch = Math.cos(v.heading), L = (v.spec.L || 4.4) * 0.5 + 0.8;
+    v.driver = null; this.vehicle = null; this.root.visible = true;
+    if (v.parts.rider) v.parts.rider.visible = false;
+    if (v.parts.driver) v.parts.driver.visible = false;
+    setEngine(false, 0);
+    this.pos.set(v.pos.x + sh * L, v.pos.y + 1.2, v.pos.z + ch * L);
+    this.heading = v.heading;
+    const sp = Math.min(force, 45) * 0.7;
+    this.fly = { vx: sh * sp, vz: ch * sp, t: 0, down: false, downT: 0 };
+    this.vy = 3.5 + sp * 0.12; this.onGround = false;
+    this.root.rotation.order = 'YXZ';
+    this.damage(Math.min(70, force * 1.4), 'crash');
+    G.shake = Math.max(G.shake || 0, 1);
+    sfx('hit', 1);
+    G.flashHint && G.flashHint(v.spec.bike ? '¡Saliste volando de la moto!' : '¡Saliste volando por el parabrisas!', 2.5);
+  }
+  flyUpdate(dt) {
+    const F = this.fly; F.t += dt;
+    const gh = groundHeight(this.pos.x, this.pos.z);
+    if (!F.down) {
+      this.pos.x += F.vx * dt; this.pos.z += F.vz * dt;
+      this.vy -= 22 * dt; this.pos.y += this.vy * dt;
+      const bx = this.pos.x, bz = this.pos.z;
+      if (resolveCircle(this.pos, 0.4, this.pos.y + 0.5)) { F.vx *= -0.2; F.vz *= -0.2; void bx; void bz; }
+      this.root.rotation.x = -F.t * 6.5; this.root.rotation.z = Math.sin(F.t * 5) * 0.4;
+      if (this.pos.y <= gh) {
+        this.pos.y = gh; F.down = true; F.downT = 0;
+        this.damage(Math.min(50, Math.abs(this.vy) * 1.5 + Math.hypot(F.vx, F.vz) * 0.6), 'crash');
+        sfx('hit', 0.8); this.vy = 0;
+      }
+    } else {
+      // rueda por el suelo, se queda tirado un momento y se levanta
+      F.downT += dt;
+      const k = Math.exp(-3.5 * dt); F.vx *= k; F.vz *= k;
+      this.pos.x += F.vx * dt; this.pos.z += F.vz * dt; this.pos.y = gh;
+      resolveCircle(this.pos, 0.4, this.pos.y + 0.5);
+      this.root.rotation.x = -Math.PI / 2 + Math.min(1, Math.max(0, F.downT - 1.3) / 0.5) * Math.PI / 2;
+      this.root.rotation.z = 0;
+      if (F.downT > 1.8) { this.fly = null; this.root.rotation.set(0, this.heading, 0); this.root.rotation.order = 'XYZ'; this.onGround = true; }
+    }
+    this.pos.x = clamp(this.pos.x, BOUNDS.minX, 1500); this.pos.z = clamp(this.pos.z, BOUNDS.minZ, BOUNDS.maxZ);
+    this.root.position.set(this.pos.x, this.pos.y + (F.down ? 0.12 : 0.5), this.pos.z);
+    this.root.rotation.y = this.heading;
+    if (this.dead) { this.fly = null; this.root.rotation.order = 'XYZ'; }
+  }
+
   footUpdate(dt) {
+    if (this.fly) { this.flyUpdate(dt); return; }
     // armas
     if (mouse.wheel) this.cycleWeapon(mouse.wheel > 0 ? 1 : -1);
     for (let i = 0; i < WEAPONS.length; i++) if (wasPressed('Digit' + (i + 1)) && this.owned[i]) this.selectWeapon(i);
@@ -256,8 +319,20 @@ export class Player {
     // en el muelle: no caerse por los lados (se mantiene dentro del muelle)
     if (this.pos.x > BOUNDS.maxX && this.pos.x < PIER.x1 && Math.abs(this.pos.z - PIER.z) < PIER.hw + 1.5) this.pos.z = clamp(this.pos.z, PIER.z - PIER.hw + 0.5, PIER.z + PIER.hw - 0.5);
     const pierOk = onPier(this.pos.x, this.pos.z);
-    this.pos.x = clamp(this.pos.x, BOUNDS.minX, pierOk ? PIER.x1 - 2 : BOUNDS.maxX);
-    this.pos.z = clamp(this.pos.z, BOUNDS.minZ, BOUNDS.maxZ);
+    const isl = this.pos.x > 650 ? (islandAt(this.pos.x, this.pos.z, 1.0) || this.lastIsland) : null;
+    const dock = this.pos.x > 650 && onIslandDock(this.pos.x, this.pos.z);
+    if (dock) { this.pos.z = clamp(this.pos.z, dock.z - 1.8, dock.z + 1.8); this.pos.x = Math.max(this.pos.x, dock.dockX0 + 0.5); }
+    else if (isl && islandNorm(isl, this.pos.x, this.pos.z) < 1.2) {
+      // en una isla: no te sales al agua (salvo por el muelle)
+      this.lastIsland = isl;
+      const d = islandNorm(isl, this.pos.x, this.pos.z), lim = 0.9;
+      const toDock = Math.abs(this.pos.z - isl.z) < 1.9 && this.pos.x < isl.x && this.pos.x < isl.dockX1 + 2;
+      if (d > lim && !toDock) { this.pos.x = isl.x + (this.pos.x - isl.x) * lim / d; this.pos.z = isl.z + (this.pos.z - isl.z) * lim / d; }
+    } else {
+      this.lastIsland = null;
+      this.pos.x = clamp(this.pos.x, BOUNDS.minX, pierOk ? PIER.x1 - 2 : BOUNDS.maxX);
+      this.pos.z = clamp(this.pos.z, BOUNDS.minZ, BOUNDS.maxZ);
+    }
     // animación
     this.root.position.set(this.pos.x, this.pos.y + 0.03, this.pos.z);
     this.root.rotation.y = this.heading;
@@ -294,6 +369,20 @@ export class Player {
   updateCamera(dt) {
     const cam = G.camera;
     const v = this.vehicle;
+    if (v && v.isPlane && this.cockpit && !v.dead) {
+      // vista desde la cabina: la cámara va pegada al avión (gira y se inclina con él)
+      const seat = v.parts.seat || [0, 2.3, 1.2];
+      v.root.updateMatrixWorld();
+      cam.position.set(seat[0], seat[1], seat[2]).applyMatrix4(v.root.matrixWorld);
+      cam.quaternion.copy(v.root.quaternion).multiply(_flipQ);
+      let off = clamp(wrapAngle(this.camYaw - v.heading), -1.6, 1.6);
+      if (this.camIdle > 0.9) off -= off * Math.min(1, dt * 3);
+      this.camYaw = wrapAngle(v.heading + off);
+      cam.rotateY(off);
+      cam.fov += (72 - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix();
+      G.scoped = false;
+      return;
+    }
     let tx, ty, tz, dist, side = 0;
     if (v) {
       tx = v.pos.x; ty = v.pos.y + (v.isPlane ? 2.5 : 1.5); tz = v.pos.z;
@@ -355,7 +444,7 @@ export class Player {
     if (this.vehicle) { this.vehicle.driver = null; this.vehicle = null; }
     this.pos.set(at.x, groundHeight(at.x, at.z), at.z);
     this.hp = this.maxHp; this.dead = false; this.vy = 0; this.root.visible = true; this.sinceHurt = 99;
-    this.root.rotation.set(0, 0, 0);
+    this.fly = null; this.lastIsland = null; this.root.rotation.order = "XYZ"; this.root.rotation.set(0, 0, 0);
     this.camPitch = -0.18;
   }
 }

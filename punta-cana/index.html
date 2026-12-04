@@ -29,6 +29,29 @@
   #weapon { display: flex; align-items: center; justify-content: flex-end; transform-origin: right center; transition: transform .2s; }
   #weapon.flash { transform: scale(1.25); }
   #wicon svg { width: 62px; height: 25px; margin-right: 8px; color: #fff; filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 1px 2px #000); display: block; }
+  #lock { display: none; position: fixed; width: 56px; height: 56px; margin: -28px 0 0 -28px; border: 3px solid #ff3b3b; border-radius: 6px; z-index: 15; pointer-events: none; box-shadow: 0 0 8px rgba(255,59,59,.7); }
+  #lock span { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); color: #ff3b3b; font: 900 11px Inter, sans-serif; text-shadow: 0 1px 2px #000; }
+  /* teléfono */
+  #phone { position: fixed; right: 4vw; bottom: 4vh; width: 290px; height: 560px; max-height: 90vh; z-index: 60; border-radius: 40px; background: #0b0d12; border: 3px solid #3a3f4a; box-shadow: 0 20px 60px rgba(0,0,0,.7), inset 0 0 0 7px #000; padding: 14px 12px; box-sizing: border-box; font-family: Inter, system-ui, sans-serif; color: #fff; }
+  #phone .phScreen { position: relative; width: 100%; height: 100%; border-radius: 28px; overflow: hidden; background: linear-gradient(160deg, #0f4c75 0%, #1b998b 55%, #f4a261 100%); display: flex; flex-direction: column; }
+  #phone .phTop { display: flex; justify-content: space-between; padding: 10px 18px 4px; font: 700 13px Inter, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+  #phone .phNotch { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); width: 80px; height: 18px; background: #000; border-radius: 10px; }
+  #phBody { flex: 1; overflow-y: auto; padding: 8px 12px 12px; }
+  .phGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 6px; margin-top: 18px; }
+  .phApp { display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; font-size: 11px; font-weight: 700; text-align: center; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  .phApp i { font-style: normal; width: 54px; height: 54px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 28px; box-shadow: 0 3px 8px rgba(0,0,0,.35); }
+  .phApp:hover i { transform: scale(1.08); }
+  .phNote { margin-top: 18px; background: rgba(0,0,0,.35); border-radius: 12px; padding: 8px 10px; font-size: 12px; }
+  .phBack { cursor: pointer; font-weight: 800; font-size: 13px; padding: 4px 0 8px; color: #ffe08a; }
+  .phTitle { font: 900 20px Inter, sans-serif; margin-bottom: 8px; }
+  .phItem { background: rgba(0,0,0,.42); border-radius: 12px; padding: 9px 11px; margin-bottom: 7px; cursor: pointer; }
+  .phItem:hover { background: rgba(0,0,0,.6); }
+  .phItem b { display: block; font-size: 14px; } .phItem small { display: block; opacity: .8; font-size: 11px; margin-top: 2px; }
+  .phItem.dis { cursor: default; opacity: .65; }
+  #phClose { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); width: 110px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.8); cursor: pointer; }
+  body.fade::after { content: ''; position: fixed; inset: 0; background: #000; z-index: 90; animation: fadeo .7s ease-out forwards; pointer-events: none; }
+  @keyframes fadeo { from { opacity: 1; } to { opacity: 0; } }
+  #tb_phone { left: 118px; top: 136px; width: 40px; height: 34px; border-radius: 10px; font-size: 16px; }
   /* rueda de armas */
   #wheel { position: fixed; inset: 0; z-index: 30; pointer-events: none; opacity: 0; transition: opacity .12s; }
   #wheel.on { opacity: 1; }
@@ -105,7 +128,7 @@
   .mapbtn { background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.6); border-radius: 10px; padding: 7px 14px; color: #fff; font: 800 14px Inter, sans-serif; cursor: pointer; user-select: none; }
   .mapbtn.x { background: #ffd34d; color: #111; border-color: #ffd34d; }
   .mapbtn { -webkit-text-stroke: 0 !important; text-shadow: none !important; }
-  body.touch #bigmapc { width: min(80vh, 70vw); height: min(80vh, 70vw); }
+  body.touch #bigmapc { width: min(120vh, 88vw); height: auto; aspect-ratio: 3 / 2; }
   body.touch #bigmap { flex-direction: row; gap: 14px; }
   body.touch .mapbar { flex-direction: column; margin-top: 0; max-width: 24vw; font-size: 12px; }
   #arrow.gps div { color: #d65cff; }
@@ -124,7 +147,7 @@
   #pauseNet input { background: rgba(0,0,0,.4); border: 2px solid rgba(255,255,255,.4); color: #fff; border-radius: 8px; padding: 8px 10px; font: 700 14px Inter, sans-serif; }
   #pauseNet { margin-top: 14px; } .mpcode { font-size: 18px; } .mpcode b { color: #ffd34d; letter-spacing: 2px; } .mpnames { opacity: .8; margin: 4px 0 10px; }
   body.map-open #subtitle, body.map-open #big, body.map-open #hint, body.map-open #objective { opacity: 0 !important; }
-  #bigmapc { width: min(88vh, 92vw); height: min(88vh, 92vw); border: 3px solid #000; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+  #bigmapc { width: min(120vh, 94vw); height: auto; aspect-ratio: 3 / 2; border: 3px solid #000; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
 
   /* Menús */
   .panel { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 30% 20%, rgba(255,140,60,.35), transparent 60%), linear-gradient(160deg, rgba(0,40,70,.88), rgba(0,0,0,.92)); z-index: 10; }
@@ -182,6 +205,11 @@
   #tb_horn { right: calc(4vw + 112px); bottom: 10vh; font-size: 24px; }
   #tb_thrUp { right: 4vw; bottom: calc(10vh + 84px); width: 96px; height: 60px; border-radius: 14px; }
   #tb_thrDn { right: calc(4vw + 108px); bottom: 10vh; width: 96px; height: 60px; border-radius: 14px; }
+  #tb_pfire { right: 4vw; bottom: calc(10vh + 156px); width: 70px; height: 70px; font-size: 26px; border-color: #ff6b6b; }
+  #tb_missile { right: calc(4vw + 108px); bottom: calc(10vh + 84px); font-size: 26px; border-color: #ff6b6b; }
+  #tb_ab { right: calc(4vw + 216px); bottom: 10vh; width: 80px; height: 54px; border-radius: 14px; border-color: #ff9f1c; }
+  #tb_gear { left: 12px; top: 232px; width: 100px; height: 40px; border-radius: 12px; }
+  #tb_cock { left: 12px; top: 278px; width: 100px; height: 40px; border-radius: 12px; }
   #tb_map { left: 12px; top: 136px; width: 54px; height: 34px; border-radius: 10px; font-size: 11px; }
   #tb_pause { left: 72px; top: 136px; width: 40px; height: 34px; border-radius: 10px; }
   body.touch #minimapWrap { left: 10px; top: 10px; bottom: auto; width: 120px; }
@@ -236,8 +264,9 @@
 <div id="hurt"></div>
 <div id="chatBox"><input id="chatIn" maxlength="120" placeholder="Escribe y pulsa Enter (Esc cancela)"></div>
 <div id="netInfo"></div>
-<div id="scope"></div>
-<div id="bigmap" class="hidden outline"><canvas id="bigmapc" width="1000" height="1000"></canvas><div class="mapbar"><span>Toca el mapa para marcar destino ★ · la ruta sale en el minimapa</span><div id="mapClear" class="mapbtn">Quitar destino</div><div id="mapClose" class="mapbtn x">Cerrar mapa (M)</div><span style="opacity:.75;font-weight:600">M misión · A armería · C casa · $⌂ casa en venta · ⌂ tu casa · ✈ hangar · S concesionario · ⚓ marina · H hospital · $ robar · ✪ base militar</span></div></div>
+<div id="phone" class="hidden"><div class="phScreen"><div class="phNotch"></div><div class="phTop"><span id="phTime">12:00</span><span>5G ▮▮▮ 🔋</span></div><div id="phBody"></div><div id="phClose" title="Cerrar (P)"></div></div></div>
+<div id="scope"></div><div id="lock"><span>FIJADO</span></div>
+<div id="bigmap" class="hidden outline"><canvas id="bigmapc" width="1200" height="800"></canvas><div class="mapbar"><span>Toca el mapa para marcar destino ★ · la ruta sale en el minimapa</span><div id="mapClear" class="mapbtn">Quitar destino</div><div id="mapClose" class="mapbtn x">Cerrar mapa (M)</div><span style="opacity:.75;font-weight:600">M misión · A armería · C casa · $⌂ casa en venta · ⌂ tu casa · ✈ hangar · S concesionario · T taller (tunear/reparar) · $ amarillo isla en venta · ⚓ marina · H hospital · $ robar · ✪ base militar</span></div></div>
 
 <div id="menu" class="panel">
   <div class="card">
@@ -261,24 +290,27 @@
     <div class="controls">
       <div><h3>A pie</h3>
         <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> caminar · <kbd>Shift</kbd> correr · <kbd>Espacio</kbd> saltar</p>
-        <p>Ratón: mirar · <b>Click izq.</b> disparar · <b>Click der.</b> apuntar (con francotirador = mira con zoom) · <b>1-9</b> armas</p>
-        <p><kbd>1</kbd>-<kbd>5</kbd> / rueda / <kbd>Q</kbd><kbd>E</kbd> cambiar arma · <kbd>R</kbd> recargar</p>
+        <p>Ratón: mirar · <b>Click izq.</b> disparar · <b>Click der.</b> apuntar (con francotirador = mira con zoom) · <b>1-9</b> armas · <b>P</b> teléfono</p>
+        <p><kbd>1</kbd>-<kbd>9</kbd> / rueda / <kbd>Q</kbd><kbd>E</kbd> cambiar arma · <kbd>R</kbd> recargar</p>
         <p><kbd>F</kbd> subir / bajar de un vehículo (o robarlo)</p></div>
       <div><h3>Carro</h3>
         <p><kbd>W</kbd> acelerar · <kbd>S</kbd> frenar / reversa</p>
         <p><kbd>A</kbd><kbd>D</kbd> girar · <kbd>Espacio</kbd> freno de mano (derrapar)</p>
         <p><kbd>Shift</kbd> nitro · <kbd>H</kbd> bocina · Ratón: mover cámara</p>
         <p><b>Tanque:</b> la torreta sigue al ratón · <b>Click izq.</b> cañonazo</p></div>
-      <div><h3>Avioneta</h3>
-        <p><kbd>W</kbd>/<kbd>S</kbd> potencia del motor</p>
+      <div><h3>Aviones</h3>
+        <p><kbd>W</kbd>/<kbd>S</kbd> potencia del motor · <kbd>Shift</kbd> postcombustión (jet y caza)</p>
         <p><kbd>↑</kbd> subir nariz · <kbd>↓</kbd> bajar nariz</p>
-        <p><kbd>A</kbd><kbd>D</kbd> inclinar (girar) · <kbd>Q</kbd><kbd>E</kbd> timón · <kbd>Espacio</kbd> frenos</p></div>
+        <p><kbd>A</kbd><kbd>D</kbd> inclinar (girar) · <kbd>Q</kbd><kbd>E</kbd> timón · <kbd>Espacio</kbd> frenos</p>
+        <p><kbd>G</kbd> tren de aterrizaje · <kbd>V</kbd> vista de cabina</p>
+        <p><b>Caza:</b> <b>Click izq.</b> ametralladora · <b>Click der.</b> o <kbd>R</kbd> misil guiado</p></div>
       <div><h3>Otros</h3>
         <p><kbd>M</kbd> mapa · <kbd>T</kbd> adelantar la hora · <kbd>N</kbd> silenciar</p>
         <p><kbd>Esc</kbd> pausa · La marca azul de la casa guarda la partida</p>
         <p>Marca roja = armería (armas, chaleco, botiquín)</p>
         <p>✪ en el mapa = base militar (tanques, jeeps, arsenal; los soldados disparan)</p>
         <p>$⌂ casas en venta · S concesionario · ✈ hangar de aviones · ⚓ marina de yates: compra y vende</p>
+        <p><kbd>P</kbd> teléfono: mecánico, taxi, islas, trucos · T en el mapa = taller (tunear y reparar)</p>
         <p>En línea: <kbd>Y</kbd> chat · pausa = lista de jugadores</p></div>
     </div>
     <div class="touchHelp note" style="display:none;font-size:14px;color:#dfe7ee">📱 <b>Celular:</b> pon el teléfono <b>horizontal</b>. Lado izquierdo de la pantalla = moverte (joystick). Arrastra el dedo en el lado derecho = mirar. Los botones cambian según vayas a pie, en carro, en bote o en avioneta. En la avioneta, el joystick inclina y sube/baja la nariz.</div>

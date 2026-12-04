@@ -26,6 +26,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { initPhone, openPhone } from './phone.js';
 import { initProperty, updateProperty, loadProps, propsSave } from './property.js';
 
 // Corrección de color: un poco más de contraste y saturación + viñeta suave
@@ -127,6 +128,7 @@ function updateHeadlight() {
   headlight.target.position.set(v.pos.x + sh * (L + 25), v.pos.y - 1, v.pos.z + ch * (L + 25));
 }
 
+G.lockPointer = () => lockPointer();
 function lockPointer() {
   if (mouse.free || G.touch) return;
   try { const r = canvas.requestPointerLock && canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { mouse.free = true; }); if (!canvas.requestPointerLock) mouse.free = true; } catch { mouse.free = true; }
@@ -144,7 +146,7 @@ function closeMap() {
   HUD.showMap(false); G.mapOpen = false; G.uiOpen = false; clearInput();
   lockPointer();
 }
-G.closeMap = closeMap;
+G.closeMap = closeMap; G.openMap = () => openMap();
 
 // ---------- Paneles (armería, casas, concesionario, hangar, marina) ----------
 let panelRender = null;
@@ -227,6 +229,7 @@ function updateCash(dt) {
 
 // ---------- Muerte / arresto ----------
 let deathT = 0, hintT = 0;
+G.flashHint = (t, d = 2) => { HUD.hint(t); hintT = d; };
 function handleDeath(dt) {
   const P = G.player;
   if ((P.dead || G.busted) && deathT <= 0) {
@@ -286,6 +289,7 @@ function step(dt) {
   const P = G.player;
   if (wasPressed('KeyY') && !G.chatOpen && NET.on) { openChat(); return; }
   if (wasPressed('KeyM')) openMap();
+  if (wasPressed('KeyP')) { openPhone(); return; }
   if (wasPressed('KeyN')) { const m = toggleMute(); HUD.hint(m ? 'Sonido apagado' : 'Sonido encendido'); hintT = 1.5; }
   if (wasPressed('KeyT')) { G.hour = (G.hour + 3) % 24; }
   P.update(dt);
@@ -463,6 +467,7 @@ function init() {
   initAI();
   initMissions();
   initProperty();
+  initPhone();
   loadProps(save && save.props);
   initRobbery(); initWheel();
   setPoliceHooks((t) => HUD.big(t, '#ffd34d', 2.5), (p) => fire({ x: p.x, y: p.y, z: p.z }, 1.5));
@@ -485,7 +490,10 @@ function init() {
     if (b.dataset.q === G.quality) b.classList.add('sel');
     b.onclick = () => { try { localStorage.setItem('pcQuality', b.dataset.q); } catch { /* */ } location.reload(); };
   });
-  addEventListener('keydown', (e) => { if (e.code === 'Escape' && G.uiOpen && !G.mapOpen) closeShop(); });
+  addEventListener('keydown', (e) => {
+    if (G.phoneOpen && (e.code === 'Escape' || e.code === 'KeyP')) { G.closePhone(); return; }
+    if (e.code === 'Escape' && G.uiOpen && !G.mapOpen) closeShop();
+  });
   window.__G = G; G.__net = NET; G.VehicleCls = Vehicle; G.PedCls = Ped;
   window.__step = (dt, n) => { for (let i = 0; i < n; i++) { step(dt); endFrame(); } };
 }

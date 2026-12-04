@@ -72,6 +72,7 @@ function makeMats() {
     glass: new THREE.MeshStandardMaterial({ color: 0x1c2a33, roughness: 0.1, metalness: 0.8, emissive: 0x334433, emissiveIntensity: 0 }),
     red: m({ color: 0xaa2222, emissive: 0xff2020, emissiveIntensity: 0.9 }),
     fuel: m({ color: 0xd8d8d0, roughness: 0.5, metalness: 0.6 }),
+    paint: m({ color: 0xf2f2f2, roughness: 0.8 }), yellow: m({ color: 0xf2c200, roughness: 0.8 }),
   };
 }
 function flushBase() {
@@ -212,16 +213,36 @@ export function buildBase() {
   addCircle(-500, 560, 3.2, 4);
   POSTS.push({ x: -488, z: 548, look: 0 }, { x: -512, z: 572, look: Math.PI });
   // radar
-  cyl('concrete', -655, 0, 655, 3, 3.4, 3); cyl('metal', -655, 3, 655, 0.35, 0.4, 5, 8);
-  radar = new THREE.Group(); radar.position.set(-655, 8.2, 655);
+  cyl('concrete', -618, 0, 652, 3, 3.4, 3); cyl('metal', -618, 3, 652, 0.35, 0.4, 5, 8);
+  radar = new THREE.Group(); radar.position.set(-618, 8.2, 652);
   const dish = new THREE.Mesh(new THREE.SphereGeometry(3.4, 20, 10, 0, Math.PI * 2, 0, 0.9), new THREE.MeshStandardMaterial({ color: 0xdedede, roughness: 0.4, metalness: 0.5, side: THREE.DoubleSide }));
   dish.rotation.x = -Math.PI / 2 + 0.5; dish.position.z = 0.6; dish.castShadow = true; radar.add(dish);
   G.scene.add(radar);
   // tanques de combustible, cajas, sacos
-  for (const [x, z] of [[-660, 395], [-660, 412], [-646, 395]]) { cyl('fuel', x, 0, z, 5, 5, 7, 20); cyl('dark', x, 7, z, 5.1, 5.1, 0.3, 20, false); }
+  for (const [x, z] of [[-630, 392], [-617, 392], [-604, 392]]) { cyl('fuel', x, 0, z, 5, 5, 7, 20); cyl('dark', x, 7, z, 5.1, 5.1, 0.3, 20, false); }
   crates(-640, 440); crates(-470, 600); crates(-560, 620);
   sandbags(-500, 560, 14, 2.4, 3.6); sandbags(-560, 500, 3, 0, 4.5);
   POSTS.push({ x: -560, z: 500, look: Math.PI / 2 }, { x: -540, z: 620, look: Math.PI / 2 }, { x: -640, z: 620, look: 0 }, { x: -540, z: 380 + 20, look: 0 });
+  // pista militar norte-sur con cazas de combate (el caza sale listo en la cabecera sur)
+  const RX = -661;
+  box('tarmac', RX, 0.07, 528, 18, 0.06, 296, 0, false);
+  for (let z = 392; z < 668; z += 18) box('paint', RX, 0.135, z, 0.5, 0.02, 8, 0, false);
+  for (const sx of [-1, 1]) box('paint', RX + sx * 8.4, 0.135, 528, 0.4, 0.02, 296, 0, false);
+  for (let k = -3; k <= 3; k++) { box('paint', RX + k * 2.2, 0.135, 386, 1.2, 0.02, 6, 0, false); box('paint', RX + k * 2.2, 0.135, 670, 1.2, 0.02, 6, 0, false); }
+  for (let z = 382; z <= 674; z += 24) for (const sx of [-1, 1]) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 4), z < 390 || z > 666 ? mats.red : mats.yellow); l.position.set(RX + sx * 9.4, 0.25, z); G.scene.add(l); }
+  // calle de rodaje y techo para los cazas entre los hangares
+  box('tarmac', -637, 0.065, 540, 30, 0.06, 40, 0, false);
+  box('yellow', -637, 0.13, 540, 30, 0.02, 0.35, 0, false);
+  box('dark', -624, 7, 540, 32, 0.4, 46, 0, false); // techo (sin colisión: los aviones pasan debajo)
+  for (const [x, z] of [[-639, 518], [-639, 562], [-609, 518], [-609, 562]]) box('metal', x, 0, z, 0.5, 7, 0.5);
+  sign('ESCUADRÓN HALCÓN', -624, 6.2, 517, 9, 1.2, Math.PI, '#2f3a1e', '#f2e8c8', 0.4);
+  // torre de control
+  box('concrete', -636, 0, 455, 5, 12, 5);
+  box('glass', -636, 12, 455, 7.4, 3, 7.4);
+  box('dark', -636, 15, 455, 8.2, 0.5, 8.2, 0, false);
+  cyl('metal', -636, 15.5, 455, 0.08, 0.08, 3, 6, false);
+  parkingSpots.push({ x: RX, z: 395, h: 0, spec: 'caza' }, { x: -623, z: 529, h: -Math.PI / 2, spec: 'caza' }, { x: -623, z: 551, h: -Math.PI / 2, spec: 'caza' });
+  BASE.runway = { x: RX, z0: 380, z1: 676 };
   // arsenal: búnker con armas
   box('concrete', -540, 0, 600 - 70, 14, 3.6, 10); box('dark', -533.02, 0, 530, 0.06, 2.6, 3, 0, false);
   sign('ARSENAL', -532.9, 3.0, 530, 4, 0.9, Math.PI / 2, '#2f3a1e', '#f2e8c8', 0.3);

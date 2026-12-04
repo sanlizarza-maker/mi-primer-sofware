@@ -17,7 +17,7 @@ export function initInput(canvas) {
   });
   canvas.addEventListener('mousedown', (e) => {
     if (e.button === 0) { mouse.left = true; pressed.add('Mouse0'); }
-    if (e.button === 2) mouse.right = true;
+    if (e.button === 2) { mouse.right = true; pressed.add('Mouse2'); }
   });
   addEventListener('mouseup', (e) => {
     if (e.button === 0) mouse.left = false;

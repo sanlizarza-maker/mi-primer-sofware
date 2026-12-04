@@ -537,7 +537,7 @@ export function initAI() {
 }
 function pickTrafficSpec() {
   const r = Math.random();
-  return r < 0.42 ? 'sedan' : r < 0.58 ? 'taxi' : r < 0.72 ? 'tacona' : r < 0.8 ? 'rango' : r < 0.85 ? 'mustango' : r < 0.89 ? 'ferrino' : r < 0.915 ? 'aston' : r < 0.94 ? 'volta' : r < 0.955 ? 'mclara' : r < 0.97 ? 'porsa' : r < 0.985 ? 'lambora' : 'veloce';
+  return r < 0.42 ? 'sedan' : r < 0.58 ? 'taxi' : r < 0.72 ? 'tacona' : r < 0.8 ? 'rango' : r < 0.85 ? 'mustango' : r < 0.89 ? 'ferrino' : r < 0.915 ? 'aston' : r < 0.94 ? 'volta' : r < 0.955 ? 'mclara' : r < 0.965 ? 'porsa' : r < 0.972 ? 'supremo' : r < 0.979 ? 'demonio' : r < 0.986 ? 'claseg' : r < 0.993 ? 'lambora' : r < 0.997 ? 'veloce' : 'rimac';
 }
 
 export function updateAI(dt) {
@@ -569,7 +569,7 @@ export function updateAI(dt) {
   // vehículos estacionados persistentes
   for (const sp of parkingSpots) {
     const d = Math.hypot(sp.x - pp.x, sp.z - pp.z);
-    if (!sp.vehicle && d < 130 && d > 60) {
+    if (!sp.vehicle && d < 130 && (d > 60 || sp.island)) {
       sp.vehicle = new Vehicle(sp.spec, sp.x, sp.z, sp.h, { persistent: true });
       sp.vehicle.spot = sp;
     } else if (sp.vehicle && d > 180 && sp.vehicle.driver !== 'player' && !sp.vehicle.mission) {

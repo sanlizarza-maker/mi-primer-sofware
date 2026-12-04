@@ -1,5 +1,6 @@
+import * as THREE from 'three';
 import { G } from './state.js';
-import { ROADS, RH, GMIN, GMAX, RUNWAY, PIER, LOC, BEACH_X, ROB_SITES } from './world.js';
+import { ROADS, RH, GMIN, GMAX, RUNWAY, PIER, LOC, BEACH_X, ROB_SITES, ISLANDS } from './world.js';
 import { colliders } from './collision.js';
 import { WEAPONS } from './weapons.js';
 import { iconSvg } from './wheel.js';
@@ -11,15 +12,23 @@ const $ = (id) => document.getElementById(id);
 let mapCanvas = null, mm = null, el = {};
 let bigT = 0, subT = 0, subQueue = [], shownMoney = 0;
 const S = 1; // px por metro en el mapa estático
-const OFF = 700;
+const _lp = new THREE.Vector3();
+const OFF = 700, MAPW = 2100, MAPH = 1400; // el mapa llega hasta las islas (x = 1400)
 
 function buildMap() {
   mapCanvas = document.createElement('canvas');
-  mapCanvas.width = 1400; mapCanvas.height = 1400;
+  mapCanvas.width = MAPW; mapCanvas.height = MAPH;
   const c = mapCanvas.getContext('2d');
-  c.fillStyle = '#1a6f9a'; c.fillRect(0, 0, 1400, 1400);
-  c.fillStyle = '#2f9fb8'; c.fillRect(BEACH_X + 40 + OFF, 0, 120, 1400);
-  c.fillStyle = '#e2cf9c'; c.fillRect(BEACH_X + OFF, 0, 55, 1400);
+  c.fillStyle = '#1a6f9a'; c.fillRect(0, 0, MAPW, MAPH);
+  c.fillStyle = '#2f9fb8'; c.fillRect(BEACH_X + 40 + OFF, 0, 120, MAPH);
+  c.fillStyle = '#e2cf9c'; c.fillRect(BEACH_X + OFF, 0, 55, MAPH);
+  for (const isl of ISLANDS) {
+    c.fillStyle = '#2f9fb8'; c.beginPath(); c.ellipse(isl.x + OFF, isl.z + OFF, isl.rx * 1.15, isl.rz * 1.15, 0, 0, 7); c.fill();
+    c.fillStyle = '#e2cf9c'; c.beginPath(); c.ellipse(isl.x + OFF, isl.z + OFF, isl.rx * 0.95, isl.rz * 0.95, 0, 0, 7); c.fill();
+    c.fillStyle = '#4f7d45'; c.beginPath(); c.ellipse(isl.x + OFF, isl.z + OFF, isl.rx * 0.8, isl.rz * 0.8, 0, 0, 7); c.fill();
+    c.fillStyle = '#8a6440'; c.fillRect(isl.dockX0 + OFF, isl.z - 2.2 + OFF, isl.dockX1 - isl.dockX0, 4.4);
+    if (isl.strip) { c.fillStyle = '#3a3d42'; c.fillRect(isl.strip.x0 + OFF, isl.strip.z0 + OFF, isl.strip.x1 - isl.strip.x0, isl.strip.z1 - isl.strip.z0); }
+  }
   c.fillStyle = '#3f6b39'; c.fillRect(-700 + OFF, -695 + OFF, BEACH_X + 700, 1390);
   c.fillStyle = '#545a60';
   for (const r of ROADS) {
@@ -110,9 +119,9 @@ function strokeRoute(c, toXY, width) {
 function onMapTap(e) {
   e.preventDefault();
   const r = el.bigmapc.getBoundingClientRect();
-  const x = (e.clientX - r.left) / r.width * 1400 - OFF, z = (e.clientY - r.top) / r.height * 1400 - OFF;
+  const x = (e.clientX - r.left) / r.width * MAPW - OFF, z = (e.clientY - r.top) / r.height * MAPH - OFF;
   if (G.waypoint && Math.hypot(x - G.waypoint.x, z - G.waypoint.z) < 30) { G.waypoint = null; sfx('click', 0.6); }
-  else { G.waypoint = { x: clamp(x, -690, 600), z: clamp(z, -690, 690) }; sfx('pickup', 0.5); }
+  else { G.waypoint = { x: clamp(x, -690, 1380), z: clamp(z, -690, 690) }; sfx('pickup', 0.5); }
   routeT = 0;
   const tg = routeTarget(); route = tg ? computeRoute(G.player.getPos(), tg) : null; routeKey = '';
   drawBigMap();
@@ -183,8 +192,23 @@ export const HUD = {
       el.spd.textContent = Math.round((v.isPlane ? v.airSpeed : v.speed) * 3.6);
       el.vname.textContent = v.spec.name;
       el.vhp.firstElementChild.style.width = (v.hp / v.maxHp) * 100 + '%';
-      el.alt.textContent = v.isPlane ? `ALT ${Math.max(0, Math.round(v.pos.y))} m · MOTOR ${Math.round(v.throttle * 100)}%` : '';
+      if (v.isPlane) {
+        const gh = Math.max(0, Math.round(v.pos.y));
+        let t = `ALT ${gh} m · MOTOR ${Math.round(v.throttle * 100)}%`;
+        if (v.ab) t += ' · 🔥';
+        if (v.parts.gear) t += v.gearUp ? ' · TREN ↑' : ' · TREN ↓';
+        if (v.parts.missiles) t += ` · MISILES ${v.missilesLeft ?? 4}`;
+        if (v.gearUp && !v.onGround && gh < 40 && v.vel.y < 0) t += ' · ⚠ BAJA EL TREN (G)';
+        el.alt.textContent = t;
+      } else el.alt.textContent = '';
     } else el.speedo.style.display = 'none';
+    // mira de blanco fijado del caza
+    const lk = document.getElementById('lock');
+    const tg = v && v.parts.missiles ? G.lockTarget : null;
+    if (tg && !tg.dead) {
+      _lp.set(tg.pos.x, tg.pos.y + 1, tg.pos.z).project(G.camera);
+      if (_lp.z < 1) { lk.style.display = 'block'; lk.style.left = ((_lp.x + 1) / 2 * innerWidth) + 'px'; lk.style.top = ((1 - _lp.y) / 2 * innerHeight) + 'px'; } else lk.style.display = 'none';
+    } else lk.style.display = 'none';
     el.crosshair.style.display = !v && !w.melee ? 'block' : 'none';
     document.body.classList.toggle('scoped', !!G.scoped);
     el.crosshair.className = P.aiming ? 'aim' : '';
@@ -280,8 +304,8 @@ function drawBlip(c, x, y, b) {
 
 function drawBigMap() {
   const c = el.bigmapc.getContext('2d');
-  const W = el.bigmapc.width, k = W / 1400;
-  c.drawImage(mapCanvas, 0, 0, W, W);
+  const W = el.bigmapc.width, k = W / MAPW;
+  c.drawImage(mapCanvas, 0, 0, W, MAPH * k);
   const P = G.player, pp = P.getPos();
   const items = blips().concat([
     { ...LOC.airport, c: '#ffffff', s: 9, label: '✈' }, { ...LOC.police, c: '#2a6bff', s: 8, label: 'P' },

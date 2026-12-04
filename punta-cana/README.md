@@ -19,6 +19,14 @@ Juego 3D de mundo abierto que corre en el navegador (Three.js). Es un juego orig
 Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servidor gratuito de PeerJS, que también trae servidores de retransmisión para redes difíciles; aun así, alguna red muy cerrada puede no conectar. Los peatones, el tráfico, la policía y las misiones **no** se comparten: cada uno tiene los suyos. Hay que abrir el juego publicado (por ejemplo en Netlify); dentro de la vista previa de Claude puede no conectar.
 
 ## Qué tiene
+- **Teléfono** (tecla P o botón 📱): contactos (mecánico que te trae tus carros, taxi, helicóptero privado a tus islas, abogado que te quita estrellas por $2,500 cada una, mamá), mapa, misiones con GPS, banco, bienes raíces, clima y hora, y trucos (salud y chaleco, todas las armas, sin policía, sacar caza, jet, tanque, superdeportivo y más; no hay truco de dinero).
+- **Islas privadas** al este de la costa, se compran desde el teléfono o caminando a su marca: **Cayo Arena** ($450,000, cabaña), **Isla Paraíso** ($1.2M, villa con piscina y helipuerto) e **Isla del Magnate** ($3M, mansión, piscina y pista de aterrizaje propia). Cada una tiene muelle y moto acuática gratis, y en ellas guardas la partida, duermes y sacas tus barcos y aviones.
+- **Choques de verdad**: la carrocería se abolla donde pegas, los vidrios se rajan y en un choque fuerte de frente (o en moto) sales volando por el parabrisas.
+- **Taller Turbo** (marca en la ciudad): reparar ($500), motor, frenos, suspensión y blindaje en 3 niveles, y 11 colores de pintura. Las mejoras se guardan en tus carros.
+- **Más edificios**: ciudad más densa, más torres en el centro y la **Torre Caribe 360**, un rascacielos de vidrio torcido con aguja (edificio original del juego).
+- Carros nuevos: **Supremo GT**, **Demonio SRT**, **Clase G 4x4** y el hiper eléctrico **Rimac Voltio**.
+- **Caza Halcón F-X** ($1.5M en el hangar, o gratis en la base): postcombustión, tren de aterrizaje retráctil, cabina en primera persona, ametralladora y 4 misiles teledirigidos que se fijan en el objetivo. El jet privado también tiene tren y postcombustión.
+- **Base militar mejorada**: pista propia, plataforma con refugio para los cazas del Escuadrón Halcón, torre de control, tanques de combustible y radar nuevos.
 - **Comprar y vender propiedades** (se guarda con la partida):
   - **Casas** (marca verde con cartel SE VENDE; $⌂ en el mapa): Casa en Villa Verón ($15,000), Penthouse Torre Centro ($45,000), Villa Frente al Mar ($120,000) y Mansión Cap Cana ($300,000). En tu casa guardas la partida, duermes (salud llena) y sacas tus carros del garaje. Si te matan despiertas en tu casa más cercana. Se venden al 60%.
   - **Carros** en Supercarros (marca naranja en la puerta del concesionario): del Sedán ($9,000) al Bugatta Veloce ($240,000). Si llegas manejando un carro robado a la marca te lo compran barato (no aceptan patrullas ni militares).
@@ -61,12 +69,12 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
 - **A pie:** WASD, Shift correr, Espacio saltar, click izq. disparar, click der. apuntar, **mantén Tab = rueda de armas** (mueve el ratón hacia el arma y suelta; el juego va en cámara lenta), 1-9 / rueda del ratón / Q-E cambiar rápido, R recargar, F subir/bajar, G robar (en una marca verde).
 - **Carro / moto:** W/S acelerar/frenar, A/D girar, Espacio freno de mano, Shift nitro, H bocina.
 - **Tanque:** igual que el carro; la torreta gira hacia donde mira la cámara y el click izquierdo dispara el cañón (en el celular, botón 💥).
-- **Avioneta / jet:** W/S motor, ↑/↓ nariz, A/D inclinar, Q/E timón, Espacio frenos. Si sueltas todo, el avión se nivela solo.
+- **Avioneta / jet / caza:** W/S motor, ↑/↓ nariz, A/D inclinar, Q/E timón, Espacio frenos, Shift postcombustión, G tren de aterrizaje (en el aire), V cabina. Caza: click izq. ametralladora, click der. o R misil. Si sueltas todo, el avión se nivela solo. Si aterrizas sin tren, chocas.
 - **Comprar / vender:** camina hasta la marca de la casa, el concesionario, el hangar o la marina y se abre el menú.
 - **Bote / moto acuática:** igual que el carro. Solo te puedes bajar cerca del muelle o de la orilla.
 - **Celular (pantalla táctil):** teléfono horizontal. Lado izquierdo = joystick para moverte, arrastrar en el lado derecho = mirar, botones en pantalla según el modo (a pie, carro, bote, avioneta). Toca ⇄ para la siguiente arma o mantenlo y arrastra para abrir la rueda de armas.
 - **GPS:** abre el mapa (M o botón MAPA; el juego se pausa) y toca o haz clic donde quieras ir. Sale una ruta morada por las calles en el minimapa y la flecha de arriba te dice hacia dónde doblar y cuántos metros faltan. Sin destino marcado, la ruta amarilla va a tu objetivo.
-- **Otros:** M mapa, T adelantar la hora, N silenciar, Esc pausa.
+- **Otros:** P teléfono, M mapa, T adelantar la hora, N silenciar, Esc pausa.
 
 ## Desarrollo
 ```

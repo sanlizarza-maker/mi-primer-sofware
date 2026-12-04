@@ -57,10 +57,43 @@ const R = mulberry32(20261202);
 const rr = (a, b) => a + R() * (b - a);
 const rpick = (a) => a[Math.floor(R() * a.length)];
 
+// ---------- Islas privadas (se compran desde el teléfono o en la marca de la isla) ----------
+// rx/rz: radios de la elipse · door: marca de la casa · dock: donde aparecen tus barcos · strip: pista privada
+export const ISLANDS = [
+  { id: 'cayo', name: 'Cayo Coral', price: 450000, x: 760, z: -250, rx: 50, rz: 42, desc: 'Islita con cabaña de playa, palmeras y muelle.' },
+  { id: 'paraiso', name: 'Isla Paraíso', price: 1200000, x: 940, z: 260, rx: 85, rz: 68, desc: 'Villa con piscina, helipuerto y muelle propio.' },
+  { id: 'magnate', name: 'Isla del Magnate', price: 3000000, x: 1090, z: -440, rx: 280, rz: 82, desc: 'Mansión, pista de aterrizaje privada, piscina y muelle.' },
+];
+for (const isl of ISLANDS) {
+  const ex = isl.x - isl.rx * 0.93;
+  isl.dock = { x: ex - 26, z: isl.z + 7, h: -Math.PI / 2 }; // barcos: al final del muelle (lado de la ciudad)
+  isl.dockX0 = ex - 22; isl.dockX1 = ex + 6;
+}
+ISLANDS[0].door = { x: 760, z: -237 }; ISLANDS[1].door = { x: 940, z: 278 }; ISLANDS[2].door = { x: 1110, z: -452 };
+ISLANDS[2].strip = { x0: 905, x1: 1265, z0: -432, z1: -412, spawn: { x: 922, z: -422, h: Math.PI / 2 } };
+export function islandNorm(isl, x, z) { return Math.hypot((x - isl.x) / isl.rx, (z - isl.z) / isl.rz); }
+function islandH(isl, x, z) { const d = islandNorm(isl, x, z); return d < 0.8 ? 0.2 : 0.2 - (d - 0.8) * 8.4; }
+// isla en la que está un punto (lim < 0.94 = tierra firme)
+export function islandAt(x, z, lim = 0.9) {
+  if (x < 650) return null;
+  for (const isl of ISLANDS) if (islandNorm(isl, x, z) < lim) return isl;
+  return null;
+}
+export function onIslandDock(x, z) {
+  for (const isl of ISLANDS) if (x > isl.dockX0 && x < isl.dockX1 && Math.abs(z - isl.z) < 2.2) return isl;
+  return null;
+}
 export function groundHeight(x, z) {
   if (x > PIER.x0 && x < PIER.x1 && Math.abs(z - PIER.z) < PIER.hw) return 0.8;
   if (x <= BEACH_X) return 0;
-  return -(x - BEACH_X) * (3 / 160);
+  let h = -(x - BEACH_X) * (3 / 160);
+  if (x > 650) {
+    for (const isl of ISLANDS) {
+      if (x > isl.dockX0 && x < isl.dockX1 && Math.abs(z - isl.z) < 2.2) return Math.max(0.8, islandH(isl, x, z));
+      if (Math.abs(x - isl.x) < isl.rx * 1.3 && Math.abs(z - isl.z) < isl.rz * 1.3) h = Math.max(h, islandH(isl, x, z));
+    }
+  }
+  return h;
 }
 export function onPier(x, z) { return x > PIER.x0 && x < PIER.x1 - 2 && Math.abs(z - PIER.z) <= PIER.hw - 0.5; }
 export function isOnRoad(x, z, m = 0) {
@@ -517,6 +550,111 @@ const HOUSE_BUILD = {
   },
 };
 
+// caja girada con UV de fachada (cada 32 m a lo ancho y 28 m a lo alto, como boxGeo)
+function rotBox(acc, wallKey, roofKey, x, y0, z, w, d, h, rot) {
+  const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+  const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const lx = p.getX(i), ly = p.getY(i), lz = p.getZ(i);
+    if (Math.abs(n.getY(i)) > 0.5) uv.setXY(i, lx / 8, lz / 8);
+    else uv.setXY(i, (Math.abs(n.getX(i)) > 0.5 ? lz + d / 2 : lx + w / 2) / 32, (ly + h / 2 + y0) / 28);
+  }
+  const top = new THREE.BufferGeometry(), side = new THREE.BufferGeometry();
+  const split = (keep) => { const out = { pos: [], nor: [], uv: [] };
+    for (let t = 0; t < p.count; t += 3) { const isTop = Math.abs(n.getY(t)) > 0.5; if (isTop !== keep) continue;
+      for (let k = 0; k < 3; k++) { out.pos.push(p.getX(t + k), p.getY(t + k), p.getZ(t + k)); out.nor.push(n.getX(t + k), n.getY(t + k), n.getZ(t + k)); out.uv.push(uv.getX(t + k), uv.getY(t + k)); } }
+    return out; };
+  for (const [geo, o] of [[side, split(false)], [top, split(true)]]) {
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(o.nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(o.uv, 2));
+  }
+  const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y0 + h / 2, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rot, 0)), new THREE.Vector3(1, 1, 1));
+  appendGeo(acc, wallKey, side, m); appendGeo(acc, roofKey, top, m);
+}
+// Torre Caribe 360: el edificio más alto de la ciudad, se va girando por tramos y termina en una aguja
+function landmarkTower(acc, x, z) {
+  const segs = [[42, 72, 0], [38, 58, 0.14], [33, 48, 0.28], [27, 38, 0.42], [20, 22, 0.56]];
+  let y = 0;
+  flat(acc, 'sidewalk', x - 40, z - 40, x + 40, z + 40, 0.11, 4);
+  for (const [w, h, rot] of segs) {
+    rotBox(acc, 'glass', 'roof', x, y, z, w, w, h, rot);
+    rotBox(acc, 'trim', 'trim', x, y + h - 0.6, z, w + 1.2, w + 1.2, 1.2, rot); // anillo entre tramos
+    y += h;
+  }
+  rotBox(acc, 'metal', 'metal', x, y, z, 8, 8, 6, 0.56);
+  cylinder(acc, 'metal', x, y + 6, z, 0.9, 34); // aguja
+  cylinder(acc, 'metal', x, y + 40, z, 0.35, 10);
+  boxGeo(acc, 'lobby', 'lobby', x, z, 46, 46, 5, 0, 4, 4);
+  boxGeo(acc, 'trim', 'trim', x, z - 26, 22, 6, 0.4, 5.4, 4, 4);
+  addBox(x - 23, z - 23, x + 23, z + 23, y + 50);
+  G.landmarkTop = y + 50;
+  sign('TORRE CARIBE 360', x, 7.5, z - 23.4, 18, 2, Math.PI, '#0b2a44', '#ffd36b', 0.9);
+  for (const [a, b] of [[-34, -34], [34, -34], [-34, 34], [34, 34]]) addPalm(x + a, z + b);
+}
+
+// Islas: terreno, casa, muelle, palmeras y (en la grande) pista privada
+function buildIslands() {
+  const acc = {};
+  const sandTex = T.sand.clone(); sandTex.repeat.set(1, 1); sandTex.needsUpdate = true;
+  const mat = new THREE.MeshStandardMaterial({ map: sandTex, vertexColors: true, roughness: 1 });
+  for (const isl of ISLANDS) {
+    const RINGS = 22, SEG = 72, pos = [], col = [], uv = [], idx = [];
+    for (let r = 0; r <= RINGS; r++) for (let sI = 0; sI < SEG; sI++) {
+      const t = (r / RINGS) * 1.3, a = (sI / SEG) * Math.PI * 2;
+      const x = isl.x + Math.cos(a) * isl.rx * t, z = isl.z + Math.sin(a) * isl.rz * t;
+      const y = Math.max(-12, islandH(isl, x, z));
+      pos.push(x, y, z); uv.push(x / 8, z / 8);
+      const g = 1 - smoothstep(0.72, 0.86, t); // pasto en el centro, arena en la orilla
+      col.push(1 - g * 0.6, 1 - g * 0.28, 1 - g * 0.72);
+    }
+    for (let r = 0; r < RINGS; r++) for (let sI = 0; sI < SEG; sI++) {
+      const a = r * SEG + sI, b = r * SEG + (sI + 1) % SEG, c = a + SEG, d = b + SEG;
+      idx.push(a, b, c, b, d, c);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; G.scene.add(m); G.buildingMeshes.push(m);
+    // muelle de madera hacia la ciudad
+    const dock = new THREE.Mesh(new THREE.BoxGeometry(isl.dockX1 - isl.dockX0, 0.4, 4.4), MATS.wood);
+    dock.position.set((isl.dockX0 + isl.dockX1) / 2, 0.6, isl.z); dock.castShadow = dock.receiveShadow = true; G.scene.add(dock); G.buildingMeshes.push(dock);
+    for (let x = isl.dockX0 + 2; x < isl.dockX1 - 6; x += 6) for (const sg of [-1, 1]) cylinder(acc, 'wood', x, -4, isl.z + sg * 2, 0.18, 4.6);
+    // moto acuática gratis en cada muelle (para volver a tierra)
+    parkingSpots.push({ x: isl.dockX0 + 6, z: isl.z - 6, h: -Math.PI / 2, spec: 'jetski', island: true });
+    const free = (px, pz, pad) => !(isl.strip && pz > isl.strip.z0 - pad && pz < isl.strip.z1 + pad) && Math.hypot(px - isl.door.x, pz - isl.door.z) > 26 + pad;
+    // palmeras en la orilla y adentro
+    for (let k = 0; k < 26 + isl.rx / 6; k++) {
+      const a = R() * Math.PI * 2, t = k % 3 === 0 ? rr(0.2, 0.7) : rr(0.72, 0.86);
+      const px = isl.x + Math.cos(a) * isl.rx * t, pz = isl.z + Math.sin(a) * isl.rz * t;
+      if (free(px, pz, 4) && Math.abs(pz - isl.z) > 4) addPalm(px, pz, 1.1);
+    }
+  }
+  const [cayo, par, mag] = ISLANDS;
+  // Cayo Coral: cabaña con techo de cana
+  boxGeo(acc, 'house3', 'roof', 760, -246, 12, 10, 4); addBox(754, -251, 766, -241, 4);
+  pyramid(acc, 'thatch', 760, -246, 14, 12, 4, 4);
+  boxGeo(acc, 'wood', 'wood', 760, -238, 12, 5, 0.3, 0.1);
+  // Isla Paraíso: villa, piscina y helipuerto
+  building(acc, 'house6', 940, 262, 26, 18, 7.5);
+  boxGeo(acc, 'wood', 'wood', 940, 262, 28, 20, 0.5, 7.5);
+  pool(acc, 925, 282, 955, 294);
+  flat(acc, 'parking', 978, 240, 996, 258, 0.12, 6);
+  // Isla del Magnate: mansión, piscina, pista
+  building(acc, 'house1', 1110, -470, 40, 28, 10);
+  boxGeo(acc, 'house1', 'roof', 1110, -470, 26, 18, 5, 10);
+  boxGeo(acc, 'wood', 'wood', 1110, -470, 42, 30, 0.6, 10);
+  for (const xx of [1100, 1120]) boxGeo(acc, 'hotel', 'hotel', xx, -455.5, 0.9, 0.9, 9);
+  pool(acc, 1150, -490, 1176, -470);
+  const st = mag.strip;
+  flat(acc, 'runway', st.x0, st.z0, st.x1, st.z1, 0.26, 20);
+  flush(acc, { shadow: true, hit: true });
+  sign('ISLA PARAÍSO', 940, 3, 252.6, 8, 1.2, Math.PI, '#0a6d8a', '#fff');
+  void cayo; void par;
+}
+
 // ---------- Lotes especiales ----------
 const SPECIALS = [
   ...HOUSES.map((h) => ({ x: h.x, z: h.z, build(acc) { noTree.push([h.x - 46, h.z - 46, h.x + 46, h.z + 46]); HOUSE_BUILD[h.id](acc, h); forSale(h); } })),
@@ -546,6 +684,7 @@ const SPECIALS = [
     [['veloce', -92], ['porsa', -106], ['mustango', -120], ['ferrino', -134], ['lambora', -148]].forEach(([spec, z]) => parkingSpots.push({ x: 125, z, h: Math.PI / 2, spec }));
     [['aston', -92], ['volta', -106], ['mclara', -120], ['rango', -134], ['moto', -146]].forEach(([spec, z]) => parkingSpots.push({ x: 136, z, h: Math.PI / 2, spec }));
   } },
+  { x: 0, z: -196, build(acc) { landmarkTower(acc, 4, -196); } }, // rascacielos emblemático
   { x: -100, z: 96, build(acc) { // armería
     building(acc, 'roof', -80, 96, 18, 14, 5);
     sign('ARMERÍA', -70.9, 4, 96, 8, 2, Math.PI / 2, '#8b0000');
@@ -590,11 +729,20 @@ function genLot(acc, lx0, lx1, lz0, lz1, theme) {
   if (W < 12 || D < 12) return;
   const r = R();
   let type;
-  if (theme === 'downtown') type = r < 0.72 ? 'tower' : r < 0.86 ? 'plaza' : 'parking';
+  if (theme === 'downtown') type = r < 0.86 ? 'tower' : r < 0.94 ? 'plaza' : 'parking';
   else if (theme === 'resort') type = r < 0.8 ? 'hotel' : 'park';
-  else type = r < 0.55 ? 'houses' : r < 0.7 ? 'park' : r < 0.85 ? 'parking' : 'midrise';
+  else type = r < 0.42 ? 'houses' : r < 0.5 ? 'park' : r < 0.6 ? 'parking' : 'midrise';
 
-  if (type === 'tower') {
+  if (type === 'tower' && W >= 74 && R() < 0.55) {
+    // dos torres en el mismo lote: el centro se ve más lleno
+    for (const sg of [-1, 1]) {
+      const w = rr(20, 30), d = rr(22, Math.min(40, D - 8)), h = rr(35, 105);
+      const x = cx + sg * (W / 4), z = cz + rr(-(D - d) / 2 + 2, (D - d) / 2 - 2);
+      const key = R() < 0.55 ? 'glass' : 'hotel';
+      building(acc, key, x, z, w, d, h);
+      if (h > 70 && R() < 0.5) boxGeo(acc, key, 'roof', x, z, w * 0.6, d * 0.6, 12, h);
+    }
+  } else if (type === 'tower') {
     const w = rr(22, Math.min(42, W)), d = rr(22, Math.min(42, D)), h = rr(40, 115);
     const x = cx + rr(-(W - w) / 2, (W - w) / 2), z = cz + rr(-(D - d) / 2, (D - d) / 2);
     const key = R() < 0.6 ? 'glass' : 'hotel';
@@ -783,6 +931,7 @@ export function buildWorld() {
       if (R() < 0.5) { bins.push([r + sg * 8.7, t + 6]); addCircle(r + sg * 8.7, t + 6, 0.3, 1); }
     }
   }
+  buildIslands();
   buildStreetProps(tls, benches, bins);
   buildPalms(); buildUmbrellas(); buildLamps(); buildGreenery();
   buildWater();

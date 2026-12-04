@@ -29,8 +29,14 @@ const BTNS = [
   ['thrUp', 'MOTOR +', 'plane', 'KeyW'],
   ['thrDn', 'MOTOR −', 'plane', 'KeyS'],
   ['pbrake', 'FRENOS', 'plane', 'Space'],
+  ['pfire', '🔫', 'plane', 'fire'],
+  ['missile', '🚀', 'plane', 'KeyR'],
+  ['ab', 'TURBO', 'plane', 'ShiftLeft'],
+  ['gear', 'TREN', 'plane', 'KeyG'],
+  ['cock', 'CABINA', 'plane', 'KeyV'],
   ['map', 'MAPA', 'all', 'KeyM'],
   ['pause', 'II', 'all', 'pause'],
+  ['phone', '📱', 'all', 'KeyP'],
 ];
 
 export function initTouch() {

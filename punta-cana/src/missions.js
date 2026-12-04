@@ -460,11 +460,11 @@ export function initMissions() {
 }
 export function refreshStart() {
   if (startMarker) { startMarker.remove(); startMarker = null; }
-  G.nextMissionPos = null;
+  G.nextMissionPos = null; G.nextMissionTitle = null;
   if (G.progress < MISSIONS.length && !G.mission) {
     const s = MISSIONS[G.progress].start;
     startMarker = new Marker(s.x, s.z, 1.8, 0xffd34d, 4);
-    G.nextMissionPos = { x: s.x, z: s.z };
+    G.nextMissionPos = { x: s.x, z: s.z }; G.nextMissionTitle = MISSIONS[G.progress].title;
   }
 }
 

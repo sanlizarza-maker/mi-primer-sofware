@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { G } from './state.js';
-import { makeCarModel, makePlaneModel, makeBoatModel, CAR_SPECS, burntMat, headMat, tailMat, brakeMat, driverGeo } from './models.js';
-import { groundHeight, BOUNDS, PIER, WATER_Y, waterUniforms } from './world.js';
+import { makeCarModel, makePlaneModel, makeBoatModel, CAR_SPECS, burntMat, headMat, tailMat, brakeMat, driverGeo, crackedGlassMat } from './models.js';
+import { groundHeight, BOUNDS, PIER, WATER_Y, waterUniforms, ISLANDS, islandNorm } from './world.js';
 import { resolveCircle, pointInside } from './collision.js';
 import { pushOutDoors } from './interiors.js';
 import { clamp, wrapAngle, lerp } from './util.js';
@@ -10,6 +10,7 @@ import { smoke, fire, sparks, exhaust, foam, dust, skidMark } from './effects.js
 import { explodeAt, addCrime, camVolume } from './combat.js';
 
 const res = { hit: false, nx: 0, nz: 0 };
+const _dv = new THREE.Vector3();
 const tmp = { x: 0, z: 0 };
 // Mismas olas que el shader del agua
 export function waveH(x, z, t) {
@@ -140,6 +141,7 @@ export class Vehicle {
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
     this.collideStatic();
     this.collidePier();
+    this.collideIslands();
     // flotación sobre las olas
     const t = waterUniforms.uTime.value, hl = s.L * 0.4, hw = s.W * 0.45;
     const hF = waveH(this.pos.x + sh * hl, this.pos.z + ch * hl, t), hB = waveH(this.pos.x - sh * hl, this.pos.z - ch * hl, t);
@@ -158,6 +160,28 @@ export class Vehicle {
       if (sp > 12 && Math.random() < 0.5) for (const sg of [-1, 1]) foam({ x: this.pos.x + sh * s.L * 0.3 + ch * sg * s.W * 0.55, y: WATER_Y + 0.1, z: this.pos.z + ch * s.L * 0.3 - sh * sg * s.W * 0.55 }, sp * 0.5, ch * sg * 2, -sh * sg * 2);
     }
     if (this.parts.rider) this.parts.rider.visible = this.driver === 'player';
+  }
+
+  // las islas son orilla: el barco encalla suave en la arena y choca con el muelle
+  collideIslands() {
+    if (this.pos.x < 650) return;
+    for (const isl of ISLANDS) {
+      const d = islandNorm(isl, this.pos.x, this.pos.z), lim = 0.98 + (this.spec.L || 4) * 0.5 / Math.min(isl.rx, isl.rz);
+      if (d < lim && d > 0.01) {
+        const k = lim / d;
+        const nx0 = this.pos.x, nz0 = this.pos.z;
+        this.pos.x = isl.x + (this.pos.x - isl.x) * k; this.pos.z = isl.z + (this.pos.z - isl.z) * k;
+        const px = this.pos.x - nx0, pz = this.pos.z - nz0, l = Math.hypot(px, pz) || 1, nx = px / l, nz = pz / l;
+        const vn = this.vel.x * nx + this.vel.z * nz;
+        if (vn < 0) { this.vel.x -= vn * nx; this.vel.z -= vn * nz; this.vel.multiplyScalar(0.92); }
+      }
+      // muelle de la isla
+      const hw = 2.2, r = this.spec.W * 0.6;
+      if (this.pos.x > isl.dockX0 - r && this.pos.x < isl.dockX1 && Math.abs(this.pos.z - isl.z) < hw + r) {
+        if (this.pos.x < isl.dockX0) this.pos.x = isl.dockX0 - r;
+        else this.pos.z = isl.z + Math.sign(this.pos.z - isl.z || 1) * (hw + r);
+      }
+    }
   }
 
   collidePier() {
@@ -208,6 +232,7 @@ export class Vehicle {
         this.vel.x *= 0.9; this.vel.z *= 0.9;
         if (-vn > (this.isBoat && this.pos.x < SHORE_X + 1 ? 99 : 7)) {
           this.damage((-vn - 7) * 14, this.driver === 'player' ? 'self' : null);
+          this.impact(-vn, nx, nz);
           sfx('crash', camVolume(this.pos.x, this.pos.y, this.pos.z) * Math.min(1, -vn / 25));
           sparks({ x: this.pos.x - nx * 2, y: this.pos.y + 0.6, z: this.pos.z - nz * 2 }, 10);
           if (this.driver === 'player') G.shake = Math.max(G.shake, Math.min(1, -vn / 30));
@@ -224,7 +249,9 @@ export class Vehicle {
     const eff = clamp((this.airSpeed - s.stall * 0.4) / (s.stall * 1.1), 0, 1);
     const gh = groundHeight(this.pos.x, this.pos.z);
     const drag = s.cd * this.airSpeed * this.airSpeed + (this.onGround ? (c.brake ? 10 : 0.5) : 0);
-    this.airSpeed += (this.throttle * s.thrust - drag - Math.sin(this.pitch) * 9.8) * dt;
+    // postcombustión (Shift) en jets y cazas
+    this.ab = !this.dead && c.boost && (s.style === 'jet' || s.style === 'fighter') && this.throttle > 0.5 ? 1 : 0;
+    this.airSpeed += (this.throttle * s.thrust * (1 + this.ab * (s.style === 'fighter' ? 0.75 : 0.4)) - drag - Math.sin(this.pitch) * 9.8) * dt;
     this.airSpeed = Math.max(0, this.airSpeed);
     if (this.onGround) {
       this.heading = wrapAngle(this.heading - (c.roll || 0) * 0.7 * dt * Math.min(1, this.airSpeed / 4) - (c.yaw || 0) * 0.5 * dt * Math.min(1, this.airSpeed / 4));
@@ -252,6 +279,8 @@ export class Vehicle {
       const impact = this.vel.y;
       // aterrizaje más tolerante: solo explota si bajas muy rápido, muy inclinado o de nariz
       if (!this.onGround && (impact < -12 || Math.abs(this.roll) > 0.75 || this.pitch < -0.4)) { this.pos.y = gh; this.crash(); return; }
+      // aterrizar con el tren recogido: de panza
+      if (!this.onGround && this.gearUp) { if (this.airSpeed > 14) { this.pos.y = gh; this.crash(); return; } this.damage(300, this.driver === 'player' ? 'self' : null); this.gearUp = false; }
       if (!this.onGround && impact < -6) { this.damage((-impact - 6) * 40, this.driver === 'player' ? 'self' : null); G.shake = Math.max(G.shake || 0, 0.4); }
       this.pos.y = gh;
       if (!this.onGround && gh < WATER_Y - 0.2) { this.crash(); return; }
@@ -271,6 +300,14 @@ export class Vehicle {
     if (Math.abs(this.pos.x) > 1450 || Math.abs(this.pos.z) > 1450) this.heading = wrapAngle(this.heading + Math.PI * dt * 0.5);
     if (this.pos.y > 700) this.pitch = Math.min(this.pitch, 0);
     this.parts.prop.rotation.z += (5 + this.throttle * 60) * dt;
+    const pr = this.parts;
+    if (pr.gear) { const k = this.gearK = lerp(this.gearK ?? 1, this.gearUp ? 0 : 1, Math.min(1, dt * 3)); pr.gear.scale.y = Math.max(0.01, k); pr.gear.visible = k > 0.03; }
+    if (pr.burner) {
+      const on = !this.dead && this.driver && this.throttle > 0.05;
+      pr.burner.visible = on;
+      if (on) { const z = 0.25 + this.throttle * 0.55 + this.ab * 1.1 + Math.random() * 0.12; pr.burner.scale.set(1 + this.ab * 0.2, 1 + this.ab * 0.2, z); }
+    }
+    if (pr.missiles) for (let i = 0; i < pr.missiles.length; i++) pr.missiles[i].visible = i < (this.missilesLeft ?? pr.missiles.length);
     this.jetFx(dt);
   }
 
@@ -287,6 +324,44 @@ export class Vehicle {
   crash() {
     this.vel.set(0, 0, 0); this.airSpeed = 0;
     this.hp = 0; this.explode();
+  }
+
+  // choque fuerte: abolladura donde pegó, vidrio estrellado y (si vas a mucha velocidad de frente) sales volando
+  impact(force, nx, nz) {
+    if (this.isPlane || this.isBoat || this.spec.tank || force < 8) return;
+    const pr = this.parts;
+    if (pr.bodyMesh && !pr.bike && (this.dents || 0) < 10) {
+      const m = pr.bodyMesh;
+      if (!this.dents) { this.origGeo = m.geometry; m.geometry = m.geometry.clone(); this.dents = 0; }
+      this.dents++;
+      m.updateMatrixWorld(true);
+      const L = (this.spec.L || 4.4) * 0.5, sh = Math.sin(this.heading), ch = Math.cos(this.heading);
+      // punto de impacto: en el borde del carro del lado del golpe
+      const fwd = -(nx * sh + nz * ch), side = -(nx * ch - nz * sh);
+      const ex = this.pos.x - nx * (Math.abs(fwd) > 0.6 ? L : this.spec.W * 0.5), ez = this.pos.z - nz * (Math.abs(fwd) > 0.6 ? L : this.spec.W * 0.5);
+      const P = m.worldToLocal(_dv.set(ex, this.pos.y + 0.75, ez)).clone();
+      const D = m.worldToLocal(_dv.set(ex + nx, this.pos.y + 0.75, ez + nz)).sub(P).normalize();
+      const pos = m.geometry.attributes.position, amt = Math.min(0.32, (force - 7) * 0.014), R = 1.1;
+      for (let i = 0; i < pos.count; i++) {
+        const dx = pos.getX(i) - P.x, dy = (pos.getY(i) - P.y) * 0.6, dz = pos.getZ(i) - P.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d < R) { const k = amt * (1 - d / R) * (0.75 + 0.5 * Math.sin(i * 12.9898)); pos.setXYZ(i, pos.getX(i) + D.x * k, pos.getY(i) + D.y * k - k * 0.25, pos.getZ(i) + D.z * k); }
+      }
+      pos.needsUpdate = true; m.geometry.computeVertexNormals();
+      void side;
+    }
+    if (force > 16 && pr.glass && pr.glass.material !== crackedGlassMat) { pr.glass.userData.orig = pr.glass.material; pr.glass.material = crackedGlassMat; }
+    const P2 = G.player;
+    if (this.driver === 'player' && P2.vehicle === this && !this.spec.military) {
+      const sh = Math.sin(this.heading), ch = Math.cos(this.heading), frontal = -(nx * sh + nz * ch);
+      if ((this.spec.bike && force > 13) || (frontal > 0.55 && force > 24)) P2.eject(this, force);
+    }
+  }
+
+  // taller: deja el carro como nuevo (vida, abolladuras y vidrios)
+  repair() {
+    this.hp = this.maxHp; this.burn = -1;
+    if (this.dents && this.origGeo) { this.parts.bodyMesh.geometry.dispose(); this.parts.bodyMesh.geometry = this.origGeo; this.dents = 0; }
+    const gl = this.parts.glass; if (gl && gl.userData.orig) { gl.material = gl.userData.orig; gl.userData.orig = null; }
   }
 
   damage(a, src) {
@@ -395,6 +470,7 @@ export function vehicleInteractions(dt) {
           const dmg = (-rv - 6) * 12;
           const srcA = b.driver === 'player' ? 'player' : null, srcB = a.driver === 'player' ? 'player' : null;
           a.damage(dmg * wa * 2, srcA); b.damage(dmg * wb * 2, srcB);
+          a.impact(-rv * wa * 2, -best.nx, -best.nz); b.impact(-rv * wb * 2, best.nx, best.nz);
           sfx('crash', camVolume(a.pos.x, a.pos.y, a.pos.z) * Math.min(1, -rv / 20));
           sparks({ x: (a.pos.x + b.pos.x) / 2, y: a.pos.y + 0.7, z: (a.pos.z + b.pos.z) / 2 }, 12);
           if (a.driver === 'player' || b.driver === 'player') G.shake = Math.max(G.shake, Math.min(1, -rv / 25));

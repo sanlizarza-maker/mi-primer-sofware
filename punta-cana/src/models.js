@@ -12,7 +12,7 @@ export function stdMat(color, opts = {}) {
 }
 const paintCache = new Map();
 const carEnv = { tex: null, k: 1 };
-function paintMat(color) {
+export function paintMat(color) {
   let m = paintCache.get(color);
   if (!m) {
     m = new THREE.MeshPhysicalMaterial({ color, metalness: 0.4, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.04, envMap: carEnv.tex, envMapIntensity: carEnv.k });
@@ -51,6 +51,9 @@ export function contactShadow(parent, w, l, y = 0.17, op) {
 }
 export const burntMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 1 });
 const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x0c141c, metalness: 0.6, roughness: 0.05, transparent: true, opacity: 0.62 });
+// vidrio estrellado después de un choque fuerte
+const glassGold = new THREE.MeshPhysicalMaterial({ color: 0x3a2a10, metalness: 0.9, roughness: 0.08, transparent: true, opacity: 0.7 });
+export const crackedGlassMat = new THREE.MeshStandardMaterial({ color: 0xc9d3da, metalness: 0.1, roughness: 0.75, transparent: true, opacity: 0.82 });
 const interiorMat = new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.85 });
 const seamMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.6 });
 const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, metalness: 1, roughness: 0.18 });
@@ -171,11 +174,16 @@ export const CAR_SPECS = {
   rango: { name: 'Rango Royal', profile: 'suv', color: 0x222428, maxSpeed: 62, accel: 15, brake: 26, grip: 7.5, steer: 0.52, hp: 1700, W: 2.05 },
   volta: { name: 'Volta Model E (eléctrico)', profile: 'fastback', color: 0xeef0f2, maxSpeed: 74, accel: 28, brake: 34, grip: 9, steer: 0.52, hp: 950, W: 1.98, ev: true },
   mclara: { name: 'McLara 720X', profile: 'mid', color: 0xff7a00, maxSpeed: 96, accel: 25, brake: 40, grip: 10.5, steer: 0.48, hp: 900, W: 2.02 },
+  supremo: { name: 'Toyoto Supremo MK5', profile: 'coupe', color: 0xff6a00, maxSpeed: 84, accel: 24, brake: 36, grip: 10, steer: 0.54, hp: 950, W: 1.9 },
+  demonio: { name: 'Dodger Demonio 170', profile: 'muscle', color: 0x101114, maxSpeed: 92, accel: 26, brake: 32, grip: 7.8, steer: 0.5, hp: 1250, W: 2.0 },
+  claseg: { name: 'Mercedez Clase G 63', profile: 'suv', color: 0x0d0f12, maxSpeed: 68, accel: 17, brake: 28, grip: 8, steer: 0.52, hp: 2000, W: 2.05 },
+  rimac: { name: 'Nevera Eléctrico 2000 CV', profile: 'hyper', color: 0x5f8fa8, maxSpeed: 112, accel: 32, brake: 42, grip: 11, steer: 0.47, hp: 950, W: 2.06, ev: true },
   moto: { name: 'Moto Yamaja R6', bike: true, color: 0x1a3fbf, maxSpeed: 80, accel: 26, brake: 30, grip: 8.5, steer: 0.62, hp: 450, W: 0.9, L: 2.1, wheelR: 0.32 },
   jeep: { name: 'Jeep Militar Coyote', profile: 'jeep', color: 0x4b5320, maxSpeed: 64, accel: 16, brake: 28, grip: 8.2, steer: 0.55, hp: 2600, W: 2.1, military: true },
   tanque: { name: 'Tanque Rinoceronte', tank: true, color: 0x4b5320, maxSpeed: 24, accel: 8, brake: 22, grip: 16, steer: 0.9, hp: 9000, W: 3.6, L: 7.4, wheelR: 0.42 },
   plane: { name: 'Avioneta Cessa 172', plane: true, hp: 700, thrust: 9.5, cd: 0.0035, stall: 20, maxSpeed: 60, roll: 1.9, pitchR: 1.0, turn: 1.0, cam: 15 },
   acro: { name: 'Avioneta Acrobática Xtra 300', plane: true, style: 'acro', color: 0xd62828, hp: 650, thrust: 16, cd: 0.0032, stall: 22, maxSpeed: 75, roll: 3.4, pitchR: 1.6, turn: 1.35, cam: 13 },
+  caza: { name: 'Caza Halcón F-X', plane: true, style: 'fighter', military: true, color: 0x6b7480, hp: 2400, thrust: 46, cd: 0.0017, stall: 34, maxSpeed: 170, roll: 3.3, pitchR: 1.55, turn: 1.45, cam: 21 },
   jet: { name: 'Jet Privado Learo 45', plane: true, style: 'jet', color: 0xf4f4f4, hp: 1400, thrust: 30, cd: 0.0021, stall: 38, maxSpeed: 120, roll: 1.5, pitchR: 0.8, turn: 0.85, cam: 22 },
   lancha: { name: 'Lancha Caribe 32', boat: true, color: 0xffffff, maxSpeed: 38, accel: 9, brake: 10, grip: 2.2, steer: 0.9, hp: 900, L: 7.2, W: 2.6, draft: 0.25 },
   cigarro: { name: 'Lancha Rápida Cigarrette 42', boat: true, color: 0xd62828, maxSpeed: 52, accel: 12, brake: 10, grip: 2.4, steer: 0.8, hp: 1200, L: 10, W: 2.6, draft: 0.2, sport: true },
@@ -482,7 +490,7 @@ export function makeCarModel(spec, colorOverride) {
     wheels.push({ pivot, spin, front });
   }
   contactShadow(root, W * 1.75, (g.front - g.rear) * 1.3);
-  return { root, body, bodyMesh, wheels, color, tails, driver };
+  return { root, body, bodyMesh, wheels, color, tails, driver, glass };
 }
 // Torso del conductor sentado (geometría con colores por vértice, en caché)
 const driverCache = new Map();
@@ -546,6 +554,7 @@ export function makeBikeModel(spec, colorOverride) {
 
 export function makePlaneModel(spec = {}) {
   if (spec.style === 'jet') return makeJetModel(spec);
+  if (spec.style === 'fighter') return makeFighterModel(spec);
   const acro = spec.style === 'acro';
   const root = new THREE.Group();
   const body = new THREE.Group(); body.position.y = 1.25; root.add(body);
@@ -653,14 +662,95 @@ function makeJetModel(spec) {
   const ht = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.1, 1.0), white); ht.position.set(0, 3.1, -L / 2 + 0.25); body.add(ht);
   // tren de aterrizaje
   const wheelG = new THREE.CylinderGeometry(0.3, 0.3, 0.2, 14).rotateZ(Math.PI / 2);
+  const gear = new THREE.Group(); gear.position.y = -0.5; body.add(gear);
   for (const [x, z] of [[0, 4.6], [1.3, -0.6], [-1.3, -0.6]]) {
-    const w = new THREE.Mesh(wheelG, tireMat); w.position.set(x, -1.4, z); body.add(w);
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.1), stdMat(0x777777, { metalness: 0.8 })); leg.position.set(x, -0.95, z); body.add(leg);
+    const w = new THREE.Mesh(wheelG, tireMat); w.position.set(x, -0.9, z); gear.add(w);
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.1), stdMat(0x777777, { metalness: 0.8 })); leg.position.set(x, -0.45, z); gear.add(leg);
   }
   const navR = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2020 })); navR.position.set(-6.7, -0.5, -1.8); body.add(navR);
   const navG = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0x20ff40 })); navG.position.set(6.7, -0.5, -1.8); body.add(navG);
   const prop = new THREE.Group(); body.add(prop); // los jets no tienen hélice; grupo vacío para la animación
-  return { root, body, prop, bodyMesh: fus };
+  const burner = afterburners(body, [[-1.45, 0.35, -4.9], [1.45, 0.35, -4.9]], 0.28);
+  return { root, body, prop, bodyMesh: fus, gear, burner, seat: [0, 2.15, 4.4] };
+}
+// llama de la postcombustión (se agranda con el acelerador y con Shift)
+const burnerMat = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+const burnerCore = new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+function afterburners(body, spots, r) {
+  const g = new THREE.Group();
+  const flame = new THREE.ConeGeometry(r, 3, 12, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -1.5);
+  const core = new THREE.ConeGeometry(r * 0.55, 1.6, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.8);
+  for (const [x, y, z] of spots) { const a = new THREE.Mesh(flame, burnerMat); a.position.set(x, y, z); g.add(a); const b = new THREE.Mesh(core, burnerCore); b.position.set(x, y, z); g.add(b); }
+  g.scale.set(1, 1, 0.01); g.visible = false; body.add(g);
+  return g;
+}
+
+// Caza de combate «Halcón F-X»: ala en delta, dos derivas inclinadas, cabina de burbuja, misiles bajo las alas
+function makeFighterModel(spec) {
+  const root = new THREE.Group();
+  const body = new THREE.Group(); body.position.y = 1.55; root.add(body);
+  const grey = stdMat(spec.color ?? 0x6b7480, { roughness: 0.55, metalness: 0.35 });
+  const greyD = stdMat(0x4a5059, { roughness: 0.6, metalness: 0.35 });
+  const dark = stdMat(0x1d2024, { roughness: 0.45, metalness: 0.6 });
+  const L = 15, prof = [], N = 24;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const r = t < 0.3 ? 0.78 * Math.pow(t / 0.3, 0.75) : t > 0.86 ? 0.78 - (t - 0.86) * 1.2 : 0.78;
+    prof.push(new THREE.Vector2(Math.max(0.04, r), L / 2 - t * L));
+  }
+  const fusG = new THREE.LatheGeometry(prof, 20).rotateX(Math.PI / 2); fusG.scale(1, 0.78, 1);
+  const fus = new THREE.Mesh(fusG, grey); fus.castShadow = true; body.add(fus);
+  const radome = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.2, 12).rotateX(Math.PI / 2), greyD); radome.position.set(0, 0, L / 2 - 0.2); body.add(radome);
+  // cabina
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.62, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), glassGold);
+  canopy.scale.set(0.82, 0.85, 2.5); canopy.position.set(0, 0.38, 3.4); body.add(canopy);
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 6), grey); spine.position.set(0, 0.35, -0.6); body.add(spine);
+  // tomas de aire a los lados
+  for (const sx of [-1, 1]) {
+    const it = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.85, 4.5), greyD); it.position.set(sx * 0.95, -0.12, 0.8); it.castShadow = true; body.add(it);
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.7, 0.05), dark); mouth.position.set(sx * 0.95, -0.12, 3.07); body.add(mouth);
+  }
+  // ala en delta
+  const ws = new THREE.Shape(); ws.moveTo(0, 2.6); ws.lineTo(5.3, -2.6); ws.lineTo(5.3, -3.4); ws.lineTo(0, -3.6); ws.closePath();
+  const wingG = new THREE.ExtrudeGeometry(ws, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.05, bevelSegments: 1 }).rotateX(Math.PI / 2);
+  const missiles = [];
+  const mslG = new THREE.CylinderGeometry(0.09, 0.09, 2.4, 8).rotateX(Math.PI / 2);
+  const mslTip = new THREE.ConeGeometry(0.09, 0.35, 8).rotateX(Math.PI / 2);
+  const white = stdMat(0xe8e8e8, { roughness: 0.4 });
+  for (const sx of [-1, 1]) {
+    const w = new THREE.Mesh(wingG, grey); w.scale.x = sx; w.position.set(sx * 0.7, -0.2, -0.6); w.castShadow = true; body.add(w);
+    // derivas inclinadas
+    const vs = new THREE.Shape(); vs.moveTo(0, 0); vs.lineTo(-2.4, 0); vs.lineTo(-3.1, 2.3); vs.lineTo(-2.2, 2.3); vs.closePath();
+    const vt = new THREE.Mesh(new THREE.ExtrudeGeometry(vs, { depth: 0.1, bevelEnabled: false }).rotateY(-Math.PI / 2), grey);
+    vt.position.set(sx * 1.25, 0.3, -L / 2 + 3.6); vt.rotation.z = -sx * 0.38; vt.castShadow = true; body.add(vt);
+    // estabilizador horizontal
+    const hs = new THREE.Shape(); hs.moveTo(0, 0.6); hs.lineTo(2.4, -0.9); hs.lineTo(2.4, -1.5); hs.lineTo(0, -1.4); hs.closePath();
+    const h = new THREE.Mesh(new THREE.ExtrudeGeometry(hs, { depth: 0.08, bevelEnabled: false }).rotateX(Math.PI / 2), greyD); h.scale.x = sx; h.position.set(sx * 1.0, -0.1, -L / 2 + 1.6); body.add(h);
+    // misiles bajo el ala
+    for (const k of [0, 1]) {
+      const m = new THREE.Group(); m.add(new THREE.Mesh(mslG, white)); const tp = new THREE.Mesh(mslTip, dark); tp.position.z = 1.37; m.add(tp);
+      m.position.set(sx * (2.4 + k * 1.5), -0.48, -1.2 - k * 0.6); body.add(m); missiles.push(m);
+    }
+  }
+  // toberas
+  const noz = new THREE.CylinderGeometry(0.42, 0.36, 0.9, 16, 1, true).rotateX(Math.PI / 2);
+  for (const sx of [-0.48, 0.48]) { const n = new THREE.Mesh(noz, dark); n.position.set(sx, -0.02, -L / 2 + 0.05); body.add(n); }
+  const burner = afterburners(body, [[-0.48, -0.02, -L / 2 - 0.4], [0.48, -0.02, -L / 2 - 0.4]], 0.34);
+  // tren de aterrizaje (se recoge con G)
+  const gear = new THREE.Group(); body.add(gear);
+  const wheelG = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 14).rotateZ(Math.PI / 2);
+  for (const [x, z] of [[0, 4.4], [1.35, -1.6], [-1.35, -1.6]]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.0, 0.12), stdMat(0x8a8a8a, { metalness: 0.8 })); leg.position.set(x, -0.75, z); gear.add(leg);
+    const w = new THREE.Mesh(wheelG, tireMat); w.position.set(x, -1.23, z); gear.add(w);
+  }
+  // insignias
+  for (const sx of [-1, 1]) {
+    const st = new THREE.Mesh(new THREE.CircleGeometry(0.45, 5), stdMat(0xf2f2f2)); st.rotation.x = -Math.PI / 2; st.position.set(sx * 3.4, -0.05, -1.9); body.add(st);
+  }
+  const navR = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2020 })); navR.position.set(-6.0, -0.2, -3.9); body.add(navR);
+  const navG = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0x20ff40 })); navG.position.set(6.0, -0.2, -3.9); body.add(navG);
+  const prop = new THREE.Group(); body.add(prop);
+  return { root, body, prop, bodyMesh: fus, gear, burner, missiles, seat: [0, 2.2, 3.3] };
 }
 
 export function makeBoat(color = 0xffffff) {
