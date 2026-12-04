@@ -949,7 +949,7 @@ export function makeHuman(o = {}) {
   const pants = swim === 'm' ? swimCol : swim ? skin : o.pants ?? pick(PANTS);
   const shoe = swim ? skin : o.shoe ?? pick(SHOES);
   const shorts = swim ? true : o.shorts ?? Math.random() < 0.4;
-  const sleeveless = !!swim || (!female && Math.random() < 0.2);
+  const sleeveless = !!swim || (!o.sleeves && !female && Math.random() < 0.2);
   const hips = swim === 'f' ? swimCol : pants, chest = swim === 'f' ? swimCol : shirt;
   const root = new THREE.Group();
   const sc = female ? 0.94 : 1;
@@ -988,6 +988,10 @@ export function makeHuman(o = {}) {
   if (o.chain) tp.push(piece(new THREE.TorusGeometry(0.105, 0.013, 6, 18), 0xd4a017, 0, 0.635, 0.035, 1, 1, 1, Math.PI / 2 - 0.35));
   if (o.helmet) tp.push(piece(G_.hair(0.155), o.helmet, 0, 0.88, 0, 1.04, 0.95, 1.08), piece(G_.cyl(0.165, 0.17, 0.025), o.helmet, 0, 0.885, 0.0));
   if (o.cap) { tp.push(piece(G_.cyl(0.14, 0.14, 0.07), o.cap, 0, 0.95, 0), piece(G_.box(), o.cap, 0, 0.925, 0.13, 0.22, 0.025, 0.14)); }
+  // flequillo despeinado hacia un lado
+  if (o.fringe) tp.push(piece(G_.sph(0.05), hair, 0.03, 0.935, 0.098, 1.6, 0.5, 0.6, 0.2), piece(G_.sph(0.035), hair, -0.05, 0.94, 0.092, 1.3, 0.5, 0.7));
+  // estampado blanco en el pecho (genérico, sin marca)
+  if (o.print) tp.push(piece(G_.box(), o.print, 0, 0.49, 0.133, 0.19, 0.035, 0.008), piece(G_.box(), o.print, 0.07, 0.535, 0.133, 0.07, 0.03, 0.008, 0.4));
   const torso = seg(tp, root, 0, 0.95, 0);
   torso.scale.setScalar(sc);
   // brazos
@@ -1005,7 +1009,11 @@ export function makeHuman(o = {}) {
     const t = seg([piece(G_.cap(0.078, 0.3), pants, 0, -0.22, 0)], root, sx * 0.1, 0.95, 0);
     const legCol = shorts ? skin : pants;
     const sp = [piece(G_.cap(0.062, 0.32), legCol, 0, -0.2, 0), piece(G_.cap(0.055, 0.15), shoe, 0, -0.435, 0.05, 1.05, 0.72, 1, Math.PI / 2)];
-    if (shorts) sp.push(piece(G_.cyl(0.082, 0.08, 0.06), pants, 0, -0.01, 0));
+    if (shorts) sp.push(piece(G_.cyl(0.082, 0.08, o.longShorts ? 0.12 : 0.06), pants, 0, o.longShorts ? -0.04 : -0.01, 0));
+    if (o.clogs) { // zuecos de goma con adornos de colores
+      sp[1] = piece(G_.cap(0.068, 0.15), shoe, 0, -0.43, 0.055, 1.15, 0.85, 1, Math.PI / 2);
+      sp.push(piece(G_.sph(0.016), 0xe53935, 0.03, -0.385, 0.1), piece(G_.sph(0.016), 0xfdd835, -0.025, -0.385, 0.075), piece(G_.sph(0.014), 0x43a047, 0.0, -0.39, 0.13), piece(G_.box(), 0xffffff, sx * 0.07, -0.415, 0.03, 0.01, 0.025, 0.06));
+    }
     const k = seg(sp, t, 0, -0.45, 0);
     return { t, k };
   };

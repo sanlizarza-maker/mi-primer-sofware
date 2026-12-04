@@ -41,7 +41,7 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
 - Carros nuevos: **McLara 720X**, **Volta Model E** (eléctrico, acelera muy rápido) y la **Moto Yamaja R6** (se inclina en las curvas). Todos los carros tienen interior visible con conductor, vidrios polarizados, luces LED, manijas cromadas y placas.
 - Gráficos: cientos de árboles, arbustos y buganvilias, edificios con cornisas y franjas, ventanas con luz cálida de noche, círculos de luz bajo los postes y noches más claras.
 - Edificios con relieve real (texturas con normal map y reflejos): ventanas hundidas con marco, muros cortina de vidrio con montantes, persianas en las casas, balcones con baranda de vidrio en los hoteles, vestíbulos de vidrio con marquesina, aires acondicionados, tinacos, antenas y paneles solares en las azoteas. Calles, aceras y césped con relieve, más nubes, imagen más nítida y corrección de color de cine. En **Ultra** se añade oclusión ambiental (sombras de contacto).
-- Protagonista: **Marcos «El Tiguere» Reyes** (gorra blanca, gafas oscuras y cadena de oro).
+- Protagonista: **Marcos «El Tiguere» Reyes**, con camiseta marrón con estampado blanco, bermudas beige, zuecos azul marino con adornos de colores y flequillo.
 - Tráiler de presentación con tomas por la isla, textos y música.
 - Ciudad con hoteles, torres de vidrio, casas de colores, playa con palmas y sombrillas, mar con olas, marina con yates y aeropuerto con techos de cana.
 - Ciclo de día y noche (las ventanas y los postes se encienden de noche).

@@ -17,8 +17,8 @@ const v3 = new THREE.Vector3(), _flipQ = new THREE.Quaternion().setFromAxisAngle
 
 export class Player {
   constructor() {
-    // protagonista: Marcos «El Tiguere» Reyes
-    this.m = makeHuman({ shirt: 0x1f9e89, pants: 0xe9dcc0, skin: 0x8d5524, hair: 0x111111, cap: 0xffffff, female: false, shades: true, chain: true, shoe: 0xffffff });
+    // protagonista: camiseta marrón, bermudas beige, zuecos azules con adornos
+    this.m = makeHuman({ shirt: 0x9a8270, pants: 0xd8ccb2, skin: 0xd6a47c, hair: 0x2a1a10, female: false, shoe: 0x2f3e57, shorts: true, longShorts: true, sleeves: true, hairStyle: 'short', fringe: true, print: 0xf2efe8, clogs: true });
     this.root = this.m.root; this.root.userData.entity = this;
     this.pos = new THREE.Vector3(LOC.spawn.x, 0, LOC.spawn.z);
     this.heading = LOC.spawn.h; this.vy = 0; this.onGround = true;

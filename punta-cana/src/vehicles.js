@@ -420,7 +420,7 @@ export class Vehicle {
     const dv = this.parts.driver;
     if (dv) {
       dv.visible = !this.dead && (this.driver === 'player' || !!(this.ai && this.ai.mode !== 'dead'));
-      if (this.driver === 'player' && !dv.userData.hero) { dv.geometry = driverGeo(0x1f9e89, 0x8d5524, 0xffffff); dv.userData.hero = true; }
+      if (this.driver === 'player' && !dv.userData.hero) { dv.geometry = driverGeo(0x9a8270, 0xd6a47c); dv.userData.hero = true; }
     }
     if (this.parts.turret) { this.parts.turret.rotation.y = this.turretYaw || 0; this.parts.barrel.rotation.x = -(this.barrelPitch || 0); }
     if (this.isBoat) return;
