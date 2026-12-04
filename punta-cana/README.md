@@ -19,6 +19,14 @@ Juego 3D de mundo abierto que corre en el navegador (Three.js). Es un juego orig
 Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servidor gratuito de PeerJS, que también trae servidores de retransmisión para redes difíciles; aun así, alguna red muy cerrada puede no conectar. Los peatones, el tráfico, la policía y las misiones **no** se comparten: cada uno tiene los suyos. Hay que abrir el juego publicado (por ejemplo en Netlify); dentro de la vista previa de Claude puede no conectar.
 
 ## Qué tiene
+- **Gráficos nuevos (vegetación, agua y luz)**:
+  - Árboles con hojas de verdad (copas hechas de racimos de hojas con transparencia) que se mueven con el viento, y **flamboyanes** con flores rojas.
+  - Palmas con pencas de folíolos, tronco anillado y cocos.
+  - **Hierba 3D** que crece en el césped alrededor del jugador y se mece con el viento (no en calidad Baja; en Media es más rala).
+  - Césped con manchas más secas y más verdes (ya no es un verde plano) y colores menos chillones.
+  - **Mar con ondas pequeñas** que reflejan el cielo y hacen brillar el sol sobre el agua.
+  - **Destello del sol** en la cámara (Alta/Ultra), que se apaga si un edificio lo tapa.
+  - En el celular (calidad Media), viñeta suave en los bordes.
 - **HUD moderno**: minimapa cuadrado redondeado con borde fino, barras de vida y chaleco con brillo una al lado de la otra, velocímetro circular que se llena con la velocidad (se pone naranja con el nitro) y textos con letra más limpia.
 - **Locales a pie de calle**: los edificios de la ciudad tienen tiendas a los lados de la puerta, con vidriera iluminada, toldo de rayas de colores y letrero (Colmado La Esquina, Farmacia Caribe, Barbería El Tíguere, Pica Pollo Don Luis…).
 - **Carros con más detalle**: rines distintos según el carro (5 rayos dobles en los deportivos, 7 rayos en los sedanes, 6 gruesos en los todoterreno), tuercas, rines oscuros o dorados en los deportivos, parrilla en rejilla, faros antiniebla y difusor trasero.

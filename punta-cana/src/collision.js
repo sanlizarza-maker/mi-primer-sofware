@@ -98,3 +98,21 @@ export function lineOfSight(x1, z1, x2, z2, y = 1.5) {
   }
   return true;
 }
+
+// ¿Algún edificio tapa el rayo (3D)? Para el destello del sol.
+export function rayBlocked3D(ox, oy, oz, dx, dy, dz, L) {
+  const ex = ox + dx * L, ez = oz + dz * L;
+  const list = query((ox + ex) / 2, (oz + ez) / 2, Math.hypot(ex - ox, ez - oz) / 2 + 1);
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    if (c.t !== 0 || c.h > 150 && c.x1 - c.x0 > 300) continue;
+    let t0 = 0, t1 = L;
+    if (Math.abs(dx) < 1e-9) { if (ox <= c.x0 || ox >= c.x1) continue; }
+    else { let a = (c.x0 - ox) / dx, b = (c.x1 - ox) / dx; if (a > b) { const s = a; a = b; b = s; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) continue; }
+    if (Math.abs(dz) < 1e-9) { if (oz <= c.z0 || oz >= c.z1) continue; }
+    else { let a = (c.z0 - oz) / dz, b = (c.z1 - oz) / dz; if (a > b) { const s = a; a = b; b = s; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) continue; }
+    // altura del rayo al entrar a la caja
+    if (oy + dy * t0 < c.h) return true;
+  }
+  return false;
+}

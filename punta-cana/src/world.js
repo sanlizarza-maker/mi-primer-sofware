@@ -6,6 +6,7 @@ import { addBox, addCircle, pointInside } from './collision.js';
 import { G } from './state.js';
 import { mulberry32, smoothstep, clamp } from './util.js';
 import { makeBoat, stdMat, setCarEnv, headMat, tailMat } from './models.js';
+import { foliageAssets, makeGrass, windU } from './foliage.js';
 
 // ---------- Mapa ----------
 export const ROADS = [-450, -250, -50, 150, 350];
@@ -357,7 +358,12 @@ function quad(a, p0, p1, p2, p3, n, u0, v0, u1, v1) {
   quadUV(a, p0, p1, p2, p3, n, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
 }
 const noTree = []; // rectángulos donde no se ponen árboles (parqueos, piscinas, plazas)
+const paved = []; // todo lo que no es césped (para la hierba 3D)
+let grass = null;
+const lawns = [];
 function flat(acc, key, x0, z0, x1, z1, y, s = 4) {
+  if (key === 'lawn') lawns.push([Math.min(x0, x1) + 0.3, Math.min(z0, z1) + 0.3, Math.max(x0, x1) - 0.3, Math.max(z0, z1) - 0.3]);
+  else paved.push([Math.min(x0, x1) - 0.5, Math.min(z0, z1) - 0.5, Math.max(x0, x1) + 0.5, Math.max(z0, z1) + 0.5]);
   if (key === 'parking' || key === 'asphalt' || key === 'runway' || key === 'pool') noTree.push([Math.min(x0, x1) - 2, Math.min(z0, z1) - 2, Math.max(x0, x1) + 2, Math.max(z0, z1) + 2]);
   quad(accGet(acc, key), [x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], x0 / s, -z1 / s, x1 / s, -z0 / s);
 }
@@ -793,11 +799,28 @@ function genLot(acc, lx0, lx1, lz0, lz1, theme) {
 }
 
 // ---------- Construcción del mundo ----------
+// rompe la repetición de la textura del césped: manchas grandes más secas/amarillas y más oscuras
+function macroVariation(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vMW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vMW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vMW;\n float hn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); float a = fract(sin(dot(i, vec2(12.9898,78.233)))*43758.5), b = fract(sin(dot(i+vec2(1,0), vec2(12.9898,78.233)))*43758.5), c = fract(sin(dot(i+vec2(0,1), vec2(12.9898,78.233)))*43758.5), d = fract(sin(dot(i+vec2(1,1), vec2(12.9898,78.233)))*43758.5); return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }\n' +
+      sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        float n1 = hn(vMW.xz * 0.018) * 0.6 + hn(vMW.xz * 0.07) * 0.3 + hn(vMW.xz * 0.31) * 0.1;
+        vec3 dry = vec3(1.15, 1.02, 0.6), lush = vec3(0.68, 0.86, 0.66);
+        diffuseColor.rgb *= mix(lush, dry, smoothstep(0.35, 0.75, n1));
+        diffuseColor.rgb *= vec3(0.86, 0.9, 0.78);
+        float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+        diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, 0.72);`);
+  };
+  mat.customProgramCacheKey = () => 'macroGrass';
+}
 export function buildWorld() {
   makeTextures(); makeMaterials();
+  macroVariation(MATS.lawn);
   const scene = G.scene;
   // terreno base
   const landMatTop = new THREE.MeshStandardMaterial({ map: T.grass, roughness: 1 });
+  macroVariation(landMatTop);
   T.grass.repeat.set(1140 / 8, 1390 / 8);
   const rock = new THREE.MeshStandardMaterial({ color: 0x6d6250, roughness: 1 });
   const land = new THREE.Mesh(new THREE.BoxGeometry(1140, 6, 1390), [rock, rock, landMatTop, rock, rock, rock]);
@@ -900,6 +923,13 @@ export function buildWorld() {
   flush(flatAcc, { shadow: false, hit: true });
   flush(acc, { shadow: true, hit: true });
   G.buildPockets && G.buildPockets();
+  // hierba 3D (no en calidad Baja)
+  if (G.quality !== 'baja') {
+    const isGrass = (x, z) => x > -690 && x < 432 && Math.abs(z) < 688 && !isOnRoad(x, z, 5.8)
+      && (lawns.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) || !paved.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3])) && !pointInside(x, z, 0.5);
+    grass = makeGrass(isGrass, G.quality);
+    G.scene.add(grass.group);
+  }
   flushInteriors();
 
   // sombrillas en la playa
@@ -947,34 +977,13 @@ export function buildWorld() {
 }
 
 function buildPalms() {
-  const trunk = new THREE.CylinderGeometry(0.16, 0.3, 8, 7, 6).translate(0, 4, 0);
-  const tp = trunk.attributes.position;
-  for (let i = 0; i < tp.count; i++) { const y = tp.getY(i); tp.setX(i, tp.getX(i) + 0.02 * y * y); }
-  trunk.computeVertexNormals();
-  const leaves = [];
-  for (let k = 0; k < 9; k++) {
-    const leaf = new THREE.PlaneGeometry(1.3, 4.6, 2, 6);
-    const lp = leaf.attributes.position;
-    for (let i = 0; i < lp.count; i++) {
-      const t = (lp.getY(i) + 2.3) / 4.6, xx = lp.getX(i);
-      const w = (Math.sin(t * Math.PI) * 0.9 + 0.1);
-      lp.setXYZ(i, xx * w, 1.3 * t - 2.4 * t * t - Math.abs(xx * w) * 0.35, 4.4 * t);
-    }
-    leaf.rotateX(-0.15 * (k % 2));
-    leaf.rotateY((k / 9) * Math.PI * 2);
-    leaf.translate(1.28, 8, 0);
-    leaf.computeVertexNormals();
-    leaves.push(leaf);
-  }
-  const leafGeo = mergeGeometries(leaves);
-  const geo = mergeGeometries([trunk.toNonIndexed(), leafGeo.index ? leafGeo.toNonIndexed() : leafGeo], true);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8b7355, roughness: 1 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x3f8f2f, roughness: 0.8, side: THREE.DoubleSide });
-  const im = new THREE.InstancedMesh(geo, [trunkMat, leafMat], palms.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler();
+  const A = foliageAssets();
+  const im = new THREE.InstancedMesh(A.palmGeo, [A.palmBark, A.frondMat], palms.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
   palms.forEach((pl, i) => {
     e.set(0, pl.r, 0); q.setFromEuler(e); s.setScalar(pl.s); p.set(pl.x, groundHeight(pl.x, pl.z), pl.z);
     m.compose(p, q, s); im.setMatrixAt(i, m);
+    c.setRGB(0.92 + R() * 0.16, 0.95 + R() * 0.1, 0.85 + R() * 0.15); im.setColorAt(i, c);
   });
   im.castShadow = true; im.receiveShadow = true;
   im.computeBoundingSphere();
@@ -1012,31 +1021,24 @@ function buildGreenery() {
     for (let t = x0; t < x1; t += rr(3, 7)) for (const z of [z0 - 4.5, z1 + 4.5]) if (!skip(t, z) && free(t, z, 1.2) && R() < 0.55) bushes.push({ x: t, z, s: rr(0.6, 1.2), f: R() < 0.35 });
     for (let t = z0; t < z1; t += rr(3, 7)) for (const x of [x0 - 4.5, x1 + 4.5]) if (!skip(x, t) && free(x, t, 1.2) && R() < 0.55) bushes.push({ x, z: t, s: rr(0.6, 1.2), f: R() < 0.35 });
   }
-  // copa: tres esferas deformadas
-  const blob = (r, x, y, z) => {
-    const g = new THREE.IcosahedronGeometry(r, 1); const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const k = 1 + (Math.sin(p.getX(i) * 7.1 + p.getZ(i) * 3.3) * 0.5 + Math.sin(p.getY(i) * 5.7) * 0.5) * 0.16; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.85, p.getZ(i) * k); }
-    g.translate(x, y, z); g.computeVertexNormals(); return g;
-  };
-  const crown = mergeGeometries([blob(2.4, 0, 5.4, 0), blob(1.8, 1.4, 4.7, 0.6), blob(1.7, -1.2, 4.9, -0.8), blob(1.5, 0.2, 6.6, 0.4)].map((g) => (g.index ? g.toNonIndexed() : g)));
-  const trunk = new THREE.CylinderGeometry(0.22, 0.34, 4.6, 7).translate(0, 2.3, 0).toNonIndexed();
-  const treeGeo = mergeGeometries([trunk, crown], true);
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x4a8a3a, roughness: 0.85, flatShading: true });
-  const barkMat = new THREE.MeshStandardMaterial({ color: 0x6b5340, roughness: 1 });
-  const im = new THREE.InstancedMesh(treeGeo, [barkMat, leafMat], trees.length);
+  // árboles con hojas de verdad (tarjetas con textura) y flamboyanes con flores rojas
+  const A = foliageAssets();
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
-  trees.forEach((t, i) => {
-    q.setFromEuler(e.set(0, t.r, 0)); s.setScalar(t.s); p.set(t.x, 0, t.z); m.compose(p, q, s); im.setMatrixAt(i, m);
-    c.setHSL(0.22 + R() * 0.09, 0.3 + R() * 0.18, 0.36 + R() * 0.14); im.setColorAt(i, c.multiplyScalar(1.45));
+  const kinds = [[], []];
+  for (const t of trees) kinds[R() < 0.28 ? 1 : 0].push(t);
+  kinds.forEach((list, kind) => {
+    const im = new THREE.InstancedMesh(kind ? A.flamGeo : A.treeGeo, [A.bark, kind ? A.leafF : A.leaf], list.length);
+    list.forEach((t, i) => {
+      q.setFromEuler(e.set(0, t.r, 0)); s.set(t.s, t.s * (0.9 + R() * 0.25), t.s); p.set(t.x, 0, t.z); m.compose(p, q, s); im.setMatrixAt(i, m);
+      c.setHSL(0.2 + R() * 0.1, 0.25 + R() * 0.25, 0.62 + R() * 0.2); im.setColorAt(i, c.multiplyScalar(1.25));
+    });
+    im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); G.scene.add(im);
   });
-  im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); G.scene.add(im);
   // arbustos (algunos con flores fucsia: buganvilias)
-  const bushGeo = blob(0.9, 0, 0.55, 0);
-  const bushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
-  const bm = new THREE.InstancedMesh(bushGeo, bushMat, bushes.length);
+  const bm = new THREE.InstancedMesh(A.bushGeo, A.bush, bushes.length);
   bushes.forEach((b, i) => {
     q.setFromEuler(e.set(0, R() * 6, 0)); s.set(b.s * 1.3, b.s, b.s * 1.3); p.set(b.x, 0, b.z); m.compose(p, q, s); bm.setMatrixAt(i, m);
-    if (b.f) c.setHSL(0.88 + R() * 0.06, 0.75, 0.5 + R() * 0.12); else c.setHSL(0.26 + R() * 0.07, 0.5, 0.3 + R() * 0.1);
+    if (b.f) c.setHSL(0.9 + R() * 0.05, 0.8, 0.62 + R() * 0.1); else c.setHSL(0.25 + R() * 0.07, 0.35, 0.7 + R() * 0.12);
     bm.setColorAt(i, c);
   });
   bm.castShadow = true; bm.receiveShadow = true; bm.computeBoundingSphere(); G.scene.add(bm);
@@ -1109,7 +1111,7 @@ export const waterUniforms = { uTime: { value: 0 } };
 let water, farOcean;
 function buildWater() {
   const geo = new THREE.PlaneGeometry(3200, 3200, 260, 260).rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.18, metalness: 0.0, transparent: true, opacity: 0.9, envMapIntensity: 0.3 });
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.07, metalness: 0.0, transparent: true, opacity: 0.9, envMapIntensity: 1.0 });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = waterUniforms.uTime;
     const fn = `uniform float uTime; varying vec3 vWPos;
@@ -1132,7 +1134,22 @@ function buildWater() {
         wc = mix(wc, deep, smoothstep(160.0, 600.0, dist));
         float foam = smoothstep(0.82, 1.0, sin(vWPos.x*0.5 + vWPos.z*0.05 + uTime*1.8)*0.5+0.5) * (1.0 - smoothstep(52.0, 64.0, dist)) * step(40.0, dist);
         diffuseColor.rgb = wc + foam * 0.45;
-        diffuseColor.a = mix(0.82, 0.98, smoothstep(50.0, 200.0, dist));`);
+        diffuseColor.a = mix(0.82, 0.98, smoothstep(50.0, 200.0, dist));`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        // ondas pequeñas por píxel: derivadas analíticas de varias ondas que se cruzan (brillos del sol y reflejos del cielo)
+        vec2 P = vWPos.xz; float t = uTime;
+        vec2 g = vec2(0.0);
+        g += vec2(0.045, 0.0) * cos(P.x*0.045+t*1.1)*0.22 + vec2(0.0, -0.06) * cos(P.y*0.06-t*0.9)*0.16 * -1.0;
+        g += vec2(0.11, 0.11) * cos((P.x+P.y)*0.11+t*1.7)*0.07;
+        g += vec2(0.83, 0.31) * cos(dot(P, vec2(0.83, 0.31))+t*2.9)*0.035;
+        g += vec2(-0.47, 0.97) * cos(dot(P, vec2(-0.47, 0.97))+t*3.4)*0.03;
+        g += vec2(1.9, -1.3) * cos(dot(P, vec2(1.9, -1.3))+t*5.1)*0.012;
+        g += vec2(-2.6, -1.7) * cos(dot(P, vec2(-2.6, -1.7))+t*6.3)*0.008;
+        g += vec2(3.7, 2.9) * cos(dot(P, vec2(3.7, 2.9))+t*7.7)*0.005;
+        float camD = length(vWPos - cameraPosition);
+        g *= mix(1.0, 0.35, smoothstep(60.0, 600.0, camD));
+        vec3 nW = normalize(vec3(-g.x, 1.0, -g.y));
+        normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);`);
   };
   water = new THREE.Mesh(geo, mat);
   water.position.y = WATER_Y;
@@ -1164,6 +1181,7 @@ export function createEnvironment(renderer) {
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x6b5a3a, 1.0);
   scene.add(hemi);
+
   // estrellas
   const sg = new THREE.BufferGeometry(); const sp = [];
   for (let i = 0; i < 1500; i++) {
@@ -1194,6 +1212,7 @@ export function createEnvironment(renderer) {
     const dusk = 1 - Math.min(1, Math.abs(elev) / 18);
     G.night = 1 - day;
     sky.position.copy(focus);
+    G.sunDir = sunDir; G.sunElev = elev;
     stars.position.copy(focus);
     // luz principal: sol de día, luna de noche
     const ld = elev > -2 ? sunDir : moonDir.set(-sunDir.x, Math.abs(sunDir.y) + 0.3, -sunDir.z).normalize();
@@ -1213,12 +1232,15 @@ export function createEnvironment(renderer) {
     scene.fog.color.copy(tmpC);
     scene.environmentIntensity = 0.15 + day * 0.2;
     for (const m of nightMats) m.emissiveIntensity = G.night * 1.1;
-    MATS.lobby.emissiveIntensity = 0.18 + G.night * 1.1;
+    MATS.lobby.emissiveIntensity = 0.18 + G.night * 0.4;
     for (const m of lampMats) m.emissiveIntensity = G.night * 3;
     for (const m of lampPoolMats) m.opacity = clamp((G.night - 0.3) * 1.4, 0, 0.55);
     headMat.emissiveIntensity = 0.6 + G.night * 2.4;
     tailMat.emissiveIntensity = 0.8 + G.night * 1.2;
     waterUniforms.uTime.value = time;
+    windU.value = time;
+    if (grass && focus.y < 60) grass.update(focus.x, focus.z);
+    if (grass) grass.group.visible = focus.y < 60;
     if (water) { water.position.x = Math.round(focus.x / 50) * 50; water.position.z = Math.round(focus.z / 50) * 50; farOcean.position.x = water.position.x; farOcean.position.z = water.position.z; }
     if (Math.abs(hour - lastEnv) > 0.25) {
       if (envRT) envRT.dispose();

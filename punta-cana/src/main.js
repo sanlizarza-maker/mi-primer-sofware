@@ -6,6 +6,7 @@ import { initWheel, updateWheel } from './wheel.js';
 import { playTrailer, updateTrailer } from './trailer.js';
 import * as THREE from 'three';
 import { G } from './state.js';
+import { rayBlocked3D } from './collision.js';
 import { initInput, endFrame, wasPressed, clearInput, keys, mouse } from './input.js';
 import { buildWorld, createEnvironment, LOC, groundHeight, floorY, updateTrafficLights } from './world.js';
 import { initRobbery, updateRobbery } from './robbery.js';
@@ -33,9 +34,9 @@ import { initProperty, updateProperty, loadProps, propsSave } from './property.j
 
 // Corrección de color: un poco más de contraste y saturación + viñeta suave
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, sat: { value: 1.1 }, contrast: { value: 1.08 }, vig: { value: 0.36 }, speed: { value: 0 }, px: { value: new THREE.Vector2(1 / 1920, 1 / 1080) } },
+  uniforms: { tDiffuse: { value: null }, sat: { value: 1.1 }, contrast: { value: 1.08 }, vig: { value: 0.36 }, speed: { value: 0 }, px: { value: new THREE.Vector2(1 / 1920, 1 / 1080) }, sunUv: { value: new THREE.Vector2(0.5, 0.5) }, flare: { value: 0 }, aspect: { value: 1.78 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float sat, contrast, vig, speed; uniform vec2 px; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float sat, contrast, vig, speed, flare, aspect; uniform vec2 px, sunUv; varying vec2 vUv;
     void main(){
       vec4 c = texture2D(tDiffuse, vUv);
       // sensación de velocidad: desenfoque radial y aberración de color en los bordes cuando vas muy rápido
@@ -56,6 +57,25 @@ const GradeShader = {
       // tono de cine: sombras un poco frías, luces cálidas
       float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col += mix(vec3(-0.012, 0.0, 0.02), vec3(0.025, 0.012, -0.015), smoothstep(0.2, 0.8, lum));
+      // destello del sol: brillo, rayos suaves y reflejos de lente en la línea sol-centro
+      if (flare > 0.001) {
+        vec2 a2 = vec2(aspect, 1.0);
+        vec2 ds = (vUv - sunUv) * a2; float r = length(ds);
+        float glow = exp(-r * 7.0) * 0.55 + exp(-r * 22.0) * 0.6;
+        float ang = atan(ds.y, ds.x);
+        float rays = pow(abs(sin(ang * 6.0 + 0.4)), 18.0) * exp(-r * 5.0) * 0.14;
+        vec3 fc = vec3(1.0, 0.92, 0.78) * (glow + rays);
+        vec2 axis = vec2(0.5) - sunUv;
+        for (int i = 0; i < 4; i++) {
+          float k = float(i) * 0.38 + 0.45;
+          vec2 gp = sunUv + axis * k * 2.0;
+          float gr = length((vUv - gp) * a2);
+          float sz = 0.03 + float(i) * 0.025;
+          float ring = smoothstep(sz, sz * 0.7, gr) * (0.10 - float(i) * 0.015);
+          fc += ring * mix(vec3(0.5, 0.8, 1.0), vec3(1.0, 0.7, 0.5), float(i) / 3.0);
+        }
+        col += fc * flare;
+      }
       vec2 d = vUv - 0.5; col *= 1.0 - vig * dot(d, d) * 1.6;
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a);
     }`,
@@ -98,7 +118,11 @@ function setupRenderer() {
 }
 // Posprocesado (resplandor de luces) solo en Ultra / Alta
 function setupPost() {
-  if (G.quality !== 'ultra' && G.quality !== 'alta') return;
+  if (G.quality !== 'ultra' && G.quality !== 'alta') {
+    // sin posprocesado (celulares): viñeta y color de cine con CSS (casi gratis)
+    const v = document.createElement('div'); v.id = 'vignette'; canvas.after(v);
+    return;
+  }
   const rt = new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: 4 });
   composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(G.scene, G.camera));
@@ -116,6 +140,24 @@ function setupPost() {
   gradePass = new ShaderPass(GradeShader);
   gradePass.uniforms.px.value.set(1 / (innerWidth * renderer.getPixelRatio()), 1 / (innerHeight * renderer.getPixelRatio()));
   composer.addPass(gradePass);
+}
+// destello del sol: posición en pantalla y si algún edificio lo tapa
+const _sv = new THREE.Vector3(); let flareT = 0, flareVis = 0, flareTgt = 0;
+function updateFlare() {
+  const u = gradePass.uniforms, sd = G.sunDir;
+  if (!sd || G.sunElev < 1 || G.pocketRoom && G.pocketRoom()) { u.flare.value *= 0.85; return; }
+  const cp = G.camera.position;
+  _sv.copy(sd).multiplyScalar(1000).add(cp).project(G.camera);
+  const onScreen = _sv.z < 1 && Math.abs(_sv.x) < 1.25 && Math.abs(_sv.y) < 1.25;
+  if (--flareT <= 0) {
+    flareT = 4;
+    flareTgt = onScreen && !rayBlocked3D(cp.x, cp.y, cp.z, sd.x, sd.y, sd.z, Math.min(700, (220 - cp.y) / Math.max(0.05, sd.y))) ? 1 : 0;
+  }
+  flareVis += (flareTgt - flareVis) * 0.2;
+  const edge = 1 - Math.min(1, Math.max(0, Math.max(Math.abs(_sv.x), Math.abs(_sv.y)) - 0.85) / 0.4);
+  u.sunUv.value.set(_sv.x * 0.5 + 0.5, _sv.y * 0.5 + 0.5);
+  u.flare.value = flareVis * edge * Math.min(1, G.sunElev / 8) * (1 - G.night);
+  u.aspect.value = innerWidth / innerHeight;
 }
 function onResize() {
   renderer.setSize(innerWidth, innerHeight);
@@ -300,6 +342,7 @@ function loop() {
   if (composer) {
     bloom.threshold = 2.2 - G.night * 0.7; bloom.strength = 0.3 + G.night * 0.2;
     { const v = G.player && G.player.vehicle; const sp = v && !v.isBoat ? (v.isPlane ? v.airSpeed / 160 : Math.abs(v.speed) / 62) : 0; const tgt = Math.min(1, Math.max(0, (sp - 0.55) * 1.6) + (v && v.boosting ? 0.45 : 0) + (v && v.ab ? 0.35 : 0)); gradePass.uniforms.speed.value += (tgt - gradePass.uniforms.speed.value) * 0.08; }
+    updateFlare();
     composer.render();
   } else renderer.render(G.scene, G.camera);
   endFrame();
