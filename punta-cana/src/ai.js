@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { G } from './state.js';
 import { makeHuman, animateHuman, sirenRed, sirenBlue, makeHeliModel } from './models.js';
 import { Vehicle, circles } from './vehicles.js';
-import { ROADS, SIDEWALKS, GMIN, GMAX, groundHeight, floorY, parkingSpots, LOC, lightState, BEACH_X, BEACH_UMBRELLAS, PIER } from './world.js';
+import { ROADS, SIDEWALKS, GMIN, GMAX, GRIDS, gridAt, groundHeight, floorY, parkingSpots, LOC, lightState, BEACH_X, BEACH_UMBRELLAS, PIER } from './world.js';
 import { resolveCircle, lineOfSight, pointInside } from './collision.js';
 import { rand, pick, clamp, wrapAngle } from './util.js';
 import { blood, muzzle, tracer, decal } from './effects.js';
@@ -12,7 +12,12 @@ import { SHORE_X } from './vehicles.js';
 import { routeVia } from './interiors.js';
 import { HUD } from './hud.js';
 
-const SW_MIN = GMIN - 10.5, SW_MAX = GMAX + 10.5;
+// aceras de cada cuadrícula (Punta Cana y Miami)
+const SWS = GRIDS.map((g) => ({
+  lx: g.xs.flatMap((r) => [r - 10.5, r + 10.5]), lz: g.zs.flatMap((r) => [r - 10.5, r + 10.5]),
+  xmin: g.x0 - 10.5, xmax: g.x1 + 10.5, zmin: g.z0 - 10.5, zmax: g.z1 + 10.5,
+}));
+const swOf = (x, z) => SWS[GRIDS.indexOf(gridAt(x, z))];
 const CIV_TARGET = 34, TRAFFIC_TARGET = 16;
 const tv = new THREE.Vector3();
 
@@ -28,7 +33,7 @@ export class Ped {
     this.m = makeHuman(look); this.root = this.m.root; this.root.userData.entity = this;
     this.pos = new THREE.Vector3(x, opts.y ?? groundHeight(x, z), z);
     this.heading = 0; this.vy = 0;
-    this.axis = opts.axis || 'z'; this.dir = opts.dir || 1; this.line = opts.line ?? x;
+    this.axis = opts.axis || 'z'; this.dir = opts.dir || 1; this.line = opts.line ?? x; this.sw = opts.sw || swOf(x, z);
     this.speed = rand(1.1, 1.6); this.phase = Math.random() * 6;
     this.mission = !!opts.mission;
     G.scene.add(this.root); G.peds.push(this);
@@ -192,11 +197,12 @@ export class Ped {
     const step = this.dir * this.speed * dt;
     if (this.axis === 'z') { this.pos.x = this.line; this.pos.z += step; } else { this.pos.z = this.line; this.pos.x += step; }
     const cur = this.axis === 'z' ? this.pos.z : this.pos.x;
-    if (cur < SW_MIN || cur > SW_MAX) {
+    const S = this.sw || SWS[0], lo = this.axis === 'z' ? S.zmin : S.xmin, hi = this.axis === 'z' ? S.zmax : S.xmax;
+    if (cur < lo || cur > hi) {
       this.dir *= -1;
-      if (this.axis === 'z') this.pos.z = clamp(this.pos.z, SW_MIN, SW_MAX); else this.pos.x = clamp(this.pos.x, SW_MIN, SW_MAX);
+      if (this.axis === 'z') this.pos.z = clamp(this.pos.z, lo, hi); else this.pos.x = clamp(this.pos.x, lo, hi);
     } else {
-      for (const s of SIDEWALKS) {
+      for (const s of (this.axis === 'z' ? S.lz : S.lx)) {
         if ((prev - s) * (cur - s) < 0) {
           if (Math.random() < 0.35) {
             this.axis = this.axis === 'z' ? 'x' : 'z'; this.line = s; this.dir = Math.random() < 0.5 ? 1 : -1;
@@ -295,14 +301,15 @@ function danceAnim(p, t) {
 function sidewalkSpawn(px, pz, minD, maxD) {
   for (let t = 0; t < 20; t++) {
     const axis = Math.random() < 0.5 ? 'x' : 'z';
-    const lines = SIDEWALKS.filter((s) => Math.abs(s - (axis === 'z' ? px : pz)) < maxD);
+    const S = swOf(px, pz);
+    const lines = (axis === 'z' ? S.lx : S.lz).filter((s) => Math.abs(s - (axis === 'z' ? px : pz)) < maxD);
     if (!lines.length) continue;
     const line = pick(lines);
-    const along = clamp((axis === 'z' ? pz : px) + rand(-maxD, maxD), SW_MIN, SW_MAX);
+    const along = axis === 'z' ? clamp(pz + rand(-maxD, maxD), S.zmin, S.zmax) : clamp(px + rand(-maxD, maxD), S.xmin, S.xmax);
     const x = axis === 'z' ? line : along, z = axis === 'z' ? along : line;
     const d = Math.hypot(x - px, z - pz);
     if (d < minD || d > maxD) continue;
-    return { x, z, axis, line, dir: Math.random() < 0.5 ? 1 : -1 };
+    return { x, z, axis, line, dir: Math.random() < 0.5 ? 1 : -1, sw: S };
   }
   return null;
 }
@@ -316,12 +323,12 @@ export function spawnFleeingDriver(v, cop) {
 }
 
 // ================= TRÁFICO =================
-const NI = ROADS.length;
-const nodePos = (n) => ({ x: ROADS[n[0]], z: ROADS[n[1]] });
+// nodo = [i, j, cuadrícula]
+const nodePos = (n) => { const g = GRIDS[n[2] || 0]; return { x: g.xs[n[0]], z: g.zs[n[1]] }; };
 function neighbors(n) {
-  const [i, j] = n, o = [];
-  if (i > 0) o.push([i - 1, j]); if (i < NI - 1) o.push([i + 1, j]);
-  if (j > 0) o.push([i, j - 1]); if (j < NI - 1) o.push([i, j + 1]);
+  const [i, j] = n, k = n[2] || 0, g = GRIDS[k], o = [];
+  if (i > 0) o.push([i - 1, j, k]); if (i < g.xs.length - 1) o.push([i + 1, j, k]);
+  if (j > 0) o.push([i, j - 1, k]); if (j < g.zs.length - 1) o.push([i, j + 1, k]);
   return o;
 }
 function lane(a, b) {
@@ -329,11 +336,12 @@ function lane(a, b) {
   const dx = Math.sign(B.x - A.x), dz = Math.sign(B.z - A.z);
   return { A, B, dx, dz, rx: -dz, rz: dx, len: Math.abs(B.x - A.x) + Math.abs(B.z - A.z) };
 }
-const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
+const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1] && (a[2] || 0) === (b[2] || 0);
 
 export function spawnTraffic(px, pz, minD, maxD, spec, mode = 'traffic') {
   for (let t = 0; t < 25; t++) {
-    const a = [Math.floor(Math.random() * NI), Math.floor(Math.random() * NI)];
+    const k = GRIDS.indexOf(gridAt(px, pz)), g = GRIDS[k];
+    const a = [Math.floor(Math.random() * g.xs.length), Math.floor(Math.random() * g.zs.length), k];
     const b = pick(neighbors(a));
     const L = lane(a, b);
     const along = rand(20, L.len - 30);
@@ -594,7 +602,7 @@ export function updateAI(dt) {
       if (p.type !== 'civ') { p.remove(); continue; }
       const s = sidewalkSpawn(pp.x, pp.z, 80, 200);
       if (s) {
-        p.pos.set(s.x, 0, s.z); p.axis = s.axis; p.line = s.line; p.dir = s.dir; p.type = 'civ'; p.reset();
+        p.pos.set(s.x, 0, s.z); p.axis = s.axis; p.line = s.line; p.dir = s.dir; p.sw = s.sw; p.type = 'civ'; p.reset();
       }
     }
   }

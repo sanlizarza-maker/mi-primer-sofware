@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { G } from './state.js';
-import { BLDGS, ROADS, POCKET, MATS, sign } from './world.js';
+import { BLDGS, ROADS, MX, MZ, POCKET, MATS, sign } from './world.js';
 import { Frame, shell, setYO, signAt, mat, IMATS, ctex, lit, grain, box } from './interiors.js';
 import { pointInside, addBox } from './collision.js';
 import { makeHuman, animateHuman } from './models.js';
@@ -297,7 +297,7 @@ function buildCasino() {
 }
 
 // ---------- puertas en los edificios de la ciudad ----------
-const roadDist = (x, z) => { let m = 1e9; for (const r of ROADS) { m = Math.min(m, Math.abs(x - r), Math.abs(z - r)); } return m; };
+const roadDist = (x, z) => { let m = 1e9; if (z < -700) { for (const r of MX) m = Math.min(m, Math.abs(x - r)); for (const r of MZ) m = Math.min(m, Math.abs(z - r)); return m; } for (const r of ROADS) { m = Math.min(m, Math.abs(x - r), Math.abs(z - r)); } return m; };
 // ---------- locales comerciales a pie de calle ----------
 // a los lados de la puerta de cada edificio: vidriera iluminada, toldo de color y letrero con nombre
 const SHOP_NAMES = ['Colmado La Esquina', 'Farmacia Caribe', 'Barbería El Tíguere', 'Pica Pollo Don Luis', 'Banca La Suerte', 'Cafetería Mamá Tingó', 'Repuestos Bávaro', 'Heladería Coco Loco', 'Super Mercado Plaza', 'Boutique Arena', 'Celulares Express', 'Pizzería Bella Vista', 'Óptica Sol', 'Ferretería El Clavo', 'Panadería Los Primos', 'Tienda de Surf Macao'];
@@ -385,7 +385,7 @@ function placeDoors() {
       const ox = f.fx + f.nx * 1.6, oz = f.fz + f.nz * 1.6;
       if (pointInside(ox, oz, 0.5) || pointInside(f.fx + f.nx * 3.5, f.fz + f.nz * 3.5, 0.5)) continue;
       const kind = house ? 'house' : 'lobby';
-      const label = house ? 'Casa' : b.x >= 358 ? 'Hotel' : b.h > 40 ? (b.key === 'glass' ? 'Torre de oficinas' : 'Torre de apartamentos') : 'Edificio de apartamentos';
+      const label = b.label || (house ? 'Casa' : b.x >= 358 ? 'Hotel' : b.h > 40 ? (b.key === 'glass' ? 'Torre de oficinas' : 'Torre de apartamentos') : 'Edificio de apartamentos');
       const d = { x: ox, z: oz, nx: f.nx, nz: f.nz, fx: f.fx, fz: f.fz, room: kind, label };
       DOORS.push(d);
       if (house) {
@@ -396,7 +396,7 @@ function placeDoors() {
         bx('pFrame', d, 3.9, 3.7, 0.16, 0);
         bx('pDoorGlass', d, 3.4, 3.3, 0.18, 0.02);
         bx('pFrame', d, 5.2, 0.25, 2.2, 3.9);
-        if (label !== 'Hotel') shopfronts(d, f.len, add);
+        if (!label.startsWith('Hotel')) shopfronts(d, f.len, add);
       }
       break;
     }

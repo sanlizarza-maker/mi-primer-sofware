@@ -132,7 +132,7 @@
   .mapbtn { background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.6); border-radius: 10px; padding: 7px 14px; color: #fff; font: 800 14px Inter, sans-serif; cursor: pointer; user-select: none; }
   .mapbtn.x { background: #ffd34d; color: #111; border-color: #ffd34d; }
   .mapbtn { -webkit-text-stroke: 0 !important; text-shadow: none !important; }
-  body.touch #bigmapc { width: min(120vh, 88vw); height: auto; aspect-ratio: 3 / 2; }
+  body.touch #bigmapc { width: min(86vh, 88vw); height: auto; aspect-ratio: 2100 / 1860; }
   body.touch #bigmap { flex-direction: row; gap: 14px; }
   body.touch .mapbar { flex-direction: column; margin-top: 0; max-width: 24vw; font-size: 12px; }
   #arrow.gps div { color: #d65cff; }
@@ -151,7 +151,7 @@
   #pauseNet input { background: rgba(0,0,0,.4); border: 2px solid rgba(255,255,255,.4); color: #fff; border-radius: 8px; padding: 8px 10px; font: 700 14px Inter, sans-serif; }
   #pauseNet { margin-top: 14px; } .mpcode { font-size: 18px; } .mpcode b { color: #ffd34d; letter-spacing: 2px; } .mpnames { opacity: .8; margin: 4px 0 10px; }
   body.map-open #subtitle, body.map-open #big, body.map-open #hint, body.map-open #objective { opacity: 0 !important; }
-  #bigmapc { width: min(120vh, 94vw); height: auto; aspect-ratio: 3 / 2; border: 3px solid #000; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+  #bigmapc { width: min(88vh, 94vw); height: auto; aspect-ratio: 2100 / 1860; border: 3px solid #000; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
 
   /* Menús */
   .panel { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 30% 20%, rgba(255,140,60,.35), transparent 60%), linear-gradient(160deg, rgba(0,40,70,.88), rgba(0,0,0,.92)); z-index: 10; }
@@ -297,7 +297,7 @@
 <div id="voice"></div>
 <div id="phone" class="hidden"><div class="phScreen"><div class="phNotch"></div><div class="phTop"><span id="phTime">12:00</span><span>5G ▮▮▮ 🔋</span></div><div id="phBody"></div><div id="phClose" title="Cerrar (P)"></div></div></div>
 <div id="scope"></div><div id="lock"><span>FIJADO</span></div>
-<div id="bigmap" class="hidden outline"><canvas id="bigmapc" width="1200" height="800"></canvas><div class="mapbar"><span>Toca el mapa para marcar destino ★ · la ruta sale en el minimapa</span><div id="mapClear" class="mapbtn">Quitar destino</div><div id="mapClose" class="mapbtn x">Cerrar mapa (M)</div><span style="opacity:.75;font-weight:600">M misión · A armería · C casa · $⌂ casa en venta · ⌂ tu casa · ✈ hangar · S concesionario · T taller (tunear/reparar) · $ amarillo isla en venta · ⚓ marina · H hospital · $ robar · ✪ base militar</span></div></div>
+<div id="bigmap" class="hidden outline"><canvas id="bigmapc" width="1200" height="1063"></canvas><div class="mapbar"><span>Toca el mapa para marcar destino ★ · la ruta sale en el minimapa</span><div id="mapClear" class="mapbtn">Quitar destino</div><div id="mapClose" class="mapbtn x">Cerrar mapa (M)</div><span style="opacity:.75;font-weight:600">M misión · A armería · C casa · $⌂ casa en venta · ⌂ tu casa · ✈ hangar · S concesionario · T taller (tunear/reparar) · $ amarillo isla en venta · ⚓ marina · H hospital · $ robar · ✪ base militar</span></div></div>
 
 <div id="menu" class="panel">
   <div class="card">

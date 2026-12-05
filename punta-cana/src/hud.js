@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { G } from './state.js';
-import { ROADS, RH, GMIN, GMAX, RUNWAY, PIER, LOC, BEACH_X, ROB_SITES, ISLANDS } from './world.js';
+import { ROADS, RH, GMIN, GMAX, RUNWAY, PIER, LOC, BEACH_X, ROB_SITES, ISLANDS, GRIDS, MIAMI, MX, MZ, BRIDGE } from './world.js';
 import { colliders } from './collision.js';
 import { WEAPONS } from './weapons.js';
 import { iconSvg } from './wheel.js';
@@ -13,7 +13,7 @@ let mapCanvas = null, mm = null, el = {};
 let bigT = 0, subT = 0, subQueue = [], shownMoney = 0;
 const S = 1; // px por metro en el mapa estático
 const _lp = new THREE.Vector3();
-const OFF = 700, MAPW = 2100, MAPH = 1400; // el mapa llega hasta las islas (x = 1400)
+const OFF = 700, OZ = 1160, MAPW = 2100, MAPH = 1860; // el mapa llega hasta las islas (x = 1400) y Miami (z = -1130)
 
 function buildMap() {
   mapCanvas = document.createElement('canvas');
@@ -23,53 +23,66 @@ function buildMap() {
   c.fillStyle = '#2f9fb8'; c.fillRect(BEACH_X + 40 + OFF, 0, 120, MAPH);
   c.fillStyle = '#e2cf9c'; c.fillRect(BEACH_X + OFF, 0, 55, MAPH);
   for (const isl of ISLANDS) {
-    c.fillStyle = '#2f9fb8'; c.beginPath(); c.ellipse(isl.x + OFF, isl.z + OFF, isl.rx * 1.15, isl.rz * 1.15, 0, 0, 7); c.fill();
-    c.fillStyle = '#e2cf9c'; c.beginPath(); c.ellipse(isl.x + OFF, isl.z + OFF, isl.rx * 0.95, isl.rz * 0.95, 0, 0, 7); c.fill();
-    c.fillStyle = '#4f7d45'; c.beginPath(); c.ellipse(isl.x + OFF, isl.z + OFF, isl.rx * 0.8, isl.rz * 0.8, 0, 0, 7); c.fill();
-    c.fillStyle = '#8a6440'; c.fillRect(isl.dockX0 + OFF, isl.z - 2.2 + OFF, isl.dockX1 - isl.dockX0, 4.4);
-    if (isl.strip) { c.fillStyle = '#3a3d42'; c.fillRect(isl.strip.x0 + OFF, isl.strip.z0 + OFF, isl.strip.x1 - isl.strip.x0, isl.strip.z1 - isl.strip.z0); }
+    c.fillStyle = '#2f9fb8'; c.beginPath(); c.ellipse(isl.x + OFF, isl.z + OZ, isl.rx * 1.15, isl.rz * 1.15, 0, 0, 7); c.fill();
+    c.fillStyle = '#e2cf9c'; c.beginPath(); c.ellipse(isl.x + OFF, isl.z + OZ, isl.rx * 0.95, isl.rz * 0.95, 0, 0, 7); c.fill();
+    c.fillStyle = '#4f7d45'; c.beginPath(); c.ellipse(isl.x + OFF, isl.z + OZ, isl.rx * 0.8, isl.rz * 0.8, 0, 0, 7); c.fill();
+    c.fillStyle = '#8a6440'; c.fillRect(isl.dockX0 + OFF, isl.z - 2.2 + OZ, isl.dockX1 - isl.dockX0, 4.4);
+    if (isl.strip) { c.fillStyle = '#3a3d42'; c.fillRect(isl.strip.x0 + OFF, isl.strip.z0 + OZ, isl.strip.x1 - isl.strip.x0, isl.strip.z1 - isl.strip.z0); }
   }
-  c.fillStyle = '#3f6b39'; c.fillRect(-700 + OFF, -695 + OFF, BEACH_X + 700, 1390);
+  c.fillStyle = '#3f6b39'; c.fillRect(-700 + OFF, -695 + OZ, BEACH_X + 700, 1390);
   c.fillStyle = '#545a60';
   for (const r of ROADS) {
-    c.fillRect(r - RH + OFF, GMIN - RH + OFF, RH * 2, GMAX - GMIN + RH * 2);
-    c.fillRect(GMIN - RH + OFF, r - RH + OFF, GMAX - GMIN + RH * 2, RH * 2);
+    c.fillRect(r - RH + OFF, GMIN - RH + OZ, RH * 2, GMAX - GMIN + RH * 2);
+    c.fillRect(GMIN - RH + OFF, r - RH + OZ, GMAX - GMIN + RH * 2, RH * 2);
   }
-  c.fillRect(-250 - RH + OFF, -620 + OFF, RH * 2, 170);
-  c.fillStyle = '#3a3d42'; c.fillRect(RUNWAY.x0 + OFF, RUNWAY.z0 + OFF, RUNWAY.x1 - RUNWAY.x0, RUNWAY.z1 - RUNWAY.z0);
-  c.fillStyle = '#8a6440'; c.fillRect(PIER.x0 + OFF, PIER.z - PIER.hw + OFF, PIER.x1 - PIER.x0, PIER.hw * 2);
+  c.fillRect(-250 - RH + OFF, -620 + OZ, RH * 2, 170);
+  c.fillStyle = '#3a3d42'; c.fillRect(RUNWAY.x0 + OFF, RUNWAY.z0 + OZ, RUNWAY.x1 - RUNWAY.x0, RUNWAY.z1 - RUNWAY.z0);
+  c.fillStyle = '#8a6440'; c.fillRect(PIER.x0 + OFF, PIER.z - PIER.hw + OZ, PIER.x1 - PIER.x0, PIER.hw * 2);
+  // Miami, playa que la une y puente
+  c.fillStyle = '#e2cf9c'; c.fillRect(BEACH_X + OFF, MIAMI.z0 - 20 + OZ, 55, -695 - MIAMI.z0 + 20);
+  c.fillStyle = '#4c7a45'; c.fillRect(MIAMI.x0 + OFF, MIAMI.z0 + OZ, MIAMI.x1 - MIAMI.x0, MIAMI.z1 - MIAMI.z0);
+  c.fillStyle = '#545a60';
+  for (const x of MX) c.fillRect(x - RH + OFF, MZ[0] - RH + OZ, RH * 2, MZ[2] - MZ[0] + RH * 2);
+  for (const z of MZ) c.fillRect(MX[0] - RH + OFF, z - RH + OZ, MX[3] - MX[0] + RH * 2, RH * 2);
+  c.fillRect(BRIDGE.x - RH + OFF, -885 + OZ, RH * 2, 885 + GMIN);
+  c.fillStyle = '#f2f2f2'; c.fillRect(BRIDGE.x - 2 + OFF, BRIDGE.z0 + OZ, 4, BRIDGE.z1 - BRIDGE.z0);
+  c.fillStyle = '#fff'; c.font = 'bold 34px sans-serif'; c.textAlign = 'center'; c.fillText('MIAMI', -150 + OFF, -990 + OZ); c.font = 'bold 22px sans-serif'; c.fillText('PUNTA CANA', -150 + OFF, -730 + OZ);
   c.fillStyle = '#9aa1a8';
-  for (const b of colliders) if (b.t === 0 && b.h > 3) c.fillRect(b.x0 + OFF, b.z0 + OFF, b.x1 - b.x0, b.z1 - b.z0);
+  for (const b of colliders) if (b.t === 0 && b.h > 3) c.fillRect(b.x0 + OFF, b.z0 + OZ, b.x1 - b.x0, b.z1 - b.z0);
 }
 
-// ---------- GPS: ruta más corta por las calles (cuadrícula de 5x5 cruces) ----------
-const NR = ROADS.length;
+// ---------- GPS: ruta más corta por las calles (cada ciudad es una cuadrícula; entre ellas, por el puente) ----------
 let route = null, routeT = 0, routeKey = '';
-function project(p) {
-  // punto más cercano sobre alguna calle
+function project(g, p) {
+  // punto más cercano sobre alguna calle de la cuadrícula g
+  const NX = g.xs.length, NZ = g.zs.length;
   let best = null, bd = Infinity;
-  for (let i = 0; i < NR; i++) {
-    const zc = clamp(p.z, GMIN, GMAX), d1 = Math.hypot(p.x - ROADS[i], p.z - zc);
-    if (d1 < bd) { bd = d1; best = { x: ROADS[i], z: zc, vert: true, line: i, t: zc }; }
-    const xc = clamp(p.x, GMIN, GMAX), d2 = Math.hypot(p.x - xc, p.z - ROADS[i]);
-    if (d2 < bd) { bd = d2; best = { x: xc, z: ROADS[i], vert: false, line: i, t: xc }; }
+  for (let i = 0; i < NX; i++) {
+    const zc = clamp(p.z, g.z0, g.z1), d1 = Math.hypot(p.x - g.xs[i], p.z - zc);
+    if (d1 < bd) { bd = d1; best = { x: g.xs[i], z: zc, vert: true, line: i, t: zc }; }
+  }
+  for (let j = 0; j < NZ; j++) {
+    const xc = clamp(p.x, g.x0, g.x1), d2 = Math.hypot(p.x - xc, p.z - g.zs[j]);
+    if (d2 < bd) { bd = d2; best = { x: xc, z: g.zs[j], vert: false, line: j, t: xc }; }
   }
   // índices de los dos cruces del tramo
-  let k = 0; while (k < NR - 2 && best.t > ROADS[k + 1]) k++;
+  const L = best.vert ? g.zs : g.xs;
+  let k = 0; while (k < L.length - 2 && best.t > L[k + 1]) k++;
   best.seg = k;
-  best.ends = best.vert ? [best.line * NR + k, best.line * NR + k + 1] : [k * NR + best.line, (k + 1) * NR + best.line];
+  best.ends = best.vert ? [best.line * NZ + k, best.line * NZ + k + 1] : [k * NZ + best.line, (k + 1) * NZ + best.line];
   return best;
 }
-const nodeXY = (n) => ({ x: ROADS[Math.floor(n / NR)], z: ROADS[n % NR] });
-function computeRoute(from, to) {
-  const S = project(from), T = project(to);
-  const N = NR * NR, s = N, t = N + 1, pos = (n) => (n === s ? S : n === t ? T : nodeXY(n));
+function routeIn(g, from, to) {
+  const NX = g.xs.length, NZ = g.zs.length;
+  const nodeXY = (n) => ({ x: g.xs[Math.floor(n / NZ)], z: g.zs[n % NZ] });
+  const S = project(g, from), T = project(g, to);
+  const N = NX * NZ, s = N, t = N + 1, pos = (n) => (n === s ? S : n === t ? T : nodeXY(n));
   const adj = Array.from({ length: N + 2 }, () => []);
   const link = (a, b) => { const A = pos(a), B = pos(b), w = Math.abs(A.x - B.x) + Math.abs(A.z - B.z); adj[a].push([b, w]); adj[b].push([a, w]); };
-  for (let i = 0; i < NR; i++) for (let j = 0; j < NR; j++) {
-    const n = i * NR + j;
-    if (i < NR - 1) link(n, n + NR);
-    if (j < NR - 1) link(n, n + 1);
+  for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) {
+    const n = i * NZ + j;
+    if (i < NX - 1) link(n, n + NZ);
+    if (j < NZ - 1) link(n, n + 1);
   }
   for (const e of S.ends) link(s, e);
   for (const e of T.ends) link(t, e);
@@ -85,7 +98,18 @@ function computeRoute(from, to) {
   }
   const pts = [];
   for (let n = t; n >= 0; n = prev[n]) pts.push(pos(n));
-  pts.reverse();
+  return pts.reverse();
+}
+const cityOf = (p) => (p.z < -775 ? 1 : 0);
+function computeRoute(from, to) {
+  let pts;
+  const a = cityOf(from), b = cityOf(to);
+  if (a === b) pts = routeIn(GRIDS[a], from, to);
+  else {
+    // cruzar por el puente: calle x = 150 entre el último cruce de Punta Cana y el primero de Miami
+    const pc = { x: BRIDGE.x, z: GMIN }, mi = { x: BRIDGE.x, z: MZ[MZ.length - 1] };
+    pts = a === 0 ? routeIn(GRIDS[0], from, pc).concat(routeIn(GRIDS[1], mi, to)) : routeIn(GRIDS[1], from, mi).concat(routeIn(GRIDS[0], pc, to));
+  }
   const out = [{ x: from.x, z: from.z }];
   for (const p of pts.concat([{ x: to.x, z: to.z }])) { const l = out[out.length - 1]; if (Math.hypot(p.x - l.x, p.z - l.z) > 0.5) out.push({ x: p.x, z: p.z }); }
   // si estás más cerca en línea recta que por la calle (por ejemplo, ya en la misma cuadra), ruta directa
@@ -119,9 +143,9 @@ function strokeRoute(c, toXY, width) {
 function onMapTap(e) {
   e.preventDefault();
   const r = el.bigmapc.getBoundingClientRect();
-  const x = (e.clientX - r.left) / r.width * MAPW - OFF, z = (e.clientY - r.top) / r.height * MAPH - OFF;
+  const x = (e.clientX - r.left) / r.width * MAPW - OFF, z = (e.clientY - r.top) / r.height * MAPH - OZ;
   if (G.waypoint && Math.hypot(x - G.waypoint.x, z - G.waypoint.z) < 30) { G.waypoint = null; sfx('click', 0.6); }
-  else { G.waypoint = { x: clamp(x, -690, 1380), z: clamp(z, -690, 690) }; sfx('pickup', 0.5); }
+  else { G.waypoint = { x: clamp(x, -690, 1380), z: clamp(z, -1130, 690) }; sfx('pickup', 0.5); }
   routeT = 0;
   const tg = routeTarget(); route = tg ? computeRoute(G.player.getPos(), tg) : null; routeKey = '';
   drawBigMap();
@@ -293,7 +317,7 @@ function drawMinimap() {
   const zoom = v ? (v.isPlane ? 0.5 : 1.1 - Math.min(0.5, v.speed / 120)) : 2.2;
   const th = -Math.PI / 2 - Math.atan2(Math.cos(P.camYaw), Math.sin(P.camYaw));
   mm.translate(R, R); mm.rotate(th); mm.scale(zoom, zoom);
-  mm.drawImage(mapCanvas, -(pp.x + OFF), -(pp.z + OFF));
+  mm.drawImage(mapCanvas, -(pp.x + OFF), -(pp.z + OZ));
   mm.restore();
   const cs = Math.cos(th), sn = Math.sin(th);
   const toMini = (x, z) => { const dx = (x - pp.x) * zoom, dz = (z - pp.z) * zoom; return [R + dx * cs - dz * sn, R + dx * sn + dz * cs]; };
@@ -337,10 +361,10 @@ function drawBigMap() {
     { ...LOC.airport, c: '#ffffff', s: 9, label: '✈' }, { ...LOC.police, c: '#2a6bff', s: 8, label: 'P' },
     { ...LOC.casino, c: '#c77dff', s: 8, label: '$' }, { ...LOC.marina, c: '#3fa9ff', s: 8, label: '⚓' }, { ...LOC.dealer, c: '#ff8800', s: 8, label: 'S' },
   ]);
-  strokeRoute(c, (x, z) => [(x + OFF) * k, (z + OFF) * k], 7);
-  for (const b of items) drawBlip(c, (b.x + OFF) * k, (b.z + OFF) * k, { ...b, s: b.s * 1.1 });
+  strokeRoute(c, (x, z) => [(x + OFF) * k, (z + OZ) * k], 7);
+  for (const b of items) drawBlip(c, (b.x + OFF) * k, (b.z + OZ) * k, { ...b, s: b.s * 1.1 });
   const ph = P.vehicle ? P.vehicle.heading : P.heading;
-  c.save(); c.translate((pp.x + OFF) * k, (pp.z + OFF) * k); c.rotate(Math.atan2(Math.cos(ph), Math.sin(ph)) + Math.PI / 2);
+  c.save(); c.translate((pp.x + OFF) * k, (pp.z + OZ) * k); c.rotate(Math.atan2(Math.cos(ph), Math.sin(ph)) + Math.PI / 2);
   c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2;
   c.beginPath(); c.moveTo(0, -14); c.lineTo(10, 11); c.lineTo(0, 6); c.lineTo(-10, 11); c.closePath(); c.fill(); c.stroke();
   c.restore();

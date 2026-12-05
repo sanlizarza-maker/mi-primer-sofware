@@ -7,6 +7,7 @@ import { G } from './state.js';
 import { mulberry32, smoothstep, clamp } from './util.js';
 import { makeBoat, stdMat, setCarEnv, headMat, tailMat } from './models.js';
 import { foliageAssets, makeGrass, windU } from './foliage.js';
+import { buildMiami } from './miami.js';
 
 // ---------- Mapa ----------
 export const ROADS = [-450, -250, -50, 150, 350];
@@ -15,7 +16,49 @@ export const GMIN = -450, GMAX = 350;
 export const BEACH_X = 440, WATER_Y = -1.0;
 export const SIDEWALKS = ROADS.flatMap((r) => [r - 10.5, r + 10.5]).sort((a, b) => a - b);
 export const PIER = { x0: 452, x1: 600, z: 520, hw: 3.5 };
-export const BOUNDS = { minX: -690, maxX: 505, minZ: -690, maxZ: 690 };
+export const BOUNDS = { minX: -690, maxX: 505, minZ: -1125, maxZ: 690 };
+// ---------- Miami (ciudad pequeña al norte, unida por un puente atirantado) ----------
+export const MIAMI = { x0: -30, x1: 440, z0: -1130, z1: -850 };
+export const MX = [50, 150, 250, 350], MZ = [-1085, -985, -885];
+export const BRIDGE = { x: 150, z0: -856, z1: -692, hw: 10 };
+// cuadrículas de calles (tráfico, peatones, GPS, mecánico)
+export const GRIDS = [
+  { xs: ROADS, zs: ROADS, x0: GMIN, x1: GMAX, z0: GMIN, z1: GMAX },
+  { xs: MX, zs: MZ, x0: MX[0], x1: MX[MX.length - 1], z0: MZ[0], z1: MZ[MZ.length - 1], miami: true },
+];
+export function gridAt(x, z) {
+  let best = GRIDS[0], bd = Infinity;
+  for (const g of GRIDS) { const d = Math.hypot(Math.max(g.x0 - x, 0, x - g.x1), Math.max(g.z0 - z, 0, z - g.z1)); if (d < bd) { bd = d; best = g; } }
+  return best;
+}
+export const inMiami = (x, z) => z < -700;
+// altura del tablero del puente: sube suave hasta 8 m en el centro (pasan barcos por debajo)
+export function bridgeH(z) {
+  const t = (BRIDGE.z1 - z) / (BRIDGE.z1 - BRIDGE.z0);
+  if (t <= 0 || t >= 1) return 0;
+  return 8 * (0.5 - 0.5 * Math.cos(t * Math.PI * 2)) ** 0.85;
+}
+// zonas por las que se puede caminar o manejar (Punta Cana, muelle, puente, Miami y la playa que las une)
+const LAND = [
+  { x0: -690, x1: 505, z0: -690, z1: 690 },
+  { x0: 440, x1: 598, z0: 517, z1: 523 },
+  { x0: 141.5, x1: 158.5, z0: -860, z1: -686 },
+  { x0: -25, x1: 505, z0: -1125, z1: -855 },
+  { x0: 446, x1: 505, z0: -1125, z1: -686 },
+];
+// mete un punto dentro de la tierra; devuelve la normal del borde si lo tuvo que mover
+export function clampLand(p) {
+  let bd = Infinity, bx = p.x, bz = p.z;
+  for (const r of LAND) {
+    const cx = Math.min(Math.max(p.x, r.x0), r.x1), cz = Math.min(Math.max(p.z, r.z0), r.z1);
+    const d = (cx - p.x) ** 2 + (cz - p.z) ** 2;
+    if (d === 0) return null;
+    if (d < bd) { bd = d; bx = cx; bz = cz; }
+  }
+  const dx = bx - p.x, dz = bz - p.z, l = Math.hypot(dx, dz) || 1;
+  p.x = bx; p.z = bz;
+  return { nx: dx / l, nz: dz / l };
+}
 export const RUNWAY = { x0: -640, x1: -100, z0: -620, z1: -580 };
 export const LOC = {
   spawn: { x: 188, z: 96, h: -Math.PI / 2 },
@@ -86,7 +129,12 @@ export function onIslandDock(x, z) {
 }
 export function groundHeight(x, z) {
   if (x > PIER.x0 && x < PIER.x1 && Math.abs(z - PIER.z) < PIER.hw) return 0.8;
-  if (x <= BEACH_X) return 0;
+  if (x <= BEACH_X) {
+    if (z >= -697) return 0;
+    if (Math.abs(x - BRIDGE.x) < BRIDGE.hw + 0.6 && z > BRIDGE.z0 - 6 && z < BRIDGE.z1 + 6) return bridgeH(z);
+    if (x >= MIAMI.x0 && z >= MIAMI.z0 && z <= MIAMI.z1) return 0;
+    return -4;
+  }
   let h = -(x - BEACH_X) * (3 / 160);
   if (x > 650) {
     for (const isl of ISLANDS) {
@@ -110,6 +158,11 @@ export function isOnRoad(x, z, m = 0) {
     if (Math.abs(z - r) < h && x > GMIN - h && x < GMAX + h) return true;
   }
   if (Math.abs(x + 250) < h && z > -625 && z < GMIN) return true;
+  if (z < -600) {
+    if (Math.abs(x - 150) < h && z > -890 && z < GMIN) return true; // calle + puente a Miami
+    for (const r of MX) if (Math.abs(x - r) < h && z > MZ[0] - h && z < MZ[2] + h) return true;
+    for (const r of MZ) if (Math.abs(z - r) < h && x > MX[0] - h && x < MX[3] + h) return true;
+  }
   if (x > RUNWAY.x0 - m && x < RUNWAY.x1 + m && z > RUNWAY.z0 - m && z < RUNWAY.z1 + m) return true;
   return false;
 }
@@ -162,7 +215,15 @@ function facadeSet(kind) {
   hgt.fillStyle = '#8a8a8a'; hgt.fillRect(0, 0, S, S);
   const lit = (warm) => (R() < 0.38 ? (warm ? `rgb(255,${200 + R() * 40 | 0},${120 + R() * 60 | 0})` : `rgb(${200 + R() * 40 | 0},225,255)`) : '#000');
   const grain = (base, amp, n) => { speckle(col, S, S, base, amp, n); for (let i = 0; i < n / 3; i++) { const v = R(); hgt.fillStyle = `rgba(${v > 0.5 ? 255 : 0},${v > 0.5 ? 255 : 0},${v > 0.5 ? 255 : 0},0.08)`; hgt.fillRect(R() * S, R() * S, 2, 2); } };
-  if (kind === 'glass') {
+  if (kind === 'mglass') {
+    // vidrio de Miami: verde-azulado espejado con losas blancas de balcón cada piso
+    const g = col.createLinearGradient(0, 0, S, S); g.addColorStop(0, '#1f6f7a'); g.addColorStop(0.45, '#58a9b4'); g.addColorStop(1, '#16525e');
+    col.fillStyle = g; col.fillRect(0, 0, S, S);
+    rgh.fillStyle = RM(0.04, 0.9); rgh.fillRect(0, 0, S, S);
+  } else if (kind === 'deco') {
+    grain('#fbf8f2', 0.04, 7000);
+    rgh.fillStyle = RM(0.82, 0); rgh.fillRect(0, 0, S, S);
+  } else if (kind === 'glass') {
     const g = col.createLinearGradient(0, 0, S, S); g.addColorStop(0, '#1d3d5e'); g.addColorStop(0.5, '#3e6f96'); g.addColorStop(1, '#173250');
     col.fillStyle = g; col.fillRect(0, 0, S, S);
     rgh.fillStyle = RM(0.05, 0.85); rgh.fillRect(0, 0, S, S);
@@ -193,6 +254,42 @@ function facadeSet(kind) {
       col.fillRect(x + 6, y + 74, C - 12, 3); hgt.fillRect(x + 6, y + 74, C - 12, 3);
       for (let k = 0; k < 14; k++) { col.fillRect(x + 9 + k * 8, y + 74, 2, 26); hgt.fillRect(x + 9 + k * 8, y + 74, 2, 26); }
       col.fillStyle = 'rgba(0,0,0,0.18)'; col.fillRect(x + 6, y + 112, C - 12, 6); // sombra bajo la losa
+    } else if (kind === 'mglass') {
+      // franja blanca del forjado (sobresale) + paneles de vidrio de piso a techo con montantes finos
+      hgt.fillStyle = '#f4f4f4'; hgt.fillRect(x, y + C - 16, C, 16);
+      col.fillStyle = '#eef3f4'; col.fillRect(x, y + C - 16, C, 16);
+      col.fillStyle = 'rgba(0,0,0,0.22)'; col.fillRect(x, y + C - 22, C, 6);
+      rgh.fillStyle = RM(0.6, 0); rgh.fillRect(x, y + C - 16, C, 16);
+      for (const mx of [0, C / 3, (2 * C) / 3]) { hgt.fillStyle = '#c8c8c8'; hgt.fillRect(x + mx, y, 3, C - 16); col.fillStyle = '#7fa9b0'; col.fillRect(x + mx, y, 3, C - 16); rgh.fillStyle = RM(0.3, 0.9); rgh.fillRect(x + mx, y, 3, C - 16); }
+      col.fillStyle = `rgba(255,255,255,${0.03 + R() * 0.08})`; col.fillRect(x + 4, y, C / 3 - 6, C - 22);
+      // baranda de vidrio del balcón
+      col.fillStyle = 'rgba(200,235,240,0.35)'; col.fillRect(x, y + C - 40, C, 24);
+      em.fillStyle = lit(R() < 0.5); em.fillRect(x + 3, y + 2, C - 6, C - 44);
+    } else if (kind === 'deco') {
+      // Art Deco: franjas horizontales en relieve, ventanas con "cejas" (viseras) y ojos de buey
+      hgt.fillStyle = '#a8a8a8'; for (let k = 0; k < 3; k++) hgt.fillRect(x, y + 8 + k * 6, C, 2);
+      col.fillStyle = 'rgba(0,0,0,0.06)'; for (let k = 0; k < 3; k++) col.fillRect(x, y + 8 + k * 6, C, 2);
+      const round = b % 4 === 3;
+      if (round) {
+        hgt.fillStyle = '#d8d8d8'; hgt.beginPath(); hgt.arc(x + C / 2, y + 66, 30, 0, 7); hgt.fill();
+        hgt.fillStyle = '#2a2a2a'; hgt.beginPath(); hgt.arc(x + C / 2, y + 66, 24, 0, 7); hgt.fill();
+        col.fillStyle = '#ffffff'; col.beginPath(); col.arc(x + C / 2, y + 66, 30, 0, 7); col.fill();
+        col.fillStyle = '#2e5f74'; col.beginPath(); col.arc(x + C / 2, y + 66, 24, 0, 7); col.fill();
+        rgh.fillStyle = RM(0.06, 0.4); rgh.beginPath(); rgh.arc(x + C / 2, y + 66, 24, 0, 7); rgh.fill();
+        em.fillStyle = lit(true); em.beginPath(); em.arc(x + C / 2, y + 66, 24, 0, 7); em.fill();
+      } else {
+        const wx = x + 18, wy = y + 40, ww = 92, wh = 62;
+        hgt.fillStyle = '#2a2a2a'; hgt.fillRect(wx, wy, ww, wh);
+        const g = col.createLinearGradient(wx, wy, wx, wy + wh); g.addColorStop(0, '#20414f'); g.addColorStop(1, '#6fa0b3');
+        col.fillStyle = g; col.fillRect(wx, wy, ww, wh);
+        col.fillStyle = '#ffffff'; for (const k of [1, 2]) col.fillRect(wx + (ww / 3) * k - 1.5, wy, 3, wh);
+        rgh.fillStyle = RM(0.06, 0.4); rgh.fillRect(wx, wy, ww, wh);
+        em.fillStyle = lit(true); em.fillRect(wx, wy, ww, wh);
+        // visera (ceja) encima de la ventana
+        hgt.fillStyle = '#ffffff'; hgt.fillRect(wx - 10, wy - 12, ww + 20, 9);
+        col.fillStyle = '#ffffff'; col.fillRect(wx - 10, wy - 12, ww + 20, 9);
+        col.fillStyle = 'rgba(0,0,0,0.28)'; col.fillRect(wx - 6, wy - 3, ww + 12, 9);
+      }
     } else if (kind === 'glass') {
       // muro cortina: paneles de vidrio con montantes de aluminio salientes
       hgt.fillStyle = '#e8e8e8'; hgt.fillRect(x, y, C, 6); hgt.fillRect(x, y, 6, C);
@@ -300,7 +397,14 @@ function makeTextures() {
     c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 2;
     for (let i = 0; i < 12; i++) { c.beginPath(); c.arc(R() * w, R() * h, 6 + R() * 12, 0, Math.PI * 1.2); c.stroke(); }
   });
-  T.F = { hotel: facadeSet('hotel'), glass: facadeSet('glass'), house: facadeSet('house') };
+  T.F = { hotel: facadeSet('hotel'), glass: facadeSet('glass'), house: facadeSet('house'), mglass: facadeSet('mglass'), deco: facadeSet('deco') };
+  // adoquines de colores para las plazas y paseos de Miami
+  T.pavers = canvasTex(256, 256, (c, w, h) => {
+    const cols = ['#e9dcc6', '#d8c3a5', '#f1e7d6', '#cdb293'];
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 16; j++) { c.fillStyle = cols[(i * 7 + j * 3 + ((R() * 4) | 0)) % 4]; c.fillRect(((j % 2) * 16 + i * 32) % w, j * 16, 31, 15); }
+    c.strokeStyle = 'rgba(80,60,40,.25)'; c.lineWidth = 1; for (let j = 0; j <= 16; j++) { c.beginPath(); c.moveTo(0, j * 16); c.lineTo(w, j * 16); c.stroke(); }
+    speckle(c, w, h, 'rgba(0,0,0,0)', 0.1, 1500);
+  });
   T.nAsphalt = groundNormal('asphalt'); T.nSidewalk = groundNormal('sidewalk'); T.nGrass = groundNormal('grass');
 }
 
@@ -345,7 +449,21 @@ function makeMaterials() {
   MATS.awning = new THREE.MeshStandardMaterial({ color: 0x1d6f6a, roughness: 0.8, side: THREE.DoubleSide });
   MATS.lobby = new THREE.MeshStandardMaterial({ color: 0x5d7684, roughness: 0.06, metalness: 0.55, emissive: 0xffd9a0, emissiveIntensity: 0, envMapIntensity: 1.6 });
   nightMats.push(MATS.lobby);
+  // Miami
+  MATS.mglass = wall(T.F.mglass, { envMapIntensity: 1.9 });
+  MATS.mglass2 = wall(T.F.mglass, { envMapIntensity: 1.9, color: new THREE.Color(0xa9c4e6) });
+  MATS.mglass3 = wall(T.F.mglass, { envMapIntensity: 1.9, color: new THREE.Color(0xd9ecd8) });
+  ['#ffc2d4', '#a8eadb', '#d7c4f5', '#ffd6a8', '#9fd8f0', '#fff0a0'].forEach((c, i) => { MATS['deco' + i] = wall(T.F.deco, { color: new THREE.Color(c) }); });
+  MATS.white = new THREE.MeshStandardMaterial({ color: 0xf6f6f2, roughness: 0.55 });
+  MATS.pavers = ground(T.pavers, T.nSidewalk, { roughness: 0.8 });
+  MATS.cable = new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.35, metalness: 0.6 });
+  // neón: brilla poco de día y mucho de noche (el bloom lo hace resplandecer)
+  for (const [k, c] of [['neonP', 0xff2fa8], ['neonC', 0x22e6ff], ['neonY', 0xffd23a], ['neonV', 0x9b5cff], ['led', 0xdff6ff]]) {
+    MATS[k] = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.4 });
+    neonMats.push(MATS[k]);
+  }
 }
+export const neonMats = [];
 
 // ---------- Acumuladores de geometría ----------
 function accGet(acc, key) { return acc[key] || (acc[key] = { pos: [], nor: [], uv: [] }); }
@@ -413,6 +531,11 @@ function addPalm(x, z, s = 1) {
   palms.push({ x, z, s: s * rr(0.8, 1.25), r: R() * 6.28 });
   addCircle(x, z, 0.45, 8);
 }
+const extraTls = { z: [], x: [] }, extraBenches = [], extraBins = [];
+function bldReg(acc, key, x, z, w, d, h, label, roofKey = 'roof') {
+  regB = true; building(acc, key, x, z, w, d, h, roofKey); regB = false;
+  if (label) BLDGS[BLDGS.length - 1].label = label;
+}
 function building(acc, key, x, z, w, d, h, roofKey = 'roof') {
   if (regB) BLDGS.push({ x, z, w, d, h, key });
   boxGeo(acc, key, roofKey, x, z, w, d, h);
@@ -422,7 +545,7 @@ function building(acc, key, x, z, w, d, h, roofKey = 'roof') {
     boxGeo(acc, 'trim', 'roof', x, z, w + 0.7, d + 0.7, 0.6, h - 0.15, 4, 4);
     boxGeo(acc, 'roof', 'roof', x, z, w - 0.6, d - 0.6, 0.9, h, 8, 8); // pretil
     boxGeo(acc, 'trim', 'trim', x, z, w + 0.25, d + 0.25, 0.9, 0, 4, 4);
-    if (h > 14 && key !== 'glass') for (let y = 11.2; y < h - 4; y += 11.2) boxGeo(acc, 'trim', 'trim', x, z, w + 0.35, d + 0.35, 0.3, y, 4, 4);
+    if (h > 14 && !key.includes('glass')) for (let y = 11.2; y < h - 4; y += 11.2) boxGeo(acc, 'trim', 'trim', x, z, w + 0.35, d + 0.35, 0.3, y, 4, 4);
   }
   if (h > 12 && R() < 0.75) boxGeo(acc, 'roof', 'roof', x + rr(-w / 5, w / 5), z + rr(-d / 5, d / 5), rr(3, 7), rr(3, 7), rr(2, 3.5), h);
   buildingDetails(acc, key, x, z, w, d, h);
@@ -449,7 +572,7 @@ function buildingDetails(acc, key, x, z, w, d, h) {
     }
   }
   // vestíbulo de vidrio oscuro y marquesina en torres y hoteles grandes
-  if ((key === 'glass' || key === 'hotel') && h > 18) {
+  if ((key.includes('glass') || key === 'hotel') && h > 18) {
     boxGeo(acc, 'lobby', 'lobby', x, z, w + 0.12, d + 0.12, 3.6, 0.9, 4, 4);
     const front = w >= d;
     boxGeo(acc, 'trim', 'trim', front ? x : x - w / 2 - 1.4, front ? z - d / 2 - 1.4 : z, front ? Math.min(w * 0.5, 14) : 2.8, front ? 2.8 : Math.min(d * 0.5, 14), 0.3, 4.6, 4, 4);
@@ -838,7 +961,8 @@ export function buildWorld() {
   sandG.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   sandG.computeVertexNormals();
   T.sand.repeat.set(200 / 8, 1600 / 8);
-  const sand = new THREE.Mesh(sandG, new THREE.MeshStandardMaterial({ map: T.sand, vertexColors: true, roughness: 1 }));
+  const sandMat = new THREE.MeshStandardMaterial({ map: T.sand, vertexColors: true, roughness: 1 });
+  const sand = new THREE.Mesh(sandG, sandMat);
   sand.receiveShadow = true; scene.add(sand); G.buildingMeshes.push(sand);
 
   const flatAcc = {};
@@ -856,6 +980,7 @@ export function buildWorld() {
   for (const r of ROADS) { roadZ(r, GMIN - RH, GMAX + RH); roadX(r, GMIN - RH, GMAX + RH); }
   roadZ(-250, -620, GMIN - RH);
   roadZ(-450, GMAX + RH, 640); // calle hacia la base militar
+  roadZ(150, -692, GMIN - RH); // calle hacia el puente de Miami
   for (const x of ROADS) for (const z of ROADS) {
     quad(accGet(flatAcc, 'inter'), [x - RH, 0.08, z + RH], [x + RH, 0.08, z + RH], [x + RH, 0.08, z - RH], [x - RH, 0.08, z - RH], [0, 1, 0], 0, 0, 1, 1);
   }
@@ -920,12 +1045,18 @@ export function buildWorld() {
     { x: 512, z: -205, h: Math.PI / 2, spec: 'jetski' }, { x: 514, z: 262, h: Math.PI / 2, spec: 'jetski' }, { x: 516, z: -430, h: Math.PI / 2, spec: 'lancha' },
   );
 
+  // Miami: sus propias mallas (se descartan cuando no se ven)
+  const macc = {}, mflat = {};
+  buildMiami({ acc: macc, flatAcc: mflat, flat, boxGeo, building: bldReg, addPalm, cylinder, appendGeo, accGet, quad, quadUV, pool, parkingLot, R, rr, rpick,
+    lamps, umbrellas, noTree, parkingSpots, landTop: landMatTop, rock, sandMat, T, MATS, tls: extraTls, benches: extraBenches, bins: extraBins });
+  flush(mflat, { shadow: false, hit: true });
+  flush(macc, { shadow: true, hit: true });
   flush(flatAcc, { shadow: false, hit: true });
   flush(acc, { shadow: true, hit: true });
   G.buildPockets && G.buildPockets();
   // hierba 3D (no en calidad Baja)
   if (G.quality !== 'baja') {
-    const isGrass = (x, z) => x > -690 && x < 432 && Math.abs(z) < 688 && !isOnRoad(x, z, 5.8)
+    const isGrass = (x, z) => ((x > -690 && x < 432 && Math.abs(z) < 688) || (x > MIAMI.x0 + 2 && x < 432 && z > MIAMI.z0 + 2 && z < MIAMI.z1 - 2)) && !isOnRoad(x, z, 5.8)
       && (lawns.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) || !paved.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3])) && !pointInside(x, z, 0.5);
     grass = makeGrass(isGrass, G.quality);
     G.scene.add(grass.group);
@@ -971,6 +1102,7 @@ export function buildWorld() {
     }
   }
   buildIslands();
+  tls.z.push(...extraTls.z); tls.x.push(...extraTls.x); benches.push(...extraBenches); bins.push(...extraBins);
   buildStreetProps(tls, benches, bins);
   buildPalms(); buildUmbrellas(); buildLamps(); buildGreenery();
   buildWater();
@@ -1052,7 +1184,7 @@ function buildLamps() {
   lampMats.push(lampMat);
   const im = new THREE.InstancedMesh(geo, [stdMat(0x555b61, { metalness: 0.6, roughness: 0.4 }), lampMat], lamps.length);
   const m = new THREE.Matrix4();
-  lamps.forEach((l, i) => { m.makeTranslation(l.x, 0, l.z); im.setMatrixAt(i, m); });
+  lamps.forEach((l, i) => { m.makeTranslation(l.x, l.y || 0, l.z); im.setMatrixAt(i, m); });
   im.computeBoundingSphere(); G.scene.add(im);
   // charcos de luz en el piso debajo de cada poste (se ven de noche)
   const glow = canvasTex(128, 128, (c2, w, h) => {
@@ -1064,7 +1196,7 @@ function buildLamps() {
   lampPoolMats.push(poolMat);
   const pg = new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2);
   const pools = new THREE.InstancedMesh(pg, poolMat, lamps.length);
-  lamps.forEach((l, i) => { m.makeTranslation(l.x, 0.14, l.z); pools.setMatrixAt(i, m); });
+  lamps.forEach((l, i) => { m.makeTranslation(l.x, (l.y || 0) + 0.14, l.z); pools.setMatrixAt(i, m); });
   pools.renderOrder = 2; pools.computeBoundingSphere(); G.scene.add(pools);
 }
 
@@ -1128,11 +1260,12 @@ function buildWater() {
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 q = vWPos.xz - vec2(-130.0, 0.0);
         vec2 dd = max(abs(q) - vec2(570.0, 695.0), 0.0);
-        float dist = length(dd);
+        vec2 qm = vWPos.xz - vec2(205.0, -990.0);
+        float dist = min(length(dd), length(max(abs(qm) - vec2(235.0, 140.0), 0.0)));
         vec3 shallow = vec3(0.02, 0.72, 0.70); vec3 mid = vec3(0.0, 0.42, 0.66); vec3 deep = vec3(0.01, 0.17, 0.38);
         vec3 wc = mix(shallow, mid, smoothstep(55.0, 160.0, dist));
         wc = mix(wc, deep, smoothstep(160.0, 600.0, dist));
-        float foam = smoothstep(0.82, 1.0, sin(vWPos.x*0.5 + vWPos.z*0.05 + uTime*1.8)*0.5+0.5) * (1.0 - smoothstep(52.0, 64.0, dist)) * step(40.0, dist);
+        float foam = smoothstep(0.82, 1.0, sin(vWPos.x*0.5 + vWPos.z*0.05 + uTime*1.8)*0.5+0.5) * (1.0 - smoothstep(52.0, 64.0, dist)) * step(40.0, dist) * step(430.0, vWPos.x);
         diffuseColor.rgb = wc + foam * 0.45;
         diffuseColor.a = mix(0.82, 0.98, smoothstep(50.0, 200.0, dist));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -1234,6 +1367,7 @@ export function createEnvironment(renderer) {
     for (const m of nightMats) m.emissiveIntensity = G.night * 1.1;
     MATS.lobby.emissiveIntensity = 0.18 + G.night * 0.4;
     for (const m of lampMats) m.emissiveIntensity = G.night * 3;
+    for (const m of neonMats) m.emissiveIntensity = 0.55 + G.night * 2.6;
     for (const m of lampPoolMats) m.opacity = clamp((G.night - 0.3) * 1.4, 0, 0.55);
     headMat.emissiveIntensity = 0.6 + G.night * 2.4;
     tailMat.emissiveIntensity = 0.8 + G.night * 1.2;

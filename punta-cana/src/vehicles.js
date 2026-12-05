@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { G } from './state.js';
 import { makeCarModel, makePlaneModel, makeBoatModel, CAR_SPECS, burntMat, headMat, tailMat, brakeMat, driverGeo, crackedGlassMat } from './models.js';
-import { groundHeight, BOUNDS, PIER, WATER_Y, waterUniforms, ISLANDS, islandNorm } from './world.js';
+import { groundHeight, BOUNDS, clampLand, PIER, WATER_Y, waterUniforms, ISLANDS, islandNorm } from './world.js';
 import { resolveCircle, pointInside } from './collision.js';
 import { pushOutDoors } from './interiors.js';
 import { clamp, wrapAngle, lerp } from './util.js';
@@ -225,12 +225,18 @@ export class Vehicle {
     }
     // límites del mapa
     const onP = this.pos.x > PIER.x0 && Math.abs(this.pos.z - PIER.z) < PIER.hw;
-    const B = this.isBoat ? { minX: SHORE_X, maxX: 1500, minZ: -1500, maxZ: 1500 } : BOUNDS;
-    const maxX = this.isBoat ? B.maxX : onP ? PIER.x1 - 3 : BOUNDS.maxX;
-    if (this.pos.x > maxX) { this.pos.x = maxX; nx -= 1; hit = true; }
-    if (this.pos.x < B.minX) { this.pos.x = B.minX; nx += 1; hit = true; }
-    if (this.pos.z > B.maxZ) { this.pos.z = B.maxZ; nz -= 1; hit = true; }
-    if (this.pos.z < B.minZ) { this.pos.z = B.minZ; nz += 1; hit = true; }
+    if (this.isBoat) {
+      const B = { minX: SHORE_X, maxX: 1500, minZ: -1500, maxZ: 1500 };
+      if (this.pos.x > B.maxX) { this.pos.x = B.maxX; nx -= 1; hit = true; }
+      if (this.pos.x < B.minX) { this.pos.x = B.minX; nx += 1; hit = true; }
+      if (this.pos.z > B.maxZ) { this.pos.z = B.maxZ; nz -= 1; hit = true; }
+      if (this.pos.z < B.minZ) { this.pos.z = B.minZ; nz += 1; hit = true; }
+    } else if (onP) {
+      if (this.pos.x > PIER.x1 - 3) { this.pos.x = PIER.x1 - 3; nx -= 1; hit = true; }
+    } else {
+      const n = clampLand(this.pos);
+      if (n) { nx += n.nx; nz += n.nz; hit = true; }
+    }
     if (hit) {
       const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
       const vn = this.vel.x * nx + this.vel.z * nz;

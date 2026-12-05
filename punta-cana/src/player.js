@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { G } from './state.js';
 import { keys, mouse, wasPressed, axes } from './input.js';
 import { makeHuman, animateHuman, makeGunModels } from './models.js';
-import { groundHeight, floorY, BOUNDS, PIER, onPier, LOC, islandAt, islandNorm, ISLANDS, onIslandDock } from './world.js';
+import { groundHeight, floorY, BOUNDS, clampLand, PIER, onPier, LOC, islandAt, islandNorm, ISLANDS, onIslandDock } from './world.js';
 import { resolveCircle, pointInside } from './collision.js';
 import { clamp, wrapAngle, lerp } from './util.js';
 import { WEAPONS, fireWeapon, fighterGuns } from './weapons.js';
@@ -233,7 +233,7 @@ export class Player {
       this.root.rotation.z = 0;
       if (F.downT > 1.8) { this.fly = null; this.root.rotation.set(0, this.heading, 0); this.root.rotation.order = 'XYZ'; this.onGround = true; }
     }
-    this.pos.x = clamp(this.pos.x, BOUNDS.minX, 1500); this.pos.z = clamp(this.pos.z, BOUNDS.minZ, BOUNDS.maxZ);
+    if (this.pos.x < 650) clampLand(this.pos); else { this.pos.x = Math.min(this.pos.x, 1500); this.pos.z = clamp(this.pos.z, -1500, 1500); }
     this.root.position.set(this.pos.x, this.pos.y + (F.down ? 0.12 : 0.5), this.pos.z);
     this.root.rotation.y = this.heading;
     if (this.dead) { this.fly = null; this.root.rotation.order = 'XYZ'; }
@@ -340,8 +340,7 @@ export class Player {
       if (d > lim && !toDock) { this.pos.x = isl.x + (this.pos.x - isl.x) * lim / d; this.pos.z = isl.z + (this.pos.z - isl.z) * lim / d; }
     } else {
       this.lastIsland = null;
-      this.pos.x = clamp(this.pos.x, BOUNDS.minX, pierOk ? PIER.x1 - 2 : BOUNDS.maxX);
-      this.pos.z = clamp(this.pos.z, BOUNDS.minZ, BOUNDS.maxZ);
+      clampLand(this.pos);
     }
     // animación
     this.root.position.set(this.pos.x, this.pos.y + 0.03, this.pos.z);

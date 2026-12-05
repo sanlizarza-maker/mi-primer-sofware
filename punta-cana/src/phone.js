@@ -7,7 +7,7 @@ import { Vehicle } from './vehicles.js';
 import { CAR_SPECS } from './models.js';
 import { WEAPONS } from './weapons.js';
 import { setWanted } from './combat.js';
-import { ROADS, GMIN, GMAX, groundHeight, LOC, ISLANDS, HOUSES } from './world.js';
+import { ROADS, GMIN, GMAX, GRIDS, groundHeight, LOC, ISLANDS, HOUSES } from './world.js';
 import { PROPS } from './property.js';
 import { resolveCircle } from './collision.js';
 import { fmtMoney } from './util.js';
@@ -20,11 +20,15 @@ let screen = 'home';
 // punto en el carril derecho de la calle más cercana (para que el mecánico te deje el carro)
 function nearRoadPoint(x, z) {
   let best = null, bd = Infinity;
-  for (const r of ROADS) {
-    const t1 = Math.max(GMIN, Math.min(GMAX, z)), d1 = Math.abs(x - r) + Math.abs(z - t1) * 0.2;
-    if (d1 < bd) { bd = d1; best = { x: r + 4, z: t1 + 14, h: 0 }; }
-    const t2 = Math.max(GMIN, Math.min(GMAX, x)), d2 = Math.abs(z - r) + Math.abs(x - t2) * 0.2;
-    if (d2 < bd) { bd = d2; best = { x: t2 + 14, z: r - 4, h: Math.PI / 2 }; }
+  for (const g of GRIDS) {
+    for (const r of g.xs) {
+      const t1 = Math.max(g.z0, Math.min(g.z1, z)), d1 = Math.abs(x - r) + Math.abs(z - t1) * 0.2;
+      if (d1 < bd) { bd = d1; best = { x: r + 4, z: Math.min(t1 + 14, g.z1 - 14), h: 0 }; }
+    }
+    for (const r of g.zs) {
+      const t2 = Math.max(g.x0, Math.min(g.x1, x)), d2 = Math.abs(z - r) + Math.abs(x - t2) * 0.2;
+      if (d2 < bd) { bd = d2; best = { x: Math.min(t2 + 14, g.x1 - 14), z: r - 4, h: Math.PI / 2 }; }
+    }
   }
   if (!best || bd > 260) return null;
   for (const v of G.vehicles) if (Math.hypot(v.pos.x - best.x, v.pos.z - best.z) < 6) { best.z += 9 * Math.cos(best.h); best.x += 9 * Math.sin(best.h); }
@@ -34,6 +38,7 @@ function nearRoadPoint(x, z) {
 const TAXI = [
   ['Casa segura', 194, 100], ['Centro (banco)', -30, 30], ['Aeropuerto', -380, -470], ['Marina y playa', 420, 520],
   ['Concesionario', 112, -90], ['Hospital', -68, -100], ['Casino', 360, -196], ['Torre Caribe 360', 4, -232],
+  ['Miami · Ocean Drive', 354, -940], ['Miami · Brickell', 150, -1030],
 ];
 
 function teleport(x, z, label) {

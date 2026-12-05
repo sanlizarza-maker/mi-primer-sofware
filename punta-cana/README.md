@@ -85,6 +85,13 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
 - Peatones que esquivan carros y huyen de los tiros (algunos están armados y responden), tráfico con IA.
 - Policía más difícil: 5 estrellas, cortan el paso y hacen maniobra PIT, te buscan donde te vieron por última vez, barricadas (3+ estrellas), helicóptero que dispara (4+ estrellas, se puede derribar), patrullas SWAT y lanchas policiales en el mar.
 - 12 misiones de historia (incluye el golpe al banco, la cacería de El Pinto y sobrevivir a 5 estrellas), dinero, guardado automático en el navegador.
+- **Miami (nuevo):** al norte, cruzando la bahía por un **puente atirantado blanco** (sale de la calle de x = 150, pasa a 8 m sobre el agua, con pilón en Y de 78 m, cables y luces de neón). Es una ciudad pequeña de 12 cruces:
+  - **Brickell:** rascacielos de vidrio verde-azulado con losas blancas de balcón en cada piso y coronas de luz; la **Torre Brisa** (190 m, escalonada, con aguja) y dos torres redondas frente a la bahía.
+  - **Ocean Drive:** 7 hoteles Art Deco color pastel (viseras sobre las ventanas, ojos de buey, esquinas redondeadas, aleta central y letreros verticales de neón que brillan de noche), parque de palmas y la playa con casetas de salvavidas de colores, sombrillas, moto acuática y lancha.
+  - Malecón con palmas y bancos, estacionamiento con superdeportivos y el letrero «Welcome to Miami».
+  - **Se puede entrar a sus 28 edificios** (torres, hoteles y edificios de apartamentos, con F).
+  - Tiene peatones, tráfico y semáforos propios. El mapa, el minimapa y el GPS llegan hasta Miami; la ruta cruza por el puente. El taxi del teléfono va a Ocean Drive y a Brickell.
+  - La playa de Punta Cana sigue por la costa hasta Miami Beach, así que también se puede llegar caminando por la arena.
 
 ## Controles
 - **A pie:** WASD, Shift correr (en el celular, botón CORRER), Espacio saltar, click izq. disparar, click der. apuntar, **mantén Tab = rueda de armas** (mueve el ratón hacia el arma y suelta; el juego va en cámara lenta), 1-9 / rueda del ratón / Q-E cambiar rápido, R recargar, F subir/bajar, G robar (en una marca verde).
