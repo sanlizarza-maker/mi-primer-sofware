@@ -459,7 +459,26 @@ function makeMaterials() {
   MATS.solar = new THREE.MeshStandardMaterial({ color: 0x14243d, roughness: 0.15, metalness: 0.6 });
   MATS.railGlass = new THREE.MeshStandardMaterial({ color: 0x9cc6dc, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.45, depthWrite: false });
   MATS.awning = new THREE.MeshStandardMaterial({ color: 0x1d6f6a, roughness: 0.8, side: THREE.DoubleSide });
-  MATS.lobby = new THREE.MeshStandardMaterial({ color: 0x5d7684, roughness: 0.06, metalness: 0.55, emissive: 0xffd9a0, emissiveIntensity: 0, envMapIntensity: 1.6 });
+  // vestíbulo: vidrio de piso a techo con montantes y el interior iluminado detrás (recepción, lámparas, plantas, gente)
+  const lobbyTex = canvasTex(256, 256, (c, w, h) => {
+    c.fillStyle = '#22272c'; c.fillRect(0, 0, w, h); // franja de remate (arriba del vidrio, por la repetición)
+    const gh = 198;
+    const g = c.createLinearGradient(0, 0, 0, gh); g.addColorStop(0, '#d9c7a4'); g.addColorStop(0.55, '#b39a74'); g.addColorStop(1, '#6d5a44');
+    c.fillStyle = g; c.fillRect(0, 0, w, gh);
+    c.fillStyle = '#e9e2d4'; c.fillRect(0, 0, w, 22); // cielo raso
+    for (let i = 0; i < 6; i++) { const gr = c.createRadialGradient(22 + i * 43, 24, 0, 22 + i * 43, 24, 26); gr.addColorStop(0, 'rgba(255,250,225,1)'); gr.addColorStop(1, 'rgba(255,240,200,0)'); c.fillStyle = gr; c.fillRect(i * 43 - 6, 0, 56, 60); }
+    c.fillStyle = '#8f7a5e'; c.fillRect(0, 150, w, 48); // piso
+    c.fillStyle = 'rgba(255,255,255,.18)'; for (let i = 0; i < 6; i++) c.fillRect(22 + i * 43 - 8, 152, 16, 40); // reflejo de lámparas en el piso
+    c.fillStyle = '#3b2f25'; c.fillRect(150, 118, 70, 34); c.fillStyle = '#c9b48a'; c.fillRect(146, 114, 78, 6); // recepción
+    for (const px of [30, 236]) { c.fillStyle = '#4a3a2c'; c.fillRect(px - 8, 134, 16, 18); c.fillStyle = '#2f6b3a'; c.beginPath(); c.ellipse(px, 118, 15, 22, 0, 0, 7); c.fill(); } // plantas
+    const person = (x, sc, col) => { c.fillStyle = col; c.fillRect(x - 5 * sc, 112, 10 * sc, 26 * sc); c.fillStyle = '#2a2a33'; c.fillRect(x - 4 * sc, 112 + 26 * sc, 8 * sc, 14 * sc); c.fillStyle = '#7a5a40'; c.beginPath(); c.arc(x, 105, 5 * sc, 0, 7); c.fill(); };
+    person(80, 1, '#2d4d7a'); person(110, 0.9, '#9a3030'); person(186, 0.85, '#222');
+    const r = c.createLinearGradient(0, 0, w, gh); r.addColorStop(0, 'rgba(70,110,140,.35)'); r.addColorStop(0.5, 'rgba(120,160,190,.12)'); r.addColorStop(1, 'rgba(50,80,110,.4)');
+    c.fillStyle = r; c.fillRect(0, 0, w, gh); // tinte del vidrio
+    c.fillStyle = 'rgba(255,255,255,.12)'; c.beginPath(); c.moveTo(40, 0); c.lineTo(90, 0); c.lineTo(30, gh); c.lineTo(-20, gh); c.fill();
+    c.fillStyle = '#1c2024'; c.fillRect(0, 0, 6, gh); c.fillRect(125, 0, 6, gh); c.fillRect(0, 40, w, 4); c.fillRect(0, gh - 4, w, 4); // montantes
+  });
+  MATS.lobby = new THREE.MeshStandardMaterial({ map: lobbyTex, emissiveMap: lobbyTex, roughness: 0.1, metalness: 0.25, emissive: 0xffffff, emissiveIntensity: 0, envMapIntensity: 1.1 });
   nightMats.push(MATS.lobby);
   // Miami
   MATS.mglass = wall(T.F.mglass, { envMapIntensity: 1.9 });
@@ -1264,7 +1283,7 @@ function buildStreetProps(tls, benches, bins) {
 export function updateTrafficLights() {
   for (const axis of ['z', 'x']) {
     const st = lightState(axis);
-    for (const k of ['r', 'y', 'g']) if (tlMats[axis + k]) tlMats[axis + k].emissiveIntensity = st === k ? 3.2 : 0.06;
+    for (const k of ['r', 'y', 'g']) if (tlMats[axis + k]) tlMats[axis + k].emissiveIntensity = st === k ? 2.2 : 0.06;
   }
 }
 
@@ -1423,7 +1442,7 @@ export function createEnvironment(renderer) {
     scene.fog.color.copy(tmpC);
     scene.environmentIntensity = 0.15 + day * 0.2;
     for (const m of nightMats) m.emissiveIntensity = G.night * 1.1;
-    MATS.lobby.emissiveIntensity = 0.18 + G.night * 0.4;
+    MATS.lobby.emissiveIntensity = 0.22 + G.night * 0.75;
     for (const m of lampMats) m.emissiveIntensity = G.night * 3;
     for (const m of neonMats) m.emissiveIntensity = 0.55 + G.night * 2.6;
     for (const m of lampPoolMats) m.opacity = clamp((G.night - 0.3) * 1.6, 0, 0.75);

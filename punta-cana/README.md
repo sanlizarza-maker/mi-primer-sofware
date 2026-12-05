@@ -112,6 +112,7 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
 
 - **Tablets (calidad Media):** ahora también tienen resplandor (bloom) barato a baja resolución, así que las farolas, el neón, las ventanas y los faros brillan; sombras más nítidas (mapa 2048 con bordes suaves).
 - **Noche:** cielo azul marino en vez de negro, resplandor naranja de la ciudad en el horizonte, luna con halo, halos alrededor de cada farola y charcos de luz más grandes en el piso.
+- Planta baja de las torres: vestíbulo de vidrio con el interior iluminado (recepción, lámparas, plantas y gente) en vez de pared lisa; semáforos con brillo más moderado.
 - Personas con los brazos un poco separados del cuerpo (postura más natural).
 
 ## Controles
