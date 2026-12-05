@@ -135,6 +135,15 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
   - Arena más dorada con ondas y huellas.
   - Las sombras ya no salen negras (sobre todo al atardecer).
   - Personas con brazos y piernas más gruesos y naturales.
+- **Todo el mapa estilo Nueva York (ronda 4):**
+  - La ciudad principal ahora es la **Gran Manzana Sur**:
+    - rascacielos Art Deco escalonados con agujas y pirámides de cobre, y torres de vidrio con coronas de luz;
+    - filas de edificios de ladrillo con escaleras de incendio y tanques de agua en las azoteas;
+    - hoteles de piedra frente a la playa y un malecón de madera con faroles;
+    - árboles de hoja ancha en vez de palmas, aceras amplias, más taxis amarillos y un aeropuerto con terminal de vidrio y techo de acero.
+  - Miami sigue igual (con sus palmas y su estilo Art Deco de colores), unida por el puente.
+  - Las misiones, tiendas, bancos, hospital y lugares importantes están donde siempre.
+  - **Peatones con ropa de ciudad:** chaqueta abierta con solapas, traje con corbata, sudadera con capucha, vestido, abrigo largo, manga larga, mochilas, bolsos y gorros de lana.
 - **Carros:** guardabarros abultados alrededor de las ruedas, tomas de aire laterales en los superdeportivos y toma en el capó de los muscle.
 
 ## Controles

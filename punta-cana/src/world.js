@@ -8,7 +8,7 @@ import { mulberry32, smoothstep, clamp } from './util.js';
 import { makeBoat, stdMat, setCarEnv, headMat, tailMat, strobeMat, navRedMat, navGreenMat } from './models.js';
 import { foliageAssets, makeGrass, windU } from './foliage.js';
 import { buildMiami } from './miami.js';
-import { buildNY } from './ny.js';
+import { buildNY, nyKit } from './ny.js';
 
 // ---------- Mapa ----------
 export const ROADS = [-450, -250, -50, 150, 350];
@@ -692,7 +692,9 @@ function flush(acc, opts = { shadow: true, hit: true }, parent = null) {
 // ---------- Colocación de objetos ----------
 const palms = [], umbrellas = [], lamps = [];
 export const BEACH_UMBRELLAS = umbrellas;
+let cityTrees = false; // en la ciudad estilo Nueva York van árboles de hoja ancha en vez de palmas
 function addPalm(x, z, s = 1) {
+  if (cityTrees) { extraTrees.push({ x, z, s: s * rr(0.85, 1.3), r: R() * 6.28 }); addCircle(x, z, 0.4, 6); return; }
   palms.push({ x, z, s: s * rr(0.8, 1.25), r: R() * 6.28 });
   addCircle(x, z, 0.45, 8);
 }
@@ -1051,67 +1053,71 @@ function towerTop(acc, key, x, z, w, d, h) {
     if (tw > 16 && td > 16 && R() < 0.5) { cylinder(acc, 'darkMetal', x, top + 0.9, z, 6, 0.3); cylinder(acc, 'neonY', x, top + 1.15, z, 0.6, 0.06); }
   }
 }
+// Manzanas estilo Nueva York: rascacielos Art Deco y de vidrio en el centro, filas de ladrillo con tanques de agua
+// en los barrios, hoteles de piedra junto al malecón de la playa, algún parque y estacionamientos
+let KIT = null;
 function genLot(acc, lx0, lx1, lz0, lz1, theme) {
+  if (!KIT) KIT = nyKit({ acc, boxGeo, building: bldReg, cylinder, appendGeo, R, rr, rpick });
   const m = 7;
   const x0 = lx0 + m, x1 = lx1 - m, z0 = lz0 + m, z1 = lz1 - m;
   const W = x1 - x0, D = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   if (W < 12 || D < 12) return;
   const r = R();
+  const along = W >= D;
   let type;
-  if (theme === 'downtown') type = r < 0.86 ? 'tower' : r < 0.94 ? 'plaza' : 'parking';
-  else if (theme === 'resort') type = r < 0.8 ? 'hotel' : 'park';
-  else type = r < 0.42 ? 'houses' : r < 0.5 ? 'park' : r < 0.6 ? 'parking' : 'midrise';
-
-  if (type === 'tower' && W >= 74 && R() < 0.55) {
-    // dos torres en el mismo lote: el centro se ve más lleno
-    for (const sg of [-1, 1]) {
-      const w = rr(20, 30), d = rr(22, Math.min(40, D - 8)), h = rr(35, 105);
-      const x = cx + sg * (W / 4), z = cz + rr(-(D - d) / 2 + 2, (D - d) / 2 - 2);
-      const key = towerKey();
-      building(acc, key, x, z, w, d, h);
-      towerTop(acc, key, x, z, w, d, h);
-    }
-  } else if (type === 'tower') {
-    const w = rr(22, Math.min(42, W)), d = rr(22, Math.min(42, D)), h = rr(40, 115);
-    const x = cx + rr(-(W - w) / 2, (W - w) / 2), z = cz + rr(-(D - d) / 2, (D - d) / 2);
-    const key = towerKey();
-    building(acc, key, x, z, w, d, h);
-    towerTop(acc, key, x, z, w, d, h);
-    if (W - w > 10) addPalm(x0 + 3, z0 + 3);
-  } else if (type === 'hotel') {
-    const w = rr(22, Math.min(36, W)), d = rr(34, Math.min(70, D)), h = rr(15, 34);
-    const x = x0 + w / 2 + 1, z = cz + rr(-(D - d) / 2, (D - d) / 2);
-    building(acc, rpick(['hotel', 'hotel', 'house6', 'house1']), x, z, w, d, h);
-    const px0 = x + w / 2 + 4;
-    if (x1 - px0 > 12) pool(acc, px0, cz - 10, Math.min(x1 - 2, px0 + 14), cz + 10);
-    for (let i = 0; i < 4; i++) addPalm(rr(x0, x1), R() < 0.5 ? z0 + 1 : z1 - 1);
+  if (theme === 'downtown') type = r < 0.38 ? 'glass' : r < 0.7 ? 'deco' : r < 0.9 ? 'mixed' : r < 0.96 ? 'plaza' : 'parking';
+  else if (theme === 'resort') type = r < 0.75 ? 'boardwalk' : 'park';
+  else type = r < 0.55 ? 'rows' : r < 0.72 ? 'midrise' : r < 0.84 ? 'park' : r < 0.92 ? 'parking' : 'deco';
+  const lawnUnder = () => { flat(acc, 'lawn', x0 - 1, z0 - 1, x1 + 1, z1 + 1, 0.1, 8); };
+  // rellena con filas de ladrillo los lados que quedan libres alrededor de una torre (sin plazas vacías enormes)
+  const fillSides = (tw, td) => {
+    const gx = (W - tw) / 2 - 3, gz = (D - td) / 2 - 3;
+    if (gx >= 12) { KIT.brickRow(x0, x0 + Math.min(gx, 20), z0, z1, false); KIT.brickRow(x1 - Math.min(gx, 20), x1, z0, z1, false); }
+    else if (gz >= 12) { KIT.brickRow(x0, x1, z0, z0 + Math.min(gz, 20), true); KIT.brickRow(x0, x1, z1 - Math.min(gz, 20), z1, true); }
+  };
+  if (type === 'glass') {
+    if (W >= 60 && R() < 0.6) for (const sg of [-1, 1]) KIT.glassTower(cx + sg * W / 4, cz + rr(-4, 4), Math.min(W * 0.4, 28), Math.min(D - 6, rr(24, 34)), rr(70, 140), 'Torre de oficinas');
+    else { const tw = Math.min(W - 6, rr(26, 40)), td = Math.min(D - 6, rr(26, 40)); KIT.glassTower(cx, cz, tw, td, rr(90, 165), 'Torre de oficinas'); fillSides(tw, td); }
+  } else if (type === 'deco') {
+    const crown = rpick(['spire', 'pyramid', 'pyramid', 'antenna']);
+    const tw = Math.min(W - 4, rr(32, 44)), td = Math.min(D - 4, rr(30, 40));
+    KIT.decoTower(cx, cz, tw, td, theme === 'downtown' ? rr(95, 150) : rr(60, 90), 'Torre de oficinas', crown);
+    fillSides(tw, td);
+  } else if (type === 'mixed') {
+    KIT.decoTower(along ? x0 + W * 0.28 : cx, along ? cz : z0 + D * 0.28, along ? W * 0.5 : Math.min(W, 36), along ? Math.min(D, 36) : D * 0.5, rr(80, 120), 'Torre de oficinas', R() < 0.5 ? 'pyramid' : 'spire');
+    if (along) KIT.brickRow(x0 + W * 0.58, x1, z0, z1, false); else KIT.brickRow(x0, x1, z0 + D * 0.58, z1, true);
+  } else if (type === 'rows') {
+    // dos filas de edificios de ladrillo pegados con patio interior arbolado
+    const dep = Math.min(22, (along ? D : W) * 0.36);
+    if (along) { KIT.brickRow(x0, x1, z0, z0 + dep, true); KIT.brickRow(x0, x1, z1 - dep, z1, true); }
+    else { KIT.brickRow(x0, x0 + dep, z0, z1, false); KIT.brickRow(x1 - dep, x1, z0, z1, false); }
+    if (along) flat(acc, 'lawn', x0 + 2, z0 + dep + 2, x1 - 2, z1 - dep - 2, 0.1, 8); else flat(acc, 'lawn', x0 + dep + 2, z0 + 2, x1 - dep - 2, z1 - 2, 0.1, 8);
+    for (let i = 0; i < 3; i++) addPalm(along ? rr(x0 + 4, x1 - 4) : cx, along ? cz : rr(z0 + 4, z1 - 4));
   } else if (type === 'midrise') {
-    const w = rr(18, Math.min(36, W)), d = rr(18, Math.min(36, D)), h = rr(10, 22);
-    building(acc, rpick(['hotel', 'house0', 'house1', 'house3', 'deco1', 'deco3', 'deco4']), cx, cz, w, d, h);
-    addPalm(x0 + 2, z0 + 2); addPalm(x1 - 2, z1 - 2);
-  } else if (type === 'houses') {
-    const sx = W / 2, sz = D / 2;
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
-      const ccx = x0 + sx * (i + 0.5), ccz = z0 + sz * (j + 0.5);
-      const w = rr(10, Math.min(17, sx - 6)), d = rr(10, Math.min(17, sz - 6)), h = R() < 0.6 ? 4 : 7.5;
-      const x = ccx + rr(-2, 2), z = ccz + rr(-2, 2);
-      const key = 'house' + Math.floor(R() * 7);
-      if (R() < 0.55) {
-        boxGeo(acc, key, 'roof', x, z, w, d, h);
-        addBox(x - w / 2, z - d / 2, x + w / 2, z + d / 2, h);
-        BLDGS.push({ x, z, w, d, h, key });
-        pyramid(acc, 'tile', x, z, w, d, h, rr(2, 3.5));
-      } else building(acc, key, x, z, w, d, h);
-      addPalm(ccx + (sx / 2 - 2) * (R() < 0.5 ? 1 : -1), ccz + (sz / 2 - 2) * (R() < 0.5 ? 1 : -1));
-    }
+    const key = rpick(['lime', 'lime2', 'brick1', 'brick2']);
+    const w = Math.min(W - 4, rr(30, 50)), d = Math.min(D - 4, rr(26, 40)), h = rr(28, 55);
+    bldReg(acc, key, cx, cz, w, d, h, 'Edificio de apartamentos');
+    boxGeo(acc, 'stone', 'stone', cx, cz, w + 1.0, d + 1.0, 0.9, h - 0.3, 4, 4);
+    KIT.waterTank(cx + rr(-w / 4, w / 4), h + 0.9, cz + rr(-d / 4, d / 4), rr(1.5, 2));
+    if (R() < 0.5) towerTop(acc, key, cx, cz, w * 0.8, d * 0.8, h);
+  } else if (type === 'boardwalk') {
+    // hoteles de piedra y ladrillo frente al malecón
+    const w = Math.min(W - 4, rr(24, 34)), d = Math.min(D - 6, rr(40, 70)), h = rr(24, 48);
+    const x = x0 + w / 2 + 1, key = rpick(['lime', 'lime2', 'brick0', 'brick1']);
+    bldReg(acc, key, x, cz, w, d, h, 'Hotel');
+    boxGeo(acc, 'stone', 'stone', x, cz, w + 1, d + 1, 0.9, h - 0.3, 4, 4);
+    if (R() < 0.6) KIT.waterTank(x, h + 0.9, cz + rr(-d / 4, d / 4), 1.8);
+    else boxGeo(acc, 'neonC', 'neonC', x, cz, w + 0.3, d + 0.3, 0.25, h + 0.6, 2, 2);
+    lawnUnder();
   } else if (type === 'park' || type === 'plaza') {
-    if (type === 'plaza') { flat(acc, 'sidewalk', x0, z0, x1, z1, 0.1, 4); noTree.push([x0, z0, x1, z1]); }
+    if (type === 'plaza') { flat(acc, 'pavers', x0, z0, x1, z1, 0.1, 6); noTree.push([x0, z0, x1, z1]); boxGeo(acc, 'stone', 'pool', cx, cz, 10, 10, 0.8); addBox(cx - 5, cz - 5, cx + 5, cz + 5, 0.8); }
+    else lawnUnder();
     const n = 6 + Math.floor(R() * 8);
     for (let i = 0; i < n; i++) addPalm(rr(x0, x1), rr(z0, z1));
-    if (type === 'plaza') { boxGeo(acc, 'roof', 'pool', cx, cz, 8, 8, 0.8); addBox(cx - 4, cz - 4, cx + 4, cz + 4, 0.8); }
   } else if (type === 'parking') {
-    parkingLot(acc, x0, z0, x1, z1, ['sedan', 'sedan', 'taxi', 'tacona', 'sedan', 'rango', 'mustango', 'ferrino', 'aston', 'porsa', 'lambora', 'tacona', 'veloce', 'volta', 'mclara', 'moto', 'volta']);
+    parkingLot(acc, x0, z0, x1, z1, ['sedan', 'taxi', 'taxi', 'tacona', 'sedan', 'rango', 'mustango', 'ferrino', 'aston', 'porsa', 'lambora', 'claseg', 'veloce', 'volta', 'mclara', 'moto', 'taxi']);
   }
+  regB = true;
 }
 
 // ---------- Construcción del mundo ----------
@@ -1189,6 +1195,7 @@ export function buildWorld() {
   const ZB = [-690, -450, -250, -50, 150, 350, 690];
   const isR = (v) => ROADS.includes(v);
   const acc = {};
+  cityTrees = true;
   for (let i = 0; i < XB.length - 1; i++) for (let j = 0; j < ZB.length - 1; j++) {
     const xa = XB[i], xb = XB[i + 1], za = ZB[j], zb = ZB[j + 1];
     const x0 = xa + (isR(xa) ? RH : 0), x1 = xb - (isR(xb) ? RH : 0);
@@ -1196,7 +1203,6 @@ export function buildWorld() {
     if (j === 0 && xb <= -50) continue; // aeropuerto
     if (i === 0 && j === ZB.length - 2) { G.buildBase && G.buildBase(); continue; } // base militar (base.js)
     flat(flatAcc, 'sidewalk', x0, z0, x1, z1, 0.06, 4);
-    flat(flatAcc, 'lawn', x0 + 5, z0 + 5, x1 - 5, z1 - 5, 0.09, 8);
     const theme = x0 >= 358 ? 'resort' : (xa >= -250 && xb <= 150 && za >= -250 && zb <= 150) ? 'downtown' : 'res';
     const nx = Math.max(1, Math.round((x1 - x0) / 90)), nz = Math.max(1, Math.round((z1 - z0) / 90));
     const lw = (x1 - x0) / nx, lz = (z1 - z0) / nz;
@@ -1208,14 +1214,15 @@ export function buildWorld() {
     }
   }
 
-  // aeropuerto: terminal con techos de cana, hangar, torre
+  cityTrees = false;
+  // aeropuerto: terminal de vidrio con techo de acero ondulado, hangar, torre
   for (let k = 0; k < 4; k++) {
     const x = -440 + k * 40;
-    boxGeo(acc, 'glass', 'roof', x, -515, 40, 40, 9);
-    pyramid(acc, 'thatch', x, -515, 40, 42, 9, 13);
+    boxGeo(acc, 'nyglass', 'roof', x, -515, 40, 40, 11);
+    appendGeo(acc, 'steel', new THREE.CylinderGeometry(21, 21, 42, 20, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).scale(1, 0.25, 1), new THREE.Matrix4().makeTranslation(x, 11, -515));
   }
   addBox(-460, -535, -300, -495, 22);
-  sign('AEROPUERTO INTERNACIONAL PUNTA CANA', -380, 7, -494.6, 40, 3.5, 0, '#5a3d1e', '#fff3d6');
+  sign('AEROPUERTO INTERNACIONAL DEL SUR', -380, 8, -494.6, 40, 3.5, 0, '#0b2a5b', '#ffffff');
   // aviones estacionados en la plataforma
   parkingSpots.push({ x: -395, z: -560, h: Math.PI / 2, spec: 'airliner', island: true }, { x: -300, z: -560, h: -Math.PI / 2, spec: 'airliner', island: true }, { x: -520, z: -560, h: Math.PI / 2, spec: 'twin', island: true });
   building(acc, 'roof', -570, -515, 44, 36, 14);
@@ -1280,11 +1287,11 @@ export function buildWorld() {
     if (nearCross) continue;
     lampAt(r - 9.3, t); lampAt(r + 9.3, t); lampAt(t, r - 9.3); lampAt(t, r + 9.3);
   }
-  // palmas en la playa
-  for (let z = -690; z < 690; z += rr(6, 14)) {
-    const x = rr(443, 470);
-    if (Math.abs(z - PIER.z) < 8) continue;
-    addPalm(x, z, 1.1);
+  // malecón de madera a lo largo de la playa (estilo paseo marítimo de Nueva York) con faroles y bancos
+  {
+    const bw = accGet(flatAcc, 'wood');
+    quad(bw, [436, 0.09, 688], [446, 0.09, 688], [446, 0.09, -688], [436, 0.09, -688], [0, 1, 0], 0, 0, 2, 280);
+    for (let z = -680; z < 680; z += 30) { if (Math.abs(z - PIER.z) < 12) continue; lamps.push({ x: 445.4, z }); addCircle(445.4, z, 0.25, 6); }
   }
   // semáforos en cada cruce y bancos/zafacones en las aceras
   const tls = { z: [], x: [] };
@@ -1357,7 +1364,7 @@ function buildGreenery() {
   for (let i = 0; i < XB.length - 1; i++) for (let j = 0; j < ZB.length - 1; j++) {
     const x0 = XB[i] + 14, x1 = XB[i + 1] - 14, z0 = ZB[j] + 14, z1 = ZB[j + 1] - 14;
     // árboles: más en las zonas residenciales
-    const n = Math.round((x1 - x0) * (z1 - z0) / 520);
+    const n = Math.round((x1 - x0) * (z1 - z0) / 1100);
     for (let k = 0; k < n; k++) {
       const x = rr(x0, x1), z = rr(z0, z1);
       if (skip(x, z) || !free(x, z, 3.2)) continue;
@@ -1365,8 +1372,8 @@ function buildGreenery() {
       addCircle(x, z, 0.4, 6);
     }
     // arbustos en el borde de los jardines (junto a la acera)
-    for (let t = x0; t < x1; t += rr(3, 7)) for (const z of [z0 - 4.5, z1 + 4.5]) if (!skip(t, z) && free(t, z, 1.2) && R() < 0.55) bushes.push({ x: t, z, s: rr(0.6, 1.2), f: R() < 0.35 });
-    for (let t = z0; t < z1; t += rr(3, 7)) for (const x of [x0 - 4.5, x1 + 4.5]) if (!skip(x, t) && free(x, t, 1.2) && R() < 0.55) bushes.push({ x, z: t, s: rr(0.6, 1.2), f: R() < 0.35 });
+    for (let t = x0; t < x1; t += rr(3, 7)) for (const z of [z0 - 4.5, z1 + 4.5]) if (!skip(t, z) && free(t, z, 1.2) && R() < 0.22) bushes.push({ x: t, z, s: rr(0.6, 1.2), f: R() < 0.35 });
+    for (let t = z0; t < z1; t += rr(3, 7)) for (const x of [x0 - 4.5, x1 + 4.5]) if (!skip(x, t) && free(x, t, 1.2) && R() < 0.22) bushes.push({ x, z: t, s: rr(0.6, 1.2), f: R() < 0.35 });
   }
   for (const t of extraTrees) trees.push(t);
   // árboles con hojas de verdad (tarjetas con textura) y flamboyanes con flores rojas

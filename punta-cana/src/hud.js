@@ -59,7 +59,7 @@ function buildMap() {
   for (const r of [NY_RUNWAY, MIA_RUNWAY]) c.fillRect(r.x0 + OFF, r.z0 + OZ, r.x1 - r.x0, r.z1 - r.z0);
   c.fillStyle = '#fff'; c.font = 'bold 30px sans-serif'; c.textAlign = 'center'; c.fillText('GRAN MANZANA', -330 + OFF, -760 + OZ);
   c.font = 'bold 16px sans-serif'; c.fillText('✈ AEROPUERTO', -560 + OFF, -1200 + OZ); c.fillText('✈ AEROPUERTO MIAMI', 215 + OFF, -1278 + OZ); c.fillText('✈ AEROPUERTO', -380 + OFF, -640 + OZ);
-  c.fillStyle = '#fff'; c.font = 'bold 34px sans-serif'; c.textAlign = 'center'; c.fillText('MIAMI', 215 + OFF, -835 + OZ); c.font = 'bold 22px sans-serif'; c.fillText('PUNTA CANA', -150 + OFF, -700 + OZ);
+  c.fillStyle = '#fff'; c.font = 'bold 34px sans-serif'; c.textAlign = 'center'; c.fillText('MIAMI', 215 + OFF, -835 + OZ); c.font = 'bold 22px sans-serif'; c.fillText('GRAN MANZANA SUR', -150 + OFF, -700 + OZ);
   c.fillStyle = '#9aa1a8';
   for (const b of colliders) if (b.t === 0 && b.h > 3) c.fillRect(b.x0 + OFF, b.z0 + OZ, b.x1 - b.x0, b.z1 - b.z0);
 }

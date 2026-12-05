@@ -123,6 +123,75 @@ function airport(K, o) {
   for (let a = a0 + 60; a < a1 - 40; a += 60) { const [x, z] = P(a, apron1 - sd * 3); lamps.push({ x, z }); addCircle(x, z, 0.3, 6); }
 }
 
+// piezas de edificios estilo Nueva York (las usa la Gran Manzana y también la ciudad principal)
+export function nyKit(K) {
+  const { acc, boxGeo, building, cylinder, appendGeo, R, rr, rpick } = K;
+  const M4 = () => new THREE.Matrix4();
+  const bricks = ['brick0', 'brick1', 'brick2'];
+  // tanque de agua de madera sobre patas (típico en las azoteas)
+  const waterTank = (x, y, z, r = 1.6) => {
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) cylinder(acc, 'darkMetal', x + dx * r * 0.6, y, z + dz * r * 0.6, 0.1, 2.2);
+    cylinder(acc, 'waterTank', x, y + 2.2, z, r, 3.2);
+    appendGeo(acc, 'darkMetal', new THREE.ConeGeometry(r * 1.06, 1.3, 14), M4().makeTranslation(x, y + 6.05, z));
+    for (const hy of [2.9, 3.9, 4.9]) cylinder(acc, 'darkMetal', x, y + hy, z, r + 0.03, 0.07);
+  };
+  // fila de edificios de ladrillo de 5-7 pisos (con cornisa, escaleras de incendios en la textura y tanques de agua)
+  const brickRow = (x0, x1, z0, z1, alongX) => {
+    const L = alongX ? x1 - x0 : z1 - z0, D = alongX ? z1 - z0 : x1 - x0;
+    let t = 0;
+    while (t < L - 6) {
+      const w = Math.min(L - t, rr(10, 16)), h = rr(16, 26), key = rpick(bricks);
+      const cx = alongX ? x0 + t + w / 2 : (x0 + x1) / 2, cz = alongX ? (z0 + z1) / 2 : z0 + t + w / 2;
+      const bw = alongX ? w - 0.3 : D, bd = alongX ? D : w - 0.3;
+      building(acc, key, cx, cz, bw, bd, h, 'Edificio de apartamentos');
+      boxGeo(acc, 'stone', 'stone', cx, cz, bw + 1.0, bd + 1.0, 0.9, h - 0.3, 4, 4); // cornisa
+      if (R() < 0.6) waterTank(cx + rr(-bw / 4, bw / 4), h + 0.9, cz + rr(-bd / 4, bd / 4), rr(1.3, 1.8));
+      t += w;
+    }
+  };
+  // rascacielos Art Deco escalonado con corona y aguja
+  const decoTower = (x, z, w, d, h, label, crown = 'spire') => {
+    const key = R() < 0.6 ? 'lime' : 'lime2';
+    building(acc, key, x, z, w, d, h * 0.42, label);
+    const steps = [[0.82, 0.42, 0.66], [0.64, 0.66, 0.84], [0.46, 0.84, 1]];
+    for (const [f, ya, yb] of steps) {
+      boxGeo(acc, key, 'roof', x, z, w * f, d * f, h * (yb - ya), h * ya + 0.9);
+      boxGeo(acc, 'stone', 'stone', x, z, w * f + 0.8, d * f + 0.8, 0.7, h * yb + 0.6, 4, 4);
+      addBox(x - w * f / 2, z - d * f / 2, x + w * f / 2, z + d * f / 2, h * yb);
+    }
+    const top = h + 1.5, cw = w * 0.46;
+    if (crown === 'spire') {
+      // corona de acero con escalones de arcos iluminados y aguja
+      for (let k = 0; k < 5; k++) {
+        const f = 1 - k * 0.17;
+        boxGeo(acc, 'steel', 'steel', x, z, cw * f, d * 0.46 * f, 3.2, top + k * 3.2, 4, 4);
+        boxGeo(acc, 'neonY', 'neonY', x, z, cw * f + 0.15, d * 0.46 * f + 0.15, 0.22, top + k * 3.2 + 2.9, 2, 2);
+      }
+      appendGeo(acc, 'steel', new THREE.ConeGeometry(0.9, 26, 8), M4().makeTranslation(x, top + 16 + 13, z));
+      boxGeo(acc, 'neonR', 'neonR', x, z, 0.5, 0.5, 0.5, top + 16 + 26, 2, 2);
+    } else if (crown === 'antenna') {
+      boxGeo(acc, key, 'roof', x, z, cw * 0.6, d * 0.28, 10, top, 32, 28);
+      boxGeo(acc, 'led', 'led', x, z, cw * 0.6 + 0.2, d * 0.28 + 0.2, 0.3, top + 9.6, 2, 2);
+      cylinder(acc, 'steel', x, top + 10, z, 1.4, 12); cylinder(acc, 'steel', x, top + 22, z, 0.35, 30);
+      boxGeo(acc, 'neonR', 'neonR', x, z, 0.6, 0.6, 0.6, top + 52, 2, 2);
+      // reflectores de colores en la corona (de noche)
+      boxGeo(acc, 'neonC', 'neonC', x, z, cw * 0.6 + 0.3, d * 0.28 + 0.3, 0.25, top + 4, 2, 2);
+    } else {
+      // pirámide de cobre verde
+      appendGeo(acc, 'copper', new THREE.ConeGeometry(cw * 0.75, 14, 4).rotateY(Math.PI / 4), M4().makeTranslation(x, top + 7, z));
+      boxGeo(acc, 'neonY', 'neonY', x, z, cw + 0.2, d * 0.46 + 0.2, 0.25, top - 0.2, 2, 2);
+    }
+  };
+  // torre de vidrio moderna (a veces con la parte de arriba biselada)
+  const glassTower = (x, z, w, d, h, label) => {
+    building(acc, 'nyglass', x, z, w, d, h, label);
+    boxGeo(acc, 'led', 'led', x, z, w + 0.4, d + 0.4, 0.3, h - 1.2, 2, 2);
+    if (R() < 0.5) { boxGeo(acc, 'nyglass', 'roof', x, z, w * 0.7, d * 0.7, 10, h + 0.9, 32, 28); boxGeo(acc, 'led', 'led', x, z, w * 0.7 + 0.3, d * 0.7 + 0.3, 0.3, h + 10.5, 2, 2); }
+    else cylinder(acc, 'steel', x, h + 0.9, z, 0.3, 14);
+  };
+  return { waterTank, brickRow, decoTower, glassTower };
+}
+
 export function buildNY(K) {
   const { acc, flatAcc, flat, boxGeo, building, cylinder, appendGeo, accGet, quad, quadUV, R, rr, rpick, lamps, noTree, parkingSpots, T, MATS } = K;
   const scene = K.group || G.scene;
@@ -228,67 +297,7 @@ export function buildNY(K) {
   const XB = [NX[0], ...NX.slice(1), NY.x1], ZB = [NY.z0, ...NZ, NY.z1];
   const isRx = (v) => NX.includes(v), isRz = (v) => NZ.includes(v);
   const bricks = ['brick0', 'brick1', 'brick2'];
-  // tanque de agua de madera sobre patas (típico en las azoteas)
-  const waterTank = (x, y, z, r = 1.6) => {
-    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) cylinder(acc, 'darkMetal', x + dx * r * 0.6, y, z + dz * r * 0.6, 0.1, 2.2);
-    cylinder(acc, 'waterTank', x, y + 2.2, z, r, 3.2);
-    appendGeo(acc, 'darkMetal', new THREE.ConeGeometry(r * 1.06, 1.3, 14), M4().makeTranslation(x, y + 6.05, z));
-    for (const hy of [2.9, 3.9, 4.9]) cylinder(acc, 'darkMetal', x, y + hy, z, r + 0.03, 0.07);
-  };
-  // fila de edificios de ladrillo de 5-7 pisos (con cornisa, escaleras de incendios en la textura y tanques de agua)
-  const brickRow = (x0, x1, z0, z1, alongX) => {
-    const L = alongX ? x1 - x0 : z1 - z0, D = alongX ? z1 - z0 : x1 - x0;
-    let t = 0;
-    while (t < L - 6) {
-      const w = Math.min(L - t, rr(10, 16)), h = rr(16, 26), key = rpick(bricks);
-      const cx = alongX ? x0 + t + w / 2 : (x0 + x1) / 2, cz = alongX ? (z0 + z1) / 2 : z0 + t + w / 2;
-      const bw = alongX ? w - 0.3 : D, bd = alongX ? D : w - 0.3;
-      building(acc, key, cx, cz, bw, bd, h, 'Edificio de apartamentos');
-      boxGeo(acc, 'stone', 'stone', cx, cz, bw + 1.0, bd + 1.0, 0.9, h - 0.3, 4, 4); // cornisa
-      if (R() < 0.6) waterTank(cx + rr(-bw / 4, bw / 4), h + 0.9, cz + rr(-bd / 4, bd / 4), rr(1.3, 1.8));
-      t += w;
-    }
-  };
-  // rascacielos Art Deco escalonado con corona y aguja
-  const decoTower = (x, z, w, d, h, label, crown = 'spire') => {
-    const key = R() < 0.6 ? 'lime' : 'lime2';
-    building(acc, key, x, z, w, d, h * 0.42, label);
-    const steps = [[0.82, 0.42, 0.66], [0.64, 0.66, 0.84], [0.46, 0.84, 1]];
-    for (const [f, ya, yb] of steps) {
-      boxGeo(acc, key, 'roof', x, z, w * f, d * f, h * (yb - ya), h * ya + 0.9);
-      boxGeo(acc, 'stone', 'stone', x, z, w * f + 0.8, d * f + 0.8, 0.7, h * yb + 0.6, 4, 4);
-      addBox(x - w * f / 2, z - d * f / 2, x + w * f / 2, z + d * f / 2, h * yb);
-    }
-    const top = h + 1.5, cw = w * 0.46;
-    if (crown === 'spire') {
-      // corona de acero con escalones de arcos iluminados y aguja
-      for (let k = 0; k < 5; k++) {
-        const f = 1 - k * 0.17;
-        boxGeo(acc, 'steel', 'steel', x, z, cw * f, d * 0.46 * f, 3.2, top + k * 3.2, 4, 4);
-        boxGeo(acc, 'neonY', 'neonY', x, z, cw * f + 0.15, d * 0.46 * f + 0.15, 0.22, top + k * 3.2 + 2.9, 2, 2);
-      }
-      appendGeo(acc, 'steel', new THREE.ConeGeometry(0.9, 26, 8), M4().makeTranslation(x, top + 16 + 13, z));
-      boxGeo(acc, 'neonR', 'neonR', x, z, 0.5, 0.5, 0.5, top + 16 + 26, 2, 2);
-    } else if (crown === 'antenna') {
-      boxGeo(acc, key, 'roof', x, z, cw * 0.6, d * 0.28, 10, top, 32, 28);
-      boxGeo(acc, 'led', 'led', x, z, cw * 0.6 + 0.2, d * 0.28 + 0.2, 0.3, top + 9.6, 2, 2);
-      cylinder(acc, 'steel', x, top + 10, z, 1.4, 12); cylinder(acc, 'steel', x, top + 22, z, 0.35, 30);
-      boxGeo(acc, 'neonR', 'neonR', x, z, 0.6, 0.6, 0.6, top + 52, 2, 2);
-      // reflectores de colores en la corona (de noche)
-      boxGeo(acc, 'neonC', 'neonC', x, z, cw * 0.6 + 0.3, d * 0.28 + 0.3, 0.25, top + 4, 2, 2);
-    } else {
-      // pirámide de cobre verde
-      appendGeo(acc, 'copper', new THREE.ConeGeometry(cw * 0.75, 14, 4).rotateY(Math.PI / 4), M4().makeTranslation(x, top + 7, z));
-      boxGeo(acc, 'neonY', 'neonY', x, z, cw + 0.2, d * 0.46 + 0.2, 0.25, top - 0.2, 2, 2);
-    }
-  };
-  // torre de vidrio moderna (a veces con la parte de arriba biselada)
-  const glassTower = (x, z, w, d, h, label) => {
-    building(acc, 'nyglass', x, z, w, d, h, label);
-    boxGeo(acc, 'led', 'led', x, z, w + 0.4, d + 0.4, 0.3, h - 1.2, 2, 2);
-    if (R() < 0.5) { boxGeo(acc, 'nyglass', 'roof', x, z, w * 0.7, d * 0.7, 10, h + 0.9, 32, 28); boxGeo(acc, 'led', 'led', x, z, w * 0.7 + 0.3, d * 0.7 + 0.3, 0.3, h + 10.5, 2, 2); }
-    else cylinder(acc, 'steel', x, h + 0.9, z, 0.3, 14);
-  };
+  const { waterTank, brickRow, decoTower, glassTower } = nyKit(K);
   let screenK = 0;
   for (let i = 0; i < XB.length - 1; i++) for (let j = 0; j < ZB.length - 1; j++) {
     const xa = XB[i], xb = XB[i + 1], za = ZB[j], zb = ZB[j + 1];

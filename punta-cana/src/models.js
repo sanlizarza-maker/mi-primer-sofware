@@ -1227,19 +1227,25 @@ export function makeHuman(o = {}) {
   const female = o.female ?? Math.random() < 0.45;
   // ropa de playa: 'f' bikini, 'm' traje de baño (pantaloneta)
   const swim = o.swim, swimCol = o.swimCol ?? pick(SWIM_COLORS);
-  const shirt = swim ? skin : o.shirt ?? pick(SHIRTS);
-  const pants = swim === 'm' ? swimCol : swim ? skin : o.pants ?? pick(PANTS);
-  const shoe = swim ? skin : o.shoe ?? pick(SHOES);
-  const shorts = swim ? true : o.shorts ?? Math.random() < 0.4;
-  const sleeveless = !!swim || (!o.sleeves && !female && Math.random() < 0.2);
-  const hips = swim === 'f' ? swimCol : pants, chest = swim === 'f' ? swimCol : shirt;
+  // ropa de ciudad (solo peatones al azar): camiseta, chaqueta, sudadera con capucha, traje, vestido o abrigo largo
+  const civ = !o.shirt && !swim && !o.police && !o.helmet && !o.cap;
+  const outfit = o.outfit ?? (civ ? (female ? pick(['tee', 'tee', 'jacket', 'hoodie', 'dress', 'dress', 'coat']) : pick(['tee', 'tee', 'jacket', 'jacket', 'hoodie', 'suit', 'coat'])) : 'tee');
+  const outer = outfit === 'suit' ? pick([0x2b2f36, 0x1c2433, 0x111111, 0x4a4d52]) : outfit === 'coat' ? pick([0x3b2f2a, 0x1f1f1f, 0x6e5b44, 0x2c3a4a, 0x8a2f2f]) : outfit === 'dress' ? pick([0xc2185b, 0x1565c0, 0x2e7d32, 0x111111, 0xf9a825, 0x6a1b9a, 0xe53935, 0xf2e6d8]) : outfit === 'hoodie' ? pick([0x37474f, 0x8d1c1c, 0x1b5e20, 0x212121, 0x9e9e9e, 0x0d47a1, 0xf57c00]) : pick([0x1d2a44, 0x222222, 0x556b2f, 0x8b6b4a, 0x6d1f2a, 0x5a5f66, 0x16324f]);
+  const shirt = swim ? skin : outfit === 'suit' ? 0xf4f4f4 : outfit === 'dress' || outfit === 'hoodie' ? outer : o.shirt ?? pick(SHIRTS);
+  const pants = swim === 'm' ? swimCol : swim || outfit === 'dress' ? skin : outfit === 'suit' ? outer : o.pants ?? pick(PANTS);
+  const shoe = swim ? skin : outfit === 'suit' ? 0x111111 : o.shoe ?? pick(SHOES);
+  const shorts = swim ? true : outfit === 'dress' ? true : outfit !== 'tee' ? false : o.shorts ?? Math.random() < 0.3;
+  const sleeveless = !!swim || outfit === 'dress' && Math.random() < 0.5 || (outfit === 'tee' && !o.sleeves && !female && Math.random() < 0.2);
+  const longSleeve = ['jacket', 'hoodie', 'suit', 'coat'].includes(outfit);
+  const sleeveCol = longSleeve && outfit !== 'hoodie' ? outer : shirt;
+  const hips = swim === 'f' ? swimCol : outfit === 'dress' ? outer : pants, chest = swim === 'f' ? swimCol : shirt;
   const root = new THREE.Group();
   const sc = female ? 0.94 : 1;
   // torso + cabeza
   // torso con forma (cintura, pecho y hombros redondeados) y cadera redondeada, en vez de cilindro y caja
   const tp = [
     piece(lathe(female ? HIP_F : HIP_M), hips, 0, 0, 0, 1, 1, 0.68),
-    piece(lathe(female ? TORSO_F : TORSO_M), shirt, 0, 0, 0, 1, 1, 0.62),
+    piece(lathe(female ? TORSO_F : TORSO_M), longSleeve && outfit !== 'hoodie' ? outer : shirt, 0, 0, 0, 1, 1, 0.62),
     piece(G_.cyl(0.062, 0.07, 0.13), skin, 0, 0.7, 0),
     piece(G_.sph(0.125), skin, 0, 0.855, 0.0, 0.93, 1.08, 1),
     piece(G_.sph(0.1), skin, 0, 0.8, 0.028, 0.86, 0.72, 0.92), // mandíbula
@@ -1260,12 +1266,25 @@ export function makeHuman(o = {}) {
     if (style === 'pony') tp.push(piece(G_.sph(0.05), hair, 0, 0.88, -0.13), piece(G_.cap(0.035, 0.16), hair, 0, 0.77, -0.15));
     if (style === 'bun') tp.push(piece(G_.sph(0.065), hair, 0, 0.97, -0.07));
   }
-  if (!swim) tp.push(piece(G_.cyl(female ? 0.162 : 0.17, female ? 0.162 : 0.17, 0.035), shade(pants, 0.55), 0, 0.125, 0, 1, 1, 0.7)); // cinturón
+  if (!swim && outfit === 'tee') tp.push(piece(G_.cyl(female ? 0.162 : 0.17, female ? 0.162 : 0.17, 0.035), shade(pants, 0.55), 0, 0.125, 0, 1, 1, 0.7)); // cinturón
   if (!swim && !female && Math.random() < 0.4 && !o.chain) tp.push(piece(new THREE.TorusGeometry(0.075, 0.018, 6, 16), shade(shirt, 0.85), 0, 0.665, 0.0, 1, 1, 1, Math.PI / 2)); // cuello de polo
   if (female) {
     tp.push(piece(G_.sph(0.1), chest, 0.058, 0.49, 0.06, 0.7, 0.58, 0.4), piece(G_.sph(0.1), chest, -0.058, 0.49, 0.06, 0.7, 0.58, 0.4));
     if (swim === 'f') tp.push(piece(G_.box(), swimCol, 0, 0.52, 0.02, 0.36, 0.035, 0.24));
   }
+  if (outfit === 'jacket' || outfit === 'suit' || outfit === 'coat') {
+    // abierto al frente: se ve la camisa, con solapas
+    tp.push(piece(G_.box(), shirt, 0, 0.53, 0.118, 0.075, 0.24, 0.03), piece(G_.box(), shade(outer, 0.8), 0.045, 0.56, 0.124, 0.02, 0.18, 0.02, 0.15), piece(G_.box(), shade(outer, 0.8), -0.045, 0.56, 0.124, 0.02, 0.18, 0.02, 0.15));
+    tp.push(piece(G_.cyl(female ? 0.172 : 0.18, female ? 0.18 : 0.186, 0.13), outer, 0, 0.13, 0, 1, 1, 0.72)); // faldón
+    if (outfit === 'suit') tp.push(piece(G_.box(), pick([0xb71c1c, 0x0d47a1, 0x263238, 0x6a1b9a]), 0, 0.5, 0.135, 0.032, 0.2, 0.012), piece(G_.box(), shade(outer, 0.8), 0, 0.665, 0.0, 0.17, 0.03, 0.12));
+  }
+  if (outfit === 'coat') tp.push(piece(G_.cyl(0.19, 0.25, 0.55), outer, 0, -0.19, 0, 1, 1, 0.78)); // abrigo largo hasta la rodilla
+  if (outfit === 'dress') tp.push(piece(G_.cyl(0.168, 0.27, 0.44), outer, 0, -0.16, 0, 1, 1, 0.82)); // falda
+  if (outfit === 'hoodie') tp.push(piece(G_.sph(0.12), shade(outer, 0.9), 0, 0.69, -0.1, 1.25, 0.75, 0.85), piece(G_.box(), shade(outer, 0.85), 0, 0.27, 0.112, 0.2, 0.1, 0.02),
+    piece(G_.box(), 0xf2f2f2, 0.03, 0.6, 0.128, 0.01, 0.1, 0.01), piece(G_.box(), 0xf2f2f2, -0.03, 0.6, 0.128, 0.01, 0.1, 0.01));
+  if (civ && Math.random() < 0.18) tp.push(piece(G_.box(), pick([0x222222, 0x8b0000, 0x1d3557, 0x556b2f, 0xd4a017]), 0, 0.42, -0.155, 0.26, 0.32, 0.12), piece(G_.box(), 0x222222, 0.09, 0.52, 0.0, 0.03, 0.3, 0.27), piece(G_.box(), 0x222222, -0.09, 0.52, 0.0, 0.03, 0.3, 0.27)); // mochila
+  else if (civ && female && Math.random() < 0.35) tp.push(piece(G_.box(), pick([0x5d4037, 0x111111, 0xc62828, 0xf5f5dc]), 0.2, 0.12, 0.02, 0.07, 0.18, 0.24), piece(G_.box(), 0x3e2723, 0.12, 0.4, 0.0, 0.015, 0.55, 0.015, 0.0)); // bolso
+  if (civ && style !== 'long' && Math.random() < 0.12) tp.push(piece(G_.hair(0.142), pick([0x263238, 0xb71c1c, 0x1b5e20, 0xf9a825, 0x111111]), 0, 0.885, -0.005, 1.03, 1.15, 1.06)); // gorro de lana
   if (o.shades) tp.push(piece(G_.box(), 0x111111, 0, 0.878, 0.122, 0.21, 0.045, 0.025), piece(G_.box(), 0x111111, 0, 0.885, 0.06, 0.25, 0.015, 0.13));
   if (o.chain) tp.push(piece(new THREE.TorusGeometry(0.105, 0.013, 6, 18), 0xd4a017, 0, 0.635, 0.035, 1, 1, 1, Math.PI / 2 - 0.35));
   if (o.helmet) tp.push(piece(G_.hair(0.155), o.helmet, 0, 0.88, 0, 1.04, 0.95, 1.08), piece(G_.cyl(0.165, 0.17, 0.025), o.helmet, 0, 0.885, 0.0));
@@ -1288,10 +1307,12 @@ export function makeHuman(o = {}) {
   torso.scale.setScalar(sc);
   // brazos
   const arm = (sx) => {
-    const up = [piece(G_.cap(female ? 0.05 : 0.058, 0.2), skin, 0, -0.14, 0), piece(G_.sph(female ? 0.068 : 0.078), sleeveless ? skin : shirt, 0, -0.03, 0, 1, 1.1, 1)];
-    if (!sleeveless) up.push(piece(G_.cyl(female ? 0.07 : 0.078, female ? 0.064 : 0.07, 0.16), shirt, 0, -0.085, 0));
+    const up = [piece(G_.cap(female ? 0.05 : 0.058, 0.2), longSleeve ? sleeveCol : skin, 0, -0.14, 0, longSleeve ? 1.12 : 1, 1, longSleeve ? 1.12 : 1), piece(G_.sph(female ? 0.068 : 0.078), sleeveless ? skin : sleeveCol, 0, -0.03, 0, 1, 1.1, 1)];
+    if (!sleeveless) up.push(piece(G_.cyl(female ? 0.07 : 0.078, female ? 0.064 : 0.07, 0.16), sleeveCol, 0, -0.085, 0));
     const u = seg(up, torso, sx * (female ? 0.21 : 0.245), 0.58, 0);
-    const f = seg([piece(G_.sph(female ? 0.05 : 0.055), skin, 0, -0.005, 0), piece(G_.cap(female ? 0.045 : 0.05, 0.19), skin, 0, -0.12, 0, 1, 1, 0.92), piece(G_.cap(0.036, 0.05), skin, 0, -0.275, 0.005, 1.15, 1, 0.62),
+    const fc = longSleeve ? sleeveCol : skin, fk = longSleeve ? 1.15 : 1;
+    const f = seg([piece(G_.sph(female ? 0.05 : 0.055), fc, 0, -0.005, 0, fk, 1, fk), piece(G_.cap(female ? 0.045 : 0.05, 0.19), fc, 0, -0.12, 0, fk, 1, 0.92 * fk),
+      ...(longSleeve ? [piece(G_.cyl(0.056, 0.056, 0.03), shade(sleeveCol, 0.8), 0, -0.235, 0)] : []), piece(G_.cap(0.036, 0.05), skin, 0, -0.275, 0.005, 1.15, 1, 0.62),
       piece(G_.cap(0.014, 0.035), skin, -sx * 0.025, -0.265, 0.03, 1, 1, 1, 0.5)], u, 0, -0.29, 0);
     return { u, f };
   };
@@ -1301,7 +1322,7 @@ export function makeHuman(o = {}) {
     const t = seg([piece(G_.cap(female ? 0.088 : 0.09, 0.3), pants, 0, -0.22, 0, 1, 1, 0.95), piece(G_.sph(0.1), pants, 0, -0.04, 0, 1, 1, 0.9)], root, sx * 0.1, 0.95, 0);
     const legCol = shorts ? skin : pants;
     const sp = [piece(G_.sph(0.074), legCol, 0, -0.01, 0.005), piece(G_.cap(0.066, 0.32), legCol, 0, -0.2, 0), piece(G_.sph(0.072), legCol, 0, -0.12, -0.012, 1, 1.5, 1), piece(G_.cap(0.055, 0.15), shoe, 0, -0.435, 0.05, 1.05, 0.72, 1, Math.PI / 2)];
-    if (shorts) sp.push(piece(G_.cyl(0.092, 0.088, o.longShorts ? 0.12 : 0.06), pants, 0, o.longShorts ? -0.04 : -0.01, 0));
+    if (shorts && outfit !== 'dress') sp.push(piece(G_.cyl(0.092, 0.088, o.longShorts ? 0.12 : 0.06), pants, 0, o.longShorts ? -0.04 : -0.01, 0));
     if (o.clogs) { // zuecos de goma con adornos de colores
       sp[3] = piece(G_.cap(0.068, 0.15), shoe, 0, -0.43, 0.055, 1.15, 0.85, 1, Math.PI / 2);
       sp.push(piece(G_.sph(0.016), 0xe53935, 0.03, -0.385, 0.1), piece(G_.sph(0.016), 0xfdd835, -0.025, -0.385, 0.075), piece(G_.sph(0.014), 0x43a047, 0.0, -0.39, 0.13), piece(G_.box(), 0xffffff, sx * 0.07, -0.415, 0.03, 0.01, 0.025, 0.06));

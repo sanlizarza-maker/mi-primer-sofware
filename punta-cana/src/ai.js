@@ -351,7 +351,7 @@ export function spawnTraffic(px, pz, minD, maxD, spec, mode = 'traffic') {
     if (d < minD || d > maxD) continue;
     if (G.vehicles.some((v) => Math.hypot(v.pos.x - x, v.pos.z - z) < 12)) continue;
     // en la Gran Manzana la mitad del tráfico son taxis amarillos
-    if (g.ny && mode === 'traffic' && Math.random() < 0.45) spec = 'taxi';
+    if (mode === 'traffic' && ((g.ny && Math.random() < 0.45) || (k === 0 && Math.random() < 0.3))) spec = 'taxi';
     const v = new Vehicle(spec, x, z, Math.atan2(L.dx, L.dz));
     v.ai = { mode, a, b, next: null, panic: 0, stuck: 0, rev: 0, shootCD: rand(1, 2), honk: 0 };
     const sp = mode === 'police' ? 15 : 10;
