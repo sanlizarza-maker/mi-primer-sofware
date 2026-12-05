@@ -128,6 +128,13 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
   - **Avión de Pasajeros Aerocaribe 300** (bimotor de fuselaje redondo, lento al girar pero muy estable);
   - **Bimotor Isleño 40** (hélices que giran, ágil).
   - Se pilotan, se compran en el hangar y están en los trucos del teléfono.
+- **Gráficos ronda 3:**
+  - Asfalto gris real (antes casi negro) con huellas de llantas, parches de asfalto nuevo, manchas de aceite y desgaste que no se repiten; aceras con manchas de suciedad.
+  - Fachadas con chorreados de lluvia y cada edificio con un tono un poco distinto.
+  - Rascacielos más variados en Punta Cana: piedra Art Deco, vidrio azul y verde, escalonados, con remate de cobre, aguja, corona de luces o helipuerto.
+  - Arena más dorada con ondas y huellas.
+  - Las sombras ya no salen negras (sobre todo al atardecer).
+  - Personas con brazos y piernas más gruesos y naturales.
 - **Carros:** guardabarros abultados alrededor de las ruedas, tomas de aire laterales en los superdeportivos y toma en el capó de los muscle.
 
 ## Controles

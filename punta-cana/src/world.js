@@ -428,14 +428,17 @@ function groundNormal(kind) {
 let T = null;
 function makeTextures() {
   T = {};
-  T.asphalt = canvasTex(256, 256, (c, w, h) => speckle(c, w, h, '#3a3d42', 0.18, 9000));
+  T.asphalt = canvasTex(256, 256, (c, w, h) => speckle(c, w, h, '#56575a', 0.18, 9000));
   T.road = canvasTex(256, 512, (c, w, h) => {
-    speckle(c, w, h, '#3a3d42', 0.18, 14000);
+    speckle(c, w, h, '#56575a', 0.18, 14000);
+    // huellas oscuras de las llantas en cada carril y una línea de aceite al centro del carril
+    for (const u of [0.17, 0.33, 0.67, 0.83]) { const g = c.createLinearGradient(w * u - 14, 0, w * u + 14, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(10,10,14,0.22)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(w * u - 14, 0, 28, h); }
+    for (const u of [0.25, 0.75]) { const g = c.createLinearGradient(w * u - 8, 0, w * u + 8, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(20,18,12,0.16)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(w * u - 8, 0, 16, h); }
     c.fillStyle = '#e8e8e8'; c.fillRect(8, 0, 4, h); c.fillRect(w - 12, 0, 4, h);
     c.fillStyle = '#e6b800'; c.fillRect(w / 2 - 6, 0, 4, h); c.fillRect(w / 2 + 2, 0, 4, h);
   });
   T.inter = canvasTex(256, 256, (c, w, h) => {
-    speckle(c, w, h, '#3a3d42', 0.18, 9000);
+    speckle(c, w, h, '#56575a', 0.18, 9000);
     c.fillStyle = 'rgba(235,235,235,0.9)';
     for (let i = 0; i < 8; i++) { c.fillRect(20 + i * 28, 4, 14, 26); c.fillRect(20 + i * 28, h - 30, 14, 26); c.fillRect(4, 20 + i * 28, 26, 14); c.fillRect(w - 30, 20 + i * 28, 26, 14); }
   }, false);
@@ -453,7 +456,7 @@ function makeTextures() {
     for (let i = 0; i < 20; i++) { c.fillStyle = R() < 0.5 ? 'rgba(130,120,60,0.07)' : 'rgba(20,55,15,0.08)'; c.beginPath(); c.ellipse(R() * w, R() * h, 10 + R() * 26, 8 + R() * 18, R() * 3, 0, 7); c.fill(); }
     c.fillStyle = 'rgba(255,255,255,0.05)'; c.fillRect(0, 0, w / 2, h);
   });
-  T.sand = canvasTex(256, 256, (c, w, h) => speckle(c, w, h, '#e9d8b0', 0.18, 18000));
+  T.sand = canvasTex(256, 256, (c, w, h) => speckle(c, w, h, '#f0d4a2', 0.16, 18000));
   T.runway = canvasTex(512, 256, (c, w, h) => {
     speckle(c, w, h, '#2f3134', 0.15, 12000);
     c.fillStyle = '#f0f0f0'; c.fillRect(0, 10, w, 5); c.fillRect(0, h - 15, w, 5);
@@ -491,14 +494,54 @@ function makeTextures() {
 export let MATS = null;
 // sombra de contacto: las paredes se oscurecen suavemente cerca del suelo (como la oclusión ambiental real)
 // y la parte alta queda un poco más clara; hace que los edificios se vean asentados y con volumen
+const HN = 'float hn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); float a = fract(sin(dot(i, vec2(12.9898,78.233)))*43758.5), b = fract(sin(dot(i+vec2(1,0), vec2(12.9898,78.233)))*43758.5), c = fract(sin(dot(i+vec2(0,1), vec2(12.9898,78.233)))*43758.5), d = fract(sin(dot(i+vec2(1,1), vec2(12.9898,78.233)))*43758.5); return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }\n';
 export function groundAO(m) {
   m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vAoY;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvAoY = (modelMatrix * vec4(transformed, 1.0)).y;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAoY;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vAoY > -60.0) diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(0.0, 3.2, vAoY)) * mix(1.0, 1.06, smoothstep(10.0, 80.0, vAoY));');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAoW;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvAoW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAoW;\n' + HN)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      float vAoY = vAoW.y;
+      if (vAoY > -60.0) {
+        diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(0.0, 3.2, vAoY)) * mix(1.0, 1.06, smoothstep(10.0, 80.0, vAoY));
+        // envejecimiento: chorreados verticales de lluvia y suciedad, y cada edificio con un tono un poco distinto
+        float hz = (vAoW.x + vAoW.z);
+        float streak = hn(vec2(hz * 1.7, vAoY * 0.035)) * hn(vec2(hz * 0.37, vAoY * 0.012 + 3.0));
+        diffuseColor.rgb *= 1.0 - smoothstep(0.25, 0.8, streak) * 0.16;
+        float tn = hn(vAoW.xz * 0.013);
+        diffuseColor.rgb *= mix(vec3(1.04, 1.0, 0.94), vec3(0.95, 0.98, 1.04), tn);
+        diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 1.2, vAoY)) * 0.12;
+      }`);
   };
-  m.customProgramCacheKey = () => 'groundAO';
+  m.customProgramCacheKey = () => 'groundAO2';
+}
+// suelo duro sin repetición visible: parches de asfalto nuevo, manchas de aceite y desgaste; aceras con suciedad
+export function groundMacro(m, kind) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vGW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vGW;\n' + HN + sh.fragmentShader.replace('#include <map_fragment>', kind === 'sand' ? `#include <map_fragment>
+        float sn = hn(vGW.xz * 0.035) * 0.6 + hn(vGW.xz * 0.15) * 0.4;
+        diffuseColor.rgb *= mix(vec3(0.93, 0.92, 0.9), vec3(1.05, 1.0, 0.92), sn);
+        float rip = sin(vGW.x * 2.2 + hn(vGW.xz * 0.3) * 5.0) * 0.5 + 0.5;
+        diffuseColor.rgb *= 1.0 - rip * 0.05 * (1.0 - smoothstep(470.0, 490.0, vGW.x));
+        float tracks = smoothstep(0.78, 0.9, hn(vGW.xz * vec2(0.9, 0.25)));
+        diffuseColor.rgb *= 1.0 - tracks * 0.07;` : kind === 'walk' ? `#include <map_fragment>
+        float d1 = hn(vGW.xz * 0.11) * 0.6 + hn(vGW.xz * 0.45) * 0.4;
+        diffuseColor.rgb *= 1.0 - smoothstep(0.55, 0.9, d1) * 0.16;
+        diffuseColor.rgb *= mix(0.93, 1.05, hn(vGW.xz * 0.02));` : `#include <map_fragment>
+        float lumA = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+        float kk = lumA < 0.35 ? 1.0 : 0.35;
+        float patchN = hn(vGW.xz * 0.06 + 7.0);
+        float repair = smoothstep(0.62, 0.66, patchN);
+        float wear = hn(vGW.xz * 0.012) * 0.6 + hn(vGW.xz * 0.05) * 0.4;
+        float oil = smoothstep(0.7, 0.95, hn(vGW.xz * 0.6) * hn(vGW.xz * 0.13 + 2.0) * 1.6);
+        vec3 f = vec3(mix(0.86, 1.16, wear));
+        f *= mix(1.0, 0.7, repair);
+        f *= 1.0 - oil * 0.35;
+        f *= mix(vec3(1.0), vec3(1.03, 1.0, 0.95), wear);
+        diffuseColor.rgb *= mix(vec3(1.0), f, kk);`);
+  };
+  m.customProgramCacheKey = () => 'groundMacro' + kind;
 }
 function makeMaterials() {
   const wall = (F, opts = {}) => {
@@ -530,6 +573,8 @@ function makeMaterials() {
     gold: new THREE.MeshStandardMaterial({ color: 0xd4a017, roughness: 0.3, metalness: 1 }),
     trim: new THREE.MeshStandardMaterial({ color: 0xe9e4da, roughness: 0.7 }),
   };
+  for (const k of ['road', 'inter', 'asphalt', 'parking', 'runway']) groundMacro(MATS[k], 'asph');
+  groundMacro(MATS.sidewalk, 'walk');
   const pastel = ['#ffd1dc', '#bde0fe', '#caffbf', '#fff3b0', '#ffc8a2', '#e0c3fc', '#ffffff'];
   pastel.forEach((c, i) => { MATS['house' + i] = wall(T.F.house, { color: new THREE.Color(c) }); });
   // detalles de edificios: metal de los aires acondicionados y tinacos, baranda de vidrio, paneles solares
@@ -575,7 +620,7 @@ function makeMaterials() {
   MATS.stone = new THREE.MeshStandardMaterial({ map: T.concrete, color: 0xcab89a, roughness: 0.9 });
   MATS.waterTank = new THREE.MeshStandardMaterial({ map: T.wood, color: 0x9a7b5a, roughness: 0.95 });
   MATS.taxiY = new THREE.MeshStandardMaterial({ color: 0xf2c200, roughness: 0.4 });
-  MATS.pavers = ground(T.pavers, T.nSidewalk, { roughness: 0.8 });
+  MATS.pavers = ground(T.pavers, T.nSidewalk, { roughness: 0.8 }); groundMacro(MATS.pavers, 'walk');
   MATS.cable = new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.35, metalness: 0.6 });
   // neón: brilla poco de día y mucho de noche (el bloom lo hace resplandecer)
   for (const [k, c] of [['neonP', 0xff2fa8], ['neonC', 0x22e6ff], ['neonY', 0xffd23a], ['neonV', 0x9b5cff], ['led', 0xdff6ff], ['neonG', 0x3dff7a], ['neonR', 0xff3b2f]]) {
@@ -978,6 +1023,34 @@ const SPECIALS = [
   } },
 ];
 
+// torres más variadas: material distinto, escalonamientos y remate (pirámide de cobre, aguja o corona iluminada)
+const towerKey = () => { const r = R(); return r < 0.36 ? 'glass' : r < 0.56 ? 'hotel' : r < 0.72 ? 'mglass2' : r < 0.86 ? 'lime2' : 'mglass3'; };
+function towerTop(acc, key, x, z, w, d, h) {
+  let tw = w, td = d, top = h;
+  const tiers = h > 55 ? (R() < 0.45 ? 2 : R() < 0.6 ? 1 : 0) : 0;
+  for (let i = 0; i < tiers; i++) {
+    tw *= rr(0.68, 0.82); td *= rr(0.68, 0.82);
+    const th = rr(8, 18);
+    boxGeo(acc, 'trim', 'trim', x, z, tw + 1.6, td + 1.6, 0.5, top, 4, 4);
+    boxGeo(acc, key, 'roof', x, z, tw, td, th, top + 0.5);
+    top += th + 0.5;
+  }
+  const r = R();
+  if (h > 60 && r < 0.3) {
+    pyramid(acc, R() < 0.5 ? 'copper' : 'darkMetal', x, z, tw * 0.9, td * 0.9, top, rr(6, 12));
+  } else if (h > 60 && r < 0.55) {
+    boxGeo(acc, 'darkMetal', 'darkMetal', x, z, tw * 0.35, td * 0.35, 4, top, 4, 4);
+    cylinder(acc, 'steel', x, top + 4, z, 0.35, rr(14, 26));
+  } else if (h > 45 && r < 0.75) {
+    // corona: marco de luces led en el borde del techo (brilla de noche)
+    for (const sg of [-1, 1]) {
+      boxGeo(acc, 'led', 'led', x, z + sg * (td / 2 + 0.05), tw, 0.15, 0.35, top + 1.2, 4, 4);
+      boxGeo(acc, 'led', 'led', x + sg * (tw / 2 + 0.05), z, 0.15, td, 0.35, top + 1.2, 4, 4);
+    }
+    // helipuerto
+    if (tw > 16 && td > 16 && R() < 0.5) { cylinder(acc, 'darkMetal', x, top + 0.9, z, 6, 0.3); cylinder(acc, 'neonY', x, top + 1.15, z, 0.6, 0.06); }
+  }
+}
 function genLot(acc, lx0, lx1, lz0, lz1, theme) {
   const m = 7;
   const x0 = lx0 + m, x1 = lx1 - m, z0 = lz0 + m, z1 = lz1 - m;
@@ -994,16 +1067,16 @@ function genLot(acc, lx0, lx1, lz0, lz1, theme) {
     for (const sg of [-1, 1]) {
       const w = rr(20, 30), d = rr(22, Math.min(40, D - 8)), h = rr(35, 105);
       const x = cx + sg * (W / 4), z = cz + rr(-(D - d) / 2 + 2, (D - d) / 2 - 2);
-      const key = R() < 0.55 ? 'glass' : 'hotel';
+      const key = towerKey();
       building(acc, key, x, z, w, d, h);
-      if (h > 70 && R() < 0.5) boxGeo(acc, key, 'roof', x, z, w * 0.6, d * 0.6, 12, h);
+      towerTop(acc, key, x, z, w, d, h);
     }
   } else if (type === 'tower') {
     const w = rr(22, Math.min(42, W)), d = rr(22, Math.min(42, D)), h = rr(40, 115);
     const x = cx + rr(-(W - w) / 2, (W - w) / 2), z = cz + rr(-(D - d) / 2, (D - d) / 2);
-    const key = R() < 0.6 ? 'glass' : 'hotel';
+    const key = towerKey();
     building(acc, key, x, z, w, d, h);
-    if (h > 70 && R() < 0.6) boxGeo(acc, key, 'roof', x, z, w * 0.6, d * 0.6, 14, h);
+    towerTop(acc, key, x, z, w, d, h);
     if (W - w > 10) addPalm(x0 + 3, z0 + 3);
   } else if (type === 'hotel') {
     const w = rr(22, Math.min(36, W)), d = rr(34, Math.min(70, D)), h = rr(15, 34);
@@ -1014,7 +1087,7 @@ function genLot(acc, lx0, lx1, lz0, lz1, theme) {
     for (let i = 0; i < 4; i++) addPalm(rr(x0, x1), R() < 0.5 ? z0 + 1 : z1 - 1);
   } else if (type === 'midrise') {
     const w = rr(18, Math.min(36, W)), d = rr(18, Math.min(36, D)), h = rr(10, 22);
-    building(acc, rpick(['hotel', 'house0', 'house1', 'house3']), cx, cz, w, d, h);
+    building(acc, rpick(['hotel', 'house0', 'house1', 'house3', 'deco1', 'deco3', 'deco4']), cx, cz, w, d, h);
     addPalm(x0 + 2, z0 + 2); addPalm(x1 - 2, z1 - 2);
   } else if (type === 'houses') {
     const sx = W / 2, sz = D / 2;
@@ -1082,6 +1155,7 @@ export function buildWorld() {
   sandG.computeVertexNormals();
   T.sand.repeat.set(200 / 8, 1600 / 8);
   const sandMat = new THREE.MeshStandardMaterial({ map: T.sand, vertexColors: true, roughness: 1 });
+  groundMacro(sandMat, 'sand');
   const sand = new THREE.Mesh(sandG, sandMat);
   sand.receiveShadow = true; scene.add(sand); G.buildingMeshes.push(sand);
 
@@ -1530,7 +1604,7 @@ export function createEnvironment(renderer) {
     tmpC.copy(white).lerp(warm, dusk * day); if (day < 0.5) tmpC.lerp(moon, 1 - day * 2);
     sun.color.copy(tmpC);
     // noche azulada y legible (no negra), atardecer cálido
-    hemi.intensity = 0.75 - day * 0.4 + (1 - day) * 0.55 + dusk * 0.35;
+    hemi.intensity = 0.72 + (1 - day) * 0.58 + dusk * 0.3 + day * (1 - smoothstep(12, 45, elev)) * 0.3; // sombras legibles (no negras); con sol bajo el cielo ilumina más el suelo
     hemi.color.setHex(day > 0.5 ? 0xb4d4ff : 0x7d96cc); // las sombras toman el azul del cielo
     hemi.groundColor.setHex(day > 0.5 ? 0x6b5a3a : 0x2a2a3a);
     renderer.toneMappingExposure = 0.8 + (1 - day) * 0.3;

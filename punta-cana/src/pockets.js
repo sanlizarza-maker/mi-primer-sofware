@@ -385,7 +385,7 @@ function placeDoors() {
       const ox = f.fx + f.nx * 1.6, oz = f.fz + f.nz * 1.6;
       if (pointInside(ox, oz, 0.5) || pointInside(f.fx + f.nx * 3.5, f.fz + f.nz * 3.5, 0.5)) continue;
       const kind = house ? 'house' : 'lobby';
-      const label = b.label || (house ? 'Casa' : b.x >= 358 ? 'Hotel' : b.h > 40 ? (b.key === 'glass' ? 'Torre de oficinas' : 'Torre de apartamentos') : 'Edificio de apartamentos');
+      const label = b.label || (house ? 'Casa' : b.x >= 358 ? 'Hotel' : b.h > 40 ? (b.key.includes('glass') ? 'Torre de oficinas' : 'Torre de apartamentos') : 'Edificio de apartamentos');
       const d = { x: ox, z: oz, nx: f.nx, nz: f.nz, fx: f.fx, fz: f.fz, room: kind, label };
       DOORS.push(d);
       if (house) {

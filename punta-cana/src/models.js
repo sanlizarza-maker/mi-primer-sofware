@@ -1240,7 +1240,7 @@ export function makeHuman(o = {}) {
   const tp = [
     piece(lathe(female ? HIP_F : HIP_M), hips, 0, 0, 0, 1, 1, 0.68),
     piece(lathe(female ? TORSO_F : TORSO_M), shirt, 0, 0, 0, 1, 1, 0.62),
-    piece(G_.cyl(0.055, 0.06, 0.12), skin, 0, 0.7, 0),
+    piece(G_.cyl(0.062, 0.07, 0.13), skin, 0, 0.7, 0),
     piece(G_.sph(0.125), skin, 0, 0.855, 0.0, 0.93, 1.08, 1),
     piece(G_.sph(0.1), skin, 0, 0.8, 0.028, 0.86, 0.72, 0.92), // mandíbula
     piece(G_.sph(0.03), skin, 0.118, 0.85, -0.005, 0.45, 0.85, 0.7), piece(G_.sph(0.03), skin, -0.118, 0.85, -0.005, 0.45, 0.85, 0.7), // orejas
@@ -1288,22 +1288,22 @@ export function makeHuman(o = {}) {
   torso.scale.setScalar(sc);
   // brazos
   const arm = (sx) => {
-    const up = [piece(G_.cap(0.052, 0.2), sleeveless ? skin : skin, 0, -0.14, 0), piece(G_.sph(0.064), sleeveless ? skin : shirt, 0, -0.03, 0, 1, 1.1, 1)];
-    if (!sleeveless) up.push(piece(G_.cyl(0.068, 0.062, 0.14), shirt, 0, -0.08, 0));
+    const up = [piece(G_.cap(female ? 0.05 : 0.058, 0.2), skin, 0, -0.14, 0), piece(G_.sph(female ? 0.068 : 0.078), sleeveless ? skin : shirt, 0, -0.03, 0, 1, 1.1, 1)];
+    if (!sleeveless) up.push(piece(G_.cyl(female ? 0.07 : 0.078, female ? 0.064 : 0.07, 0.16), shirt, 0, -0.085, 0));
     const u = seg(up, torso, sx * (female ? 0.21 : 0.245), 0.58, 0);
-    const f = seg([piece(G_.sph(0.05), skin, 0, -0.005, 0), piece(G_.cap(0.045, 0.19), skin, 0, -0.12, 0), piece(G_.cap(0.036, 0.05), skin, 0, -0.275, 0.005, 1.15, 1, 0.62),
+    const f = seg([piece(G_.sph(female ? 0.05 : 0.055), skin, 0, -0.005, 0), piece(G_.cap(female ? 0.045 : 0.05, 0.19), skin, 0, -0.12, 0, 1, 1, 0.92), piece(G_.cap(0.036, 0.05), skin, 0, -0.275, 0.005, 1.15, 1, 0.62),
       piece(G_.cap(0.014, 0.035), skin, -sx * 0.025, -0.265, 0.03, 1, 1, 1, 0.5)], u, 0, -0.29, 0);
     return { u, f };
   };
   const aL = arm(1), aR = arm(-1);
   // piernas
   const leg = (sx) => {
-    const t = seg([piece(G_.cap(0.078, 0.3), pants, 0, -0.22, 0)], root, sx * 0.1, 0.95, 0);
+    const t = seg([piece(G_.cap(female ? 0.088 : 0.09, 0.3), pants, 0, -0.22, 0, 1, 1, 0.95), piece(G_.sph(0.1), pants, 0, -0.04, 0, 1, 1, 0.9)], root, sx * 0.1, 0.95, 0);
     const legCol = shorts ? skin : pants;
-    const sp = [piece(G_.sph(0.07), legCol, 0, -0.01, 0.005), piece(G_.cap(0.062, 0.32), legCol, 0, -0.2, 0), piece(G_.cap(0.055, 0.15), shoe, 0, -0.435, 0.05, 1.05, 0.72, 1, Math.PI / 2)];
-    if (shorts) sp.push(piece(G_.cyl(0.082, 0.08, o.longShorts ? 0.12 : 0.06), pants, 0, o.longShorts ? -0.04 : -0.01, 0));
+    const sp = [piece(G_.sph(0.074), legCol, 0, -0.01, 0.005), piece(G_.cap(0.066, 0.32), legCol, 0, -0.2, 0), piece(G_.sph(0.072), legCol, 0, -0.12, -0.012, 1, 1.5, 1), piece(G_.cap(0.055, 0.15), shoe, 0, -0.435, 0.05, 1.05, 0.72, 1, Math.PI / 2)];
+    if (shorts) sp.push(piece(G_.cyl(0.092, 0.088, o.longShorts ? 0.12 : 0.06), pants, 0, o.longShorts ? -0.04 : -0.01, 0));
     if (o.clogs) { // zuecos de goma con adornos de colores
-      sp[1] = piece(G_.cap(0.068, 0.15), shoe, 0, -0.43, 0.055, 1.15, 0.85, 1, Math.PI / 2);
+      sp[3] = piece(G_.cap(0.068, 0.15), shoe, 0, -0.43, 0.055, 1.15, 0.85, 1, Math.PI / 2);
       sp.push(piece(G_.sph(0.016), 0xe53935, 0.03, -0.385, 0.1), piece(G_.sph(0.016), 0xfdd835, -0.025, -0.385, 0.075), piece(G_.sph(0.014), 0x43a047, 0.0, -0.39, 0.13), piece(G_.box(), 0xffffff, sx * 0.07, -0.415, 0.03, 0.01, 0.025, 0.06));
     }
     const k = seg(sp, t, 0, -0.45, 0);
