@@ -115,6 +115,21 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
 - Planta baja de las torres: vestíbulo de vidrio con el interior iluminado (recepción, lámparas, plantas y gente) en vez de pared lisa; semáforos con brillo más moderado.
 - Personas con los brazos un poco separados del cuerpo (postura más natural).
 
+- **Isla Gran Manzana (estilo Nueva York, inventada):** al oeste de Miami, se llega por un **puente colgante** de piedra con cables (o en avión). Tiene:
+  - **Torre Aurora** (antena, 175 m) y **Edificio Cromo** (aguja Art Deco).
+  - torres de vidrio al sur, edificios Art Deco de piedra en el centro y calles de ladrillo con escaleras de incendio y tanques de agua al norte;
+  - un **parque central** con lago y glorieta, y una **plaza de pantallas** con anuncios inventados (brilla de noche);
+  - entradas de metro con farolas verdes, carritos de perros calientes y **taxis amarillos** en el tráfico.
+- **Más aeropuertos:**
+  - **Aeropuerto Gran Manzana** (pista, terminal de vidrio con techo curvo, mangas, torre de control y hangares);
+  - **Aeropuerto Internacional de Miami** (al norte de Miami, con carretera desde la ciudad);
+  - más aviones estacionados en el de Punta Cana.
+- **Aviones nuevos:**
+  - **Avión de Pasajeros Aerocaribe 300** (bimotor de fuselaje redondo, lento al girar pero muy estable);
+  - **Bimotor Isleño 40** (hélices que giran, ágil).
+  - Se pilotan, se compran en el hangar y están en los trucos del teléfono.
+- **Carros:** guardabarros abultados alrededor de las ruedas, tomas de aire laterales en los superdeportivos y toma en el capó de los muscle.
+
 ## Controles
 - **A pie:** WASD, Shift correr (en el celular, botón CORRER), Espacio saltar, click izq. disparar, click der. apuntar, **mantén Tab = rueda de armas** (mueve el ratón hacia el arma y suelta; el juego va en cámara lenta), 1-9 / rueda del ratón / Q-E cambiar rápido, R recargar, F subir/bajar, G robar (en una marca verde).
 - **Carro / moto:** W/S acelerar/frenar, A/D girar, Espacio freno de mano, Shift nitro, H bocina.

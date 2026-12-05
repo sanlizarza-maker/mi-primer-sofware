@@ -15,7 +15,7 @@ export const CATALOG = {
     ['sedan', 9000], ['moto', 12000], ['tacona', 16000], ['mustango', 38000], ['rango', 45000], ['volta', 55000],
     ['claseg', 70000], ['porsa', 75000], ['supremo', 80000], ['aston', 95000], ['demonio', 110000], ['ferrino', 130000], ['mclara', 160000], ['lambora', 190000], ['veloce', 240000], ['rimac', 320000],
   ],
-  plane: [['plane', 60000], ['acro', 110000], ['jet', 420000], ['caza', 1500000]],
+  plane: [['plane', 60000], ['acro', 110000], ['twin', 180000], ['jet', 420000], ['airliner', 950000], ['caza', 1500000]],
   boat: [['jetski', 9000], ['lancha', 40000], ['cigarro', 110000], ['yate', 380000]],
 };
 const PRICE = {};

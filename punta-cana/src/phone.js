@@ -165,7 +165,7 @@ function render() {
     item('🔫 Todas las armas', 'Con munición', () => { WEAPONS.forEach((w, i) => { if (i) P.give(i, w.ammoPack ? w.ammoPack * 3 : 1); }); G.flashHint('Armas listas'); });
     item('🚓 Quitar policía', '', () => { if (G.mission) { G.flashHint('No durante una misión'); return; } setWanted(0); G.flashHint('Sin estrellas'); });
     item('Aparecer vehículo:', 'Sale delante de ti', () => {}, true);
-    for (const k of ['caza', 'jet', 'acro', 'tanque', 'veloce', 'moto', 'cigarro']) if (CAR_SPECS[k]) item('   ' + CAR_SPECS[k].name, '', () => { spawnInFront(k); return 'close'; });
+    for (const k of ['caza', 'jet', 'airliner', 'twin', 'acro', 'tanque', 'veloce', 'moto', 'cigarro']) if (CAR_SPECS[k]) item('   ' + CAR_SPECS[k].name, '', () => { spawnInFront(k); return 'close'; });
     const n = document.createElement('div'); n.className = 'phNote'; n.textContent = 'No hay truco de dinero: eso se gana con misiones y robos.'; b.appendChild(n);
   } else if (screen === 'hora') {
     title('Clima y hora');

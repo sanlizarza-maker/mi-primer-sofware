@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { G } from './state.js';
-import { BLDGS, ROADS, MX, MZ, POCKET, MATS, sign } from './world.js';
+import { BLDGS, ROADS, MX, MZ, NX, NZ, POCKET, MATS, sign } from './world.js';
 import { Frame, shell, setYO, signAt, mat, IMATS, ctex, lit, grain, box } from './interiors.js';
 import { pointInside, addBox } from './collision.js';
 import { makeHuman, animateHuman } from './models.js';
@@ -297,7 +297,7 @@ function buildCasino() {
 }
 
 // ---------- puertas en los edificios de la ciudad ----------
-const roadDist = (x, z) => { let m = 1e9; if (z < -700) { for (const r of MX) m = Math.min(m, Math.abs(x - r)); for (const r of MZ) m = Math.min(m, Math.abs(z - r)); return m; } for (const r of ROADS) { m = Math.min(m, Math.abs(x - r), Math.abs(z - r)); } return m; };
+const roadDist = (x, z) => { let m = 1e9; if (z < -700 && x < -60) { for (const r of NX) m = Math.min(m, Math.abs(x - r)); for (const r of NZ) m = Math.min(m, Math.abs(z - r)); return m; } if (z < -700) { for (const r of MX) m = Math.min(m, Math.abs(x - r)); for (const r of MZ) m = Math.min(m, Math.abs(z - r)); return m; } for (const r of ROADS) { m = Math.min(m, Math.abs(x - r), Math.abs(z - r)); } return m; };
 // ---------- locales comerciales a pie de calle ----------
 // a los lados de la puerta de cada edificio: vidriera iluminada, toldo de color y letrero con nombre
 const SHOP_NAMES = ['Colmado La Esquina', 'Farmacia Caribe', 'Barbería El Tíguere', 'Pica Pollo Don Luis', 'Banca La Suerte', 'Cafetería Mamá Tingó', 'Repuestos Bávaro', 'Heladería Coco Loco', 'Super Mercado Plaza', 'Boutique Arena', 'Celulares Express', 'Pizzería Bella Vista', 'Óptica Sol', 'Ferretería El Clavo', 'Panadería Los Primos', 'Tienda de Surf Macao'];

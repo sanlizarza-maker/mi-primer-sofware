@@ -210,6 +210,8 @@ export const CAR_SPECS = {
   plane: { name: 'Avioneta Cessa 172', plane: true, hp: 700, thrust: 9.5, cd: 0.0035, stall: 20, maxSpeed: 60, roll: 1.9, pitchR: 1.0, turn: 1.0, cam: 15 },
   acro: { name: 'Avioneta Acrobática Xtra 300', plane: true, style: 'acro', color: 0xd62828, hp: 650, thrust: 16, cd: 0.0032, stall: 22, maxSpeed: 75, roll: 3.4, pitchR: 1.6, turn: 1.35, cam: 13 },
   caza: { name: 'Caza Halcón F-X', plane: true, style: 'fighter', military: true, color: 0x6b7480, hp: 2400, thrust: 46, cd: 0.0017, stall: 34, maxSpeed: 170, roll: 3.3, pitchR: 1.55, turn: 1.45, cam: 21 },
+  airliner: { name: 'Avión de Pasajeros Aerocaribe 300', plane: true, style: 'airliner', color: 0xf6f7f9, hp: 3200, thrust: 22, cd: 0.0019, stall: 40, maxSpeed: 112, roll: 0.95, pitchR: 0.55, turn: 0.62, cam: 38 },
+  twin: { name: 'Bimotor Isleño 40', plane: true, style: 'twin', color: 0xf2f2f2, hp: 1100, thrust: 14, cd: 0.003, stall: 24, maxSpeed: 78, roll: 1.7, pitchR: 0.95, turn: 0.95, cam: 18 },
   jet: { name: 'Jet Privado Learo 45', plane: true, style: 'jet', color: 0xf4f4f4, hp: 1400, thrust: 30, cd: 0.0021, stall: 38, maxSpeed: 120, roll: 1.5, pitchR: 0.8, turn: 0.85, cam: 22 },
   lancha: { name: 'Lancha Caribe 32', boat: true, color: 0xffffff, maxSpeed: 38, accel: 9, brake: 10, grip: 2.2, steer: 0.9, hp: 900, L: 7.2, W: 2.6, draft: 0.25 },
   cigarro: { name: 'Lancha Rápida Cigarrette 42', boat: true, color: 0xd62828, maxSpeed: 52, accel: 12, brake: 10, grip: 2.4, steer: 0.8, hp: 1200, L: 10, W: 2.6, draft: 0.2, sport: true },
@@ -267,6 +269,20 @@ function carGeometries(profileKey, W) {
   deform(body);
   body.deleteAttribute('normal');
   body = toCreasedNormals(body, 0.6);
+  // guardabarros abultados: un labio redondeado del color de la carrocería alrededor de cada rueda
+  {
+    const flares = [];
+    for (const wz of [p.wf, p.wr]) for (const sx of [-1, 1]) {
+      const g = new THREE.TorusGeometry(ar + 0.015, 0.075, 6, 18, Math.PI);
+      g.scale(1, 1, 0.75); g.rotateY(Math.PI / 2);
+      g.translate(sx * (W / 2 - 0.03), by, wz);
+      flares.push(deform(g.toNonIndexed()));
+    }
+    const fl = mergeGeometries(flares);
+    for (const name of Object.keys(fl.attributes)) if (!body.attributes[name]) fl.deleteAttribute(name);
+    for (const name of Object.keys(body.attributes)) if (!fl.attributes[name]) body.deleteAttribute(name);
+    body = mergeGeometries([body, fl]);
+  }
 
   // vidrios
   const ws = new THREE.Shape();
@@ -336,6 +352,14 @@ function carGeometries(profileKey, W) {
   if (sporty) trimParts.push(bx(W * 0.8, 0.04, 0.3, 0, by - 0.02, front - 0.12), bx(W * 0.7, 0.08, 0.35, 0, by, rear + 0.2));
   if (profileKey === 'wedge' || profileKey === 'super' || profileKey === 'hyper') trimParts.push(bx(W - 0.2, 0.05, 0.35, 0, 1.02, -2.1));
   if (profileKey === 'muscle') trimParts.push(bx(W - 0.3, 0.04, 0.22, 0, 1.1, rear + 0.2));
+  // tomas de aire laterales en los superdeportivos con motor central
+  if (['super', 'wedge', 'hyper', 'mid'].includes(profileKey)) for (const sx of [-1, 1]) {
+    const z = p.wr + ar + 0.42, y = by + 0.36;
+    trimParts.push(bx(0.05, 0.26, 0.6, sx * ((W / 2) * shapeF(y, z) + 0.004), y, z));
+    for (let k = 0; k < 3; k++) trimParts.push(bx(0.06, 0.02, 0.6, sx * ((W / 2) * shapeF(y, z) + 0.01), y - 0.08 + k * 0.08, z));
+  }
+  // capó con toma de aire en los muscle
+  if (profileKey === 'muscle') trimParts.push(bx(0.5, 0.06, 0.6, 0, 1.0, 1.3));
   const skL = p.wf - p.wr - ar * 2 - 0.1;
   for (const sx of [-1, 1]) trimParts.push(bx(0.05, 0.12, skL, sx * ((W / 2) * shapeF(by + 0.06, 0) + 0.005), by + 0.06, (p.wf + p.wr) / 2));
   // parrilla en rejilla, faros antiniebla y difusor trasero
@@ -626,6 +650,8 @@ export function makeBikeModel(spec, colorOverride) {
 export function makePlaneModel(spec = {}) {
   if (spec.style === 'jet') return makeJetModel(spec);
   if (spec.style === 'fighter') return makeFighterModel(spec);
+  if (spec.style === 'airliner') return makeAirlinerModel(spec);
+  if (spec.style === 'twin') return makeTwinModel(spec);
   const acro = spec.style === 'acro';
   const root = new THREE.Group();
   const body = new THREE.Group(); body.position.y = 1.25; root.add(body);
@@ -743,6 +769,119 @@ function makeJetModel(spec) {
   const burner = afterburners(body, [[-1.45, 0.35, -4.9], [1.45, 0.35, -4.9]], 0.28);
   navLights(body, [-6.7, -0.1, -1.7], [6.7, -0.1, -1.7], [[-6.7, -0.1, -2.0], [6.7, -0.1, -2.0], [0, 0.9, 0]]);
   return { root, body, prop, bodyMesh: fus, gear, burner, seat: [0, 2.15, 4.4] };
+}
+// Avión de pasajeros: fuselaje largo, alas en flecha con dos turbinas debajo, cola alta y cientos de ventanillas
+function makeAirlinerModel(spec) {
+  const root = new THREE.Group();
+  const body = new THREE.Group(); body.position.y = 2.9; root.add(body);
+  const white = paintMat(spec.color ?? 0xf6f7f9);
+  const blue = stdMat(0x0d4f8b, { roughness: 0.35, metalness: 0.3 });
+  const teal = stdMat(0x13b5a6, { roughness: 0.35, metalness: 0.3 });
+  const grey = stdMat(0xb7bcc2, { roughness: 0.35, metalness: 0.75 });
+  const dark = stdMat(0x1c1f23, { roughness: 0.5, metalness: 0.4 });
+  const L = 34, R0 = 1.95, prof = [], N = 30;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const r = t < 0.1 ? R0 * Math.pow(t / 0.1, 0.55) : t > 0.76 ? R0 * (1 - Math.pow((t - 0.76) / 0.24, 1.4) * 0.85) : R0;
+    prof.push(new THREE.Vector2(Math.max(0.1, r), L / 2 - t * L));
+  }
+  const fus = new THREE.Mesh(new THREE.LatheGeometry(prof.reverse(), 26).rotateX(Math.PI / 2), white); fus.castShadow = true; body.add(fus);
+  // cola levantada (la parte trasera sube un poco)
+  // franja del costado y panza
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(R0 + 0.02, R0 + 0.02, L * 0.66, 26, 1, true, Math.PI * 0.5 - 0.2, Math.PI + 0.4).rotateX(Math.PI / 2), blue);
+  band.scale.set(1, 0.2, 1); band.position.set(0, -0.62, -0.5); body.add(band);
+  const band2 = new THREE.Mesh(new THREE.CylinderGeometry(R0 + 0.03, R0 + 0.03, L * 0.66, 26, 1, true).rotateX(Math.PI / 2), teal); band2.scale.set(1, 0.05, 1); band2.position.set(0, -0.2, -0.5); body.add(band2);
+  // ventanillas (una sola malla) y puertas
+  const wg = [];
+  for (const sx of [-1, 1]) {
+    for (let k = 0; k < 34; k++) wg.push(new THREE.BoxGeometry(0.05, 0.36, 0.24).translate(sx * (R0 - 0.005), 0.45, 10.5 - k * 0.66));
+    for (const z of [11.6, -12.2]) wg.push(new THREE.BoxGeometry(0.04, 1.75, 0.9).translate(sx * (R0 - 0.02), 0.05, z));
+  }
+  body.add(new THREE.Mesh(mergeGeometries(wg), dark));
+  // cabina: parabrisas oscuro
+  const ck = new THREE.Mesh(new THREE.SphereGeometry(1.35, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), glassMat); ck.scale.set(1.05, 0.42, 1.2); ck.position.set(0, 0.62, L / 2 - 2.0); body.add(ck);
+  // alas en flecha con flaps y winglets
+  const ws = new THREE.Shape();
+  ws.moveTo(0, 3.6); ws.lineTo(15.5, -3.4); ws.lineTo(15.5, -4.5); ws.lineTo(0, -3.0); ws.closePath();
+  const wingG = new THREE.ExtrudeGeometry(ws, { depth: 0.32, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 1 }).rotateX(Math.PI / 2);
+  for (const sx of [-1, 1]) {
+    const w = new THREE.Mesh(wingG, white); w.scale.x = sx; w.position.set(0, -1.05, 0.6); w.rotation.z = sx * 0.06; w.castShadow = true; body.add(w);
+    const wl = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 1.4), teal); wl.position.set(sx * 15.6, 0.0, -3.5); wl.rotation.z = -sx * 0.22; body.add(wl);
+    // turbina bajo el ala
+    const ex = sx * 5.8, ez = 2.6;
+    const nac = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.85, 4.2, 22).rotateX(Math.PI / 2), grey); nac.position.set(ex, -1.85, ez); nac.castShadow = true; body.add(nac);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.12, 8, 22), white); lip.position.set(ex, -1.85, ez + 2.1); body.add(lip);
+    const fan = new THREE.Mesh(new THREE.CircleGeometry(0.92, 20), dark); fan.position.set(ex, -1.85, ez + 2.0); body.add(fan);
+    const spin = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.6, 12).rotateX(Math.PI / 2), grey); spin.position.set(ex, -1.85, ez + 2.1); body.add(spin);
+    const pyl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.9, 3.2), white); pyl.position.set(ex, -1.1, ez - 0.2); body.add(pyl);
+    const noz = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.2, 16).rotateX(-Math.PI / 2), dark); noz.position.set(ex, -1.85, ez - 2.6); body.add(noz);
+  }
+  // cola: deriva alta con el logo y estabilizadores
+  const vtS = new THREE.Shape(); vtS.moveTo(0, 0); vtS.lineTo(-6.2, 0); vtS.lineTo(-7.4, 7.2); vtS.lineTo(-5.2, 7.2); vtS.closePath();
+  const vt = new THREE.Mesh(new THREE.ExtrudeGeometry(vtS, { depth: 0.3, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(0.15, 0, 0), blue);
+  vt.position.set(0, 1.3, -L / 2 + 6.8); vt.castShadow = true; body.add(vt);
+  const sun = new THREE.Mesh(new THREE.CircleGeometry(1.0, 20), stdMat(0xffc23a, { emissive: 0x332200 }));
+  for (const sx of [-1, 1]) { const m = sun.clone(); m.position.set(sx * 0.17, 5.2, -L / 2 + 2.4); m.rotation.y = sx * Math.PI / 2; body.add(m); }
+  const hsS = new THREE.Shape(); hsS.moveTo(0, 1.4); hsS.lineTo(6, -1.2); hsS.lineTo(6, -2.0); hsS.lineTo(0, -1.4); hsS.closePath();
+  const hsG = new THREE.ExtrudeGeometry(hsS, { depth: 0.18, bevelEnabled: false }).rotateX(Math.PI / 2);
+  for (const sx of [-1, 1]) { const h = new THREE.Mesh(hsG, white); h.scale.x = sx; h.position.set(0, 0.7, -L / 2 + 3.6); body.add(h); }
+  // tren de aterrizaje: rueda de nariz y dos boggies de 4 ruedas
+  const wheelG = new THREE.CylinderGeometry(0.55, 0.55, 0.38, 16).rotateZ(Math.PI / 2);
+  const legM = stdMat(0x8a8f96, { metalness: 0.85, roughness: 0.3 });
+  const gear = new THREE.Group(); gear.position.y = -1.2; body.add(gear);
+  for (const sx of [-0.25, 0.25]) { const w = new THREE.Mesh(wheelG, tireMat); w.position.set(sx, -1.15, 13); gear.add(w); }
+  { const l = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.3, 0.18), legM); l.position.set(0, -0.55, 13); gear.add(l); }
+  for (const sx of [-3.2, 3.2]) {
+    for (const dz of [-0.65, 0.65]) for (const dx of [-0.35, 0.35]) { const w = new THREE.Mesh(wheelG, tireMat); w.position.set(sx + dx, -1.15, -0.4 + dz); gear.add(w); }
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.4, 0.25), legM); l.position.set(sx, -0.5, -0.4); gear.add(l);
+  }
+  const prop = new THREE.Group(); body.add(prop);
+  const burner = afterburners(body, [[-5.8, -1.85, -0.6], [5.8, -1.85, -0.6]], 0.45);
+  navLights(body, [-15.6, -0.7, -3.6], [15.6, -0.7, -3.6], [[-15.6, -0.7, -4.2], [15.6, -0.7, -4.2], [0, 2.0, 2], [0, -2.0, -2]]);
+  return { root, body, prop, bodyMesh: fus, gear, burner, seat: [0, 3.8, L / 2 - 2.4] };
+}
+// Bimotor de ala alta: dos hélices en góndolas, morro chato, tren triciclo
+function makeTwinModel(spec) {
+  const root = new THREE.Group();
+  const body = new THREE.Group(); body.position.y = 1.45; root.add(body);
+  const white = paintMat(spec.color ?? 0xf2f2f2);
+  const red = stdMat(0xc8102e, { roughness: 0.4 });
+  const navy = stdMat(0x0b2a5b, { roughness: 0.4 });
+  const dark = stdMat(0x23262a, { roughness: 0.5, metalness: 0.4 });
+  const L = 10, prof = [], N = 18;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const r = t < 0.15 ? 0.85 * Math.pow(t / 0.15, 0.5) : t > 0.6 ? 0.85 * (1 - (t - 0.6) / 0.4 * 0.82) : 0.85;
+    prof.push(new THREE.Vector2(Math.max(0.08, r), L / 2 - t * L));
+  }
+  const fus = new THREE.Mesh(new THREE.LatheGeometry(prof.reverse(), 20).rotateX(Math.PI / 2), white); fus.castShadow = true; body.add(fus);
+  const st = new THREE.Mesh(new THREE.CylinderGeometry(0.87, 0.87, L * 0.6, 20, 1, true).rotateX(Math.PI / 2), red); st.scale.set(1, 0.12, 1); st.position.set(0, -0.15, -0.2); body.add(st);
+  const ck = new THREE.Mesh(new THREE.SphereGeometry(0.7, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), glassMat); ck.scale.set(1.05, 0.55, 1.3); ck.position.set(0, 0.32, 2.9); body.add(ck);
+  const wg = []; for (const sx of [-1, 1]) for (let k = 0; k < 4; k++) wg.push(new THREE.BoxGeometry(0.04, 0.32, 0.42).translate(sx * 0.84, 0.25, 1.6 - k * 0.75));
+  body.add(new THREE.Mesh(mergeGeometries(wg), dark));
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(15, 0.2, 1.7), white); wing.position.set(0, 0.88, 0.9); wing.castShadow = true; body.add(wing);
+  for (const sx of [-1, 1]) {
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.22, 1.7), red); tip.position.set(sx * 7.6, 0.88, 0.9); body.add(tip);
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.4, 0.2), white); strut.position.set(sx * 1.9, 0.2, 0.9); strut.rotation.z = sx * 0.85; body.add(strut);
+  }
+  const props = [];
+  const bladeG = new THREE.BoxGeometry(0.12, 2.1, 0.05);
+  for (const sx of [-1, 1]) {
+    const nac = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.3, 2.6, 14).rotateX(Math.PI / 2), white); nac.position.set(sx * 2.7, 0.7, 1.4); nac.castShadow = true; body.add(nac);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 12).rotateX(Math.PI / 2), red); cone.position.set(sx * 2.7, 0.7, 2.95); body.add(cone);
+    const p = new THREE.Group(); p.position.set(sx * 2.7, 0.7, 2.8); body.add(p); props.push(p);
+    for (let k = 0; k < 3; k++) { const b = new THREE.Mesh(bladeG, dark); b.rotation.z = k * Math.PI * 2 / 3; p.add(b); }
+  }
+  const vt = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.8, 1.4), navy); vt.position.set(0, 0.95, -L / 2 + 0.8); vt.rotation.x = -0.25; body.add(vt);
+  const ht = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.1, 0.9), white); ht.position.set(0, 0.25, -L / 2 + 0.6); body.add(ht);
+  const wheelG = new THREE.CylinderGeometry(0.26, 0.26, 0.16, 12).rotateZ(Math.PI / 2);
+  const gear = new THREE.Group(); gear.position.y = -0.5; body.add(gear);
+  for (const [x, z] of [[0, 3.6], [1.3, 0.3], [-1.3, 0.3]]) {
+    const w = new THREE.Mesh(wheelG, tireMat); w.position.set(x, -0.69, z); gear.add(w);
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), stdMat(0x777777, { metalness: 0.8 })); leg.position.set(x, -0.3, z); gear.add(leg);
+  }
+  navLights(body, [-7.8, 0.88, 0.9], [7.8, 0.88, 0.9], [[-7.8, 0.95, 0.5], [7.8, 0.95, 0.5], [0, 1.9, -4.6]]);
+  return { root, body, prop: props[0], props, bodyMesh: fus, gear, seat: [0, 1.95, 2.5] };
 }
 // llama de la postcombustión (se agranda con el acelerador y con Shift)
 const burnerMat = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });

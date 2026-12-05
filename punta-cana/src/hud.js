@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { G } from './state.js';
-import { ROADS, RH, GMIN, GMAX, RUNWAY, PIER, LOC, BEACH_X, ROB_SITES, ISLANDS, GRIDS, MIAMI, MX, MZ, BRIDGE } from './world.js';
+import { ROADS, RH, GMIN, GMAX, RUNWAY, PIER, LOC, BEACH_X, ROB_SITES, ISLANDS, GRIDS, MIAMI, MX, MZ, BRIDGE, NY, NX, NZ, NYBR, NY_RUNWAY, MIA_AIR, MIA_RUNWAY } from './world.js';
 import { colliders } from './collision.js';
 import { WEAPONS } from './weapons.js';
 import { iconSvg } from './wheel.js';
@@ -13,7 +13,7 @@ let mapCanvas = null, mm = null, el = {};
 let bigT = 0, subT = 0, subQueue = [], shownMoney = 0;
 const S = 1; // px por metro en el mapa estático
 const _lp = new THREE.Vector3();
-const OFF = 700, OZ = 1160, MAPW = 2100, MAPH = 1860; // el mapa llega hasta las islas (x = 1400) y Miami (z = -1130)
+const OFF = 700, OZ = 1300, MAPW = 2100, MAPH = 2000; // el mapa llega hasta las islas (x = 1400) y Miami (z = -1130)
 
 function buildMap() {
   mapCanvas = document.createElement('canvas');
@@ -46,7 +46,20 @@ function buildMap() {
   for (const z of MZ) c.fillRect(MX[0] - RH + OFF, z - RH + OZ, MX[3] - MX[0] + RH * 2, RH * 2);
   c.fillRect(BRIDGE.x - RH + OFF, -885 + OZ, RH * 2, 885 + GMIN);
   c.fillStyle = '#f2f2f2'; c.fillRect(BRIDGE.x - 2 + OFF, BRIDGE.z0 + OZ, 4, BRIDGE.z1 - BRIDGE.z0);
-  c.fillStyle = '#fff'; c.font = 'bold 34px sans-serif'; c.textAlign = 'center'; c.fillText('MIAMI', -150 + OFF, -990 + OZ); c.font = 'bold 22px sans-serif'; c.fillText('PUNTA CANA', -150 + OFF, -730 + OZ);
+  // Gran Manzana, su aeropuerto, el puente colgante y el aeropuerto de Miami
+  c.fillStyle = '#4c7a45'; c.fillRect(NY.x0 + OFF, NY.z0 + OZ, NY.x1 - NY.x0, NY.z1 - NY.z0);
+  c.fillRect(MIA_AIR.x0 + OFF, MIA_AIR.z0 + OZ, MIA_AIR.x1 - MIA_AIR.x0, MIA_AIR.z1 - MIA_AIR.z0);
+  c.fillStyle = '#545a60';
+  for (const x of NX) c.fillRect(x - RH + OFF, NZ[0] - RH + OZ, RH * 2, NZ[NZ.length - 1] - NZ[0] + RH * 2);
+  for (const z of NZ) c.fillRect(NX[0] - RH + OFF, z - RH + OZ, NX[NX.length - 1] - NX[0] + RH * 2, RH * 2);
+  c.fillRect(NX[NX.length - 1] + OFF, NYBR.z - RH + OZ, MX[0] - NX[NX.length - 1], RH * 2);
+  c.fillRect(MX[1] - RH + OFF, MIA_AIR.z1 - 6 + OZ, RH * 2, MZ[0] - MIA_AIR.z1 + 6);
+  c.fillStyle = '#d9d2c2'; c.fillRect(NYBR.x0 + OFF, NYBR.z - 2 + OZ, NYBR.x1 - NYBR.x0, 4);
+  c.fillStyle = '#3a3d42';
+  for (const r of [NY_RUNWAY, MIA_RUNWAY]) c.fillRect(r.x0 + OFF, r.z0 + OZ, r.x1 - r.x0, r.z1 - r.z0);
+  c.fillStyle = '#fff'; c.font = 'bold 30px sans-serif'; c.textAlign = 'center'; c.fillText('GRAN MANZANA', -330 + OFF, -760 + OZ);
+  c.font = 'bold 16px sans-serif'; c.fillText('✈ AEROPUERTO', -560 + OFF, -1200 + OZ); c.fillText('✈ AEROPUERTO MIAMI', 215 + OFF, -1278 + OZ); c.fillText('✈ AEROPUERTO', -380 + OFF, -640 + OZ);
+  c.fillStyle = '#fff'; c.font = 'bold 34px sans-serif'; c.textAlign = 'center'; c.fillText('MIAMI', 215 + OFF, -835 + OZ); c.font = 'bold 22px sans-serif'; c.fillText('PUNTA CANA', -150 + OFF, -700 + OZ);
   c.fillStyle = '#9aa1a8';
   for (const b of colliders) if (b.t === 0 && b.h > 3) c.fillRect(b.x0 + OFF, b.z0 + OZ, b.x1 - b.x0, b.z1 - b.z0);
 }
@@ -100,15 +113,24 @@ function routeIn(g, from, to) {
   for (let n = t; n >= 0; n = prev[n]) pts.push(pos(n));
   return pts.reverse();
 }
-const cityOf = (p) => (p.z < -775 ? 1 : 0);
+// 0 = Punta Cana, 1 = Miami (y su aeropuerto), 2 = Gran Manzana
+const cityOf = (p) => (p.z < -775 ? (p.x < -60 ? 2 : 1) : 0);
+// puertas entre ciudades: [ciudad A, punto en A, ciudad B, punto en B]
+const LINKS = [[0, { x: BRIDGE.x, z: GMIN }, 1, { x: BRIDGE.x, z: MZ[MZ.length - 1] }], [1, { x: MX[0], z: NYBR.z }, 2, { x: NX[NX.length - 1], z: NYBR.z }]];
+function hop(a, b) { for (const [ca, pa, cb, pb] of LINKS) { if (ca === a && cb === b) return [pa, pb]; if (cb === a && ca === b) return [pb, pa]; } return null; }
 function computeRoute(from, to) {
   let pts;
   const a = cityOf(from), b = cityOf(to);
   if (a === b) pts = routeIn(GRIDS[a], from, to);
   else {
-    // cruzar por el puente: calle x = 150 entre el último cruce de Punta Cana y el primero de Miami
-    const pc = { x: BRIDGE.x, z: GMIN }, mi = { x: BRIDGE.x, z: MZ[MZ.length - 1] };
-    pts = a === 0 ? routeIn(GRIDS[0], from, pc).concat(routeIn(GRIDS[1], mi, to)) : routeIn(GRIDS[1], from, mi).concat(routeIn(GRIDS[0], pc, to));
+    // de una ciudad a otra por los puentes (Punta Cana – Miami – Gran Manzana)
+    const path = Math.abs(a - b) === 1 ? [a, b] : [a, 1, b];
+    pts = []; let cur = from;
+    for (let k = 0; k < path.length - 1; k++) {
+      const [pa, pb] = hop(path[k], path[k + 1]);
+      pts = pts.concat(routeIn(GRIDS[path[k]], cur, pa)); cur = pb;
+    }
+    pts = pts.concat(routeIn(GRIDS[b], cur, to));
   }
   const out = [{ x: from.x, z: from.z }];
   for (const p of pts.concat([{ x: to.x, z: to.z }])) { const l = out[out.length - 1]; if (Math.hypot(p.x - l.x, p.z - l.z) > 0.5) out.push({ x: p.x, z: p.z }); }

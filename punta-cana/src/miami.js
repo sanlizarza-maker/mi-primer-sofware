@@ -81,8 +81,12 @@ export function buildMiami(K) {
     boxGeo(acc, 'cable', 'cable', (x0 + x1) / 2, MIAMI.z1 - 0.6, x1 - x0, 0.14, 0.1, 1.05, 8, 8);
   }
   for (const [z0, z1] of [[MIAMI.z0, MIAMI.z1]]) {
-    boxGeo(acc, 'white', 'white', MIAMI.x0 + 0.6, (z0 + z1) / 2, 0.5, z1 - z0, 0.95, 0, 8, 8);
-    boxGeo(acc, 'white', 'white', 200, MIAMI.z0 + 0.6, 460, 0.5, 0.95, 0, 8, 8);
+    // muro oeste con un hueco para el puente de la Gran Manzana (z = -985)
+    boxGeo(acc, 'white', 'white', MIAMI.x0 + 0.6, (z0 + -996) / 2, 0.5, -996 - z0, 0.95, 0, 8, 8);
+    boxGeo(acc, 'white', 'white', MIAMI.x0 + 0.6, (-974 + z1) / 2, 0.5, z1 + 974, 0.95, 0, 8, 8);
+    // muro norte con un hueco para la calle al aeropuerto (x = 150)
+    boxGeo(acc, 'white', 'white', (MIAMI.x0 + 139) / 2, MIAMI.z0 + 0.6, 139 - MIAMI.x0, 0.5, 0.95, 0, 8, 8);
+    boxGeo(acc, 'white', 'white', (161 + 430) / 2, MIAMI.z0 + 0.6, 430 - 161, 0.5, 0.95, 0, 8, 8);
   }
   // arena de Miami Beach (se une con la playa de Punta Cana)
   const sg = new THREE.PlaneGeometry(130, 350, 26, 8).rotateX(-Math.PI / 2); sg.translate(505, 0, -975);

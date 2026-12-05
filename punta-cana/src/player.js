@@ -59,7 +59,7 @@ export class Player {
     let best = null, bd = 6;
     for (const v of G.vehicles) {
       if (v.dead) continue;
-      const d = Math.hypot(v.pos.x - this.pos.x, v.pos.z - this.pos.z) - (v.isPlane ? (v.spec.style === 'jet' || v.spec.style === 'fighter' ? 4 : 1.5) : v.isBoat ? Math.max(0, v.spec.L / 2 - 3) : 0);
+      const d = Math.hypot(v.pos.x - this.pos.x, v.pos.z - this.pos.z) - (v.isPlane ? (v.spec.style === 'airliner' ? 9 : v.spec.style === 'jet' || v.spec.style === 'fighter' ? 4 : 1.5) : v.isBoat ? Math.max(0, v.spec.L / 2 - 3) : 0);
       if (d < bd && Math.abs(v.pos.y - this.pos.y) < 3) { bd = d; best = v; }
     }
     return best;

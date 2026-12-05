@@ -265,7 +265,7 @@ export class Vehicle {
     const gh = groundHeight(this.pos.x, this.pos.z);
     const drag = s.cd * this.airSpeed * this.airSpeed + (this.onGround ? (c.brake ? 10 : 0.5) : 0);
     // postcombustión (Shift) en jets y cazas
-    this.ab = !this.dead && c.boost && (s.style === 'jet' || s.style === 'fighter') && this.throttle > 0.5 ? 1 : 0;
+    this.ab = !this.dead && c.boost && (s.style === 'jet' || s.style === 'fighter' || s.style === 'airliner') && this.throttle > 0.5 ? 1 : 0;
     this.airSpeed += (this.throttle * s.thrust * (1 + this.ab * (s.style === 'fighter' ? 0.75 : 0.4)) - drag - Math.sin(this.pitch) * 9.8) * dt;
     this.airSpeed = Math.max(0, this.airSpeed);
     if (this.onGround) {
@@ -314,7 +314,7 @@ export class Vehicle {
     // límites lejanos
     if (Math.abs(this.pos.x) > 1450 || Math.abs(this.pos.z) > 1450) this.heading = wrapAngle(this.heading + Math.PI * dt * 0.5);
     if (this.pos.y > 700) this.pitch = Math.min(this.pitch, 0);
-    this.parts.prop.rotation.z += (5 + this.throttle * 60) * dt;
+    if (this.parts.props) for (const pp of this.parts.props) pp.rotation.z += (5 + this.throttle * 60) * dt; else this.parts.prop.rotation.z += (5 + this.throttle * 60) * dt;
     const pr = this.parts;
     if (pr.gear) { const k = this.gearK = lerp(this.gearK ?? 1, this.gearUp ? 0 : 1, Math.min(1, dt * 3)); pr.gear.scale.y = Math.max(0.01, k); pr.gear.visible = k > 0.03; }
     if (pr.burner) {
@@ -519,7 +519,7 @@ export function vehicleInteractions(dt) {
 }
 
 export function circles(v) {
-  if (v.isPlane) return [{ x: v.pos.x, z: v.pos.z, r: 2.5 }];
+  if (v.isPlane) return [{ x: v.pos.x, z: v.pos.z, r: v.spec.style === 'airliner' ? 5.5 : 2.5 }];
   const sh = Math.sin(v.heading), ch = Math.cos(v.heading), off = v.spec.L * 0.27, r = v.spec.W * 0.55;
   return [{ x: v.pos.x + sh * off, z: v.pos.z + ch * off, r }, { x: v.pos.x - sh * off, z: v.pos.z - ch * off, r }];
 }

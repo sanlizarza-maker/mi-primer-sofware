@@ -8,6 +8,7 @@ import { mulberry32, smoothstep, clamp } from './util.js';
 import { makeBoat, stdMat, setCarEnv, headMat, tailMat, strobeMat, navRedMat, navGreenMat } from './models.js';
 import { foliageAssets, makeGrass, windU } from './foliage.js';
 import { buildMiami } from './miami.js';
+import { buildNY } from './ny.js';
 
 // ---------- Mapa ----------
 export const ROADS = [-450, -250, -50, 150, 350];
@@ -16,15 +17,29 @@ export const GMIN = -450, GMAX = 350;
 export const BEACH_X = 440, WATER_Y = -1.0;
 export const SIDEWALKS = ROADS.flatMap((r) => [r - 10.5, r + 10.5]).sort((a, b) => a - b);
 export const PIER = { x0: 452, x1: 600, z: 520, hw: 3.5 };
-export const BOUNDS = { minX: -690, maxX: 505, minZ: -1125, maxZ: 690 };
+export const BOUNDS = { minX: -690, maxX: 505, minZ: -1265, maxZ: 690 };
 // ---------- Miami (ciudad pequeña al norte, unida por un puente atirantado) ----------
 export const MIAMI = { x0: -30, x1: 440, z0: -1130, z1: -850 };
 export const MX = [50, 150, 250, 350], MZ = [-1085, -985, -885];
 export const BRIDGE = { x: 150, z0: -856, z1: -692, hw: 10 };
+// ---------- Gran Manzana (isla estilo Nueva York, al oeste de Miami; puente colgante sobre el río) ----------
+export const NY = { x0: -640, x1: -140, z0: -1190, z1: -790 };
+export const NX = [-470, -390, -310, -230, -160], NZ = [-1165, -1105, -1045, -985, -925, -865, -815];
+export const NYBR = { z: -985, x0: -142, x1: -28, hw: 10 }; // puente colgante Gran Manzana – Miami
+export const NY_RUNWAY = { x0: -632, x1: -597, z0: -1175, z1: -805 };
+// aeropuerto de Miami: al norte de la ciudad, en terreno ganado al mar
+export const MIA_AIR = { x0: -25, x1: 445, z0: -1270, z1: -1130 };
+export const MIA_RUNWAY = { x0: 10, x1: 420, z0: -1252, z1: -1218 };
+export function nyBridgeH(x) {
+  const t = (NYBR.x1 - x) / (NYBR.x1 - NYBR.x0);
+  if (t <= 0 || t >= 1) return 0;
+  return 7 * (0.5 - 0.5 * Math.cos(t * Math.PI * 2)) ** 0.85;
+}
 // cuadrículas de calles (tráfico, peatones, GPS, mecánico)
 export const GRIDS = [
   { xs: ROADS, zs: ROADS, x0: GMIN, x1: GMAX, z0: GMIN, z1: GMAX },
   { xs: MX, zs: MZ, x0: MX[0], x1: MX[MX.length - 1], z0: MZ[0], z1: MZ[MZ.length - 1], miami: true },
+  { xs: NX, zs: NZ, x0: NX[0], x1: NX[NX.length - 1], z0: NZ[0], z1: NZ[NZ.length - 1], ny: true },
 ];
 export function gridAt(x, z) {
   let best = GRIDS[0], bd = Infinity;
@@ -45,6 +60,9 @@ const LAND = [
   { x0: 141.5, x1: 158.5, z0: -860, z1: -686 },
   { x0: -25, x1: 505, z0: -1125, z1: -855 },
   { x0: 446, x1: 505, z0: -1125, z1: -686 },
+  { x0: NY.x0 + 2, x1: NY.x1, z0: NY.z0 + 2, z1: NY.z1 - 2 }, // Gran Manzana
+  { x0: NYBR.x0 - 2, x1: NYBR.x1 + 4, z0: NYBR.z - 8.5, z1: NYBR.z + 8.5 }, // puente colgante
+  { x0: MIA_AIR.x0, x1: MIA_AIR.x1, z0: MIA_AIR.z0 + 2, z1: MIA_AIR.z1 + 6 }, // aeropuerto de Miami
 ];
 // mete un punto dentro de la tierra; devuelve la normal del borde si lo tuvo que mover
 export function clampLand(p) {
@@ -133,6 +151,9 @@ export function groundHeight(x, z) {
     if (z >= -697) return 0;
     if (Math.abs(x - BRIDGE.x) < BRIDGE.hw + 0.6 && z > BRIDGE.z0 - 6 && z < BRIDGE.z1 + 6) return bridgeH(z);
     if (x >= MIAMI.x0 && z >= MIAMI.z0 && z <= MIAMI.z1) return 0;
+    if (x >= MIA_AIR.x0 && z >= MIA_AIR.z0 && z <= MIA_AIR.z1 + 1) return 0;
+    if (x >= NY.x0 && x <= NY.x1 && z >= NY.z0 && z <= NY.z1) return 0;
+    if (Math.abs(z - NYBR.z) < NYBR.hw + 0.6 && x > NYBR.x0 - 6 && x < NYBR.x1 + 6) return nyBridgeH(x);
     return -4;
   }
   let h = -(x - BEACH_X) * (3 / 160);
@@ -163,6 +184,13 @@ export function isOnRoad(x, z, m = 0) {
     for (const r of MX) if (Math.abs(x - r) < h && z > MZ[0] - h && z < MZ[2] + h) return true;
     for (const r of MZ) if (Math.abs(z - r) < h && x > MX[0] - h && x < MX[3] + h) return true;
   }
+  if (z < -780 && x < -20) {
+    for (const r of NX) if (Math.abs(x - r) < h && z > NZ[0] - h && z < NZ[NZ.length - 1] + h) return true;
+    for (const r of NZ) if (Math.abs(z - r) < h && x > NX[0] - h && x < NX[NX.length - 1] + h) return true;
+    if (Math.abs(z - NYBR.z) < h && x > NX[NX.length - 1] && x < MX[0]) return true; // puente + calle hasta Miami
+    if (x > NY_RUNWAY.x0 - m && x < NY_RUNWAY.x1 + m && z > NY_RUNWAY.z0 - m && z < NY_RUNWAY.z1 + m) return true;
+  }
+  if (z < -1200 && x > MIA_RUNWAY.x0 - m && x < MIA_RUNWAY.x1 + m && z > MIA_RUNWAY.z0 - m && z < MIA_RUNWAY.z1 + m) return true;
   if (x > RUNWAY.x0 - m && x < RUNWAY.x1 + m && z > RUNWAY.z0 - m && z < RUNWAY.z1 + m) return true;
   return false;
 }
@@ -223,6 +251,19 @@ function facadeSet(kind) {
   } else if (kind === 'deco') {
     grain('#fbf8f2', 0.04, 7000);
     rgh.fillStyle = RM(0.82, 0); rgh.fillRect(0, 0, S, S);
+  } else if (kind === 'brick') {
+    // ladrillo rojo oscuro (Gran Manzana): hiladas con juntas claras y ladrillos de tonos distintos
+    col.fillStyle = '#8a4636'; col.fillRect(0, 0, S, S);
+    for (let yy = 0; yy < S; yy += 8) for (let xx = ((yy / 8) % 2) * 9; xx < S; xx += 18) {
+      const v = R(); col.fillStyle = `rgb(${120 + v * 50 | 0},${52 + v * 26 | 0},${40 + v * 18 | 0})`; col.fillRect(xx, yy, 16, 6);
+    }
+    hgt.fillStyle = '#9a9a9a'; hgt.fillRect(0, 0, S, S);
+    hgt.fillStyle = '#6a6a6a'; for (let yy = 6; yy < S; yy += 8) hgt.fillRect(0, yy, S, 2);
+    rgh.fillStyle = RM(0.9, 0); rgh.fillRect(0, 0, S, S);
+    for (let i = 0; i < 30; i++) { col.fillStyle = `rgba(30,20,15,${0.04 + R() * 0.05})`; col.fillRect(R() * S, R() * S, 30 + R() * 90, 60 + R() * 200); }
+  } else if (kind === 'lime') {
+    grain('#d9cfbd', 0.06, 9000);
+    rgh.fillStyle = RM(0.85, 0); rgh.fillRect(0, 0, S, S);
   } else if (kind === 'glass') {
     const g = col.createLinearGradient(0, 0, S, S); g.addColorStop(0, '#1d3d5e'); g.addColorStop(0.5, '#3e6f96'); g.addColorStop(1, '#173250');
     col.fillStyle = g; col.fillRect(0, 0, S, S);
@@ -290,6 +331,45 @@ function facadeSet(kind) {
         col.fillStyle = '#ffffff'; col.fillRect(wx - 10, wy - 12, ww + 20, 9);
         col.fillStyle = 'rgba(0,0,0,0.28)'; col.fillRect(wx - 6, wy - 3, ww + 12, 9);
       }
+    } else if (kind === 'brick') {
+      // dos ventanas de guillotina con dintel y alféizar de piedra; escalera de incendios negra en algunas columnas
+      for (const ox of [18, 70]) {
+        const wx = x + ox, wy = y + 26, ww = 40, wh = 72;
+        hgt.fillStyle = '#d8d8d8'; hgt.fillRect(wx - 5, wy - 9, ww + 10, 8); hgt.fillRect(wx - 4, wy + wh, ww + 8, 6);
+        col.fillStyle = '#e6dfd2'; col.fillRect(wx - 5, wy - 9, ww + 10, 8); col.fillRect(wx - 4, wy + wh, ww + 8, 6);
+        hgt.fillStyle = '#2c2c2c'; hgt.fillRect(wx, wy, ww, wh);
+        const g = col.createLinearGradient(wx, wy, wx, wy + wh); g.addColorStop(0, '#1d2a35'); g.addColorStop(1, '#5d7a90');
+        col.fillStyle = g; col.fillRect(wx, wy, ww, wh);
+        col.fillStyle = '#f1ece2'; col.fillRect(wx, wy + wh / 2 - 2, ww, 4); col.fillRect(wx, wy, ww, 3); col.fillRect(wx, wy, 3, wh); col.fillRect(wx + ww - 3, wy, 3, wh);
+        if (R() < 0.35) { col.fillStyle = `rgba(${200 + R() * 55 | 0},${150 + R() * 80 | 0},${90 + R() * 80 | 0},0.85)`; col.fillRect(wx + 3, wy + 3, ww - 6, wh / 2 - 5); } // cortina
+        rgh.fillStyle = RM(0.06, 0.4); rgh.fillRect(wx, wy, ww, wh);
+        em.fillStyle = lit(true); em.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
+      }
+      if (b % 4 === 1) {
+        // escalera de incendios: plataforma, baranda y escalerilla diagonal
+        col.fillStyle = '#16181a'; hgt.fillStyle = '#ffffff';
+        col.fillRect(x + 8, y + 104, C - 16, 5); hgt.fillRect(x + 8, y + 104, C - 16, 5);
+        col.fillRect(x + 8, y + 84, C - 16, 2); hgt.fillRect(x + 8, y + 84, C - 16, 2);
+        for (let k = 0; k <= 12; k++) { col.fillRect(x + 8 + k * 9.3, y + 84, 2, 22); hgt.fillRect(x + 8 + k * 9.3, y + 84, 2, 22); }
+        col.save(); col.translate(x + 30, y + 104); col.rotate(-0.72); col.fillRect(0, -2, 100, 4); col.restore();
+        rgh.fillStyle = RM(0.5, 0.7); rgh.fillRect(x + 8, y + 84, C - 16, 26);
+      }
+    } else if (kind === 'lime') {
+      // Art Deco de piedra: pilastras verticales salientes, ventanas hundidas y antepechos oscuros con relieve
+      hgt.fillStyle = '#e0e0e0'; hgt.fillRect(x, y, 16, C); hgt.fillRect(x + C - 8, y, 8, C);
+      col.fillStyle = '#e8dfcc'; col.fillRect(x, y, 16, C);
+      col.fillStyle = 'rgba(0,0,0,0.18)'; col.fillRect(x + 16, y, 5, C);
+      const wx = x + 24, wy = y + 10, ww = C - 36, wh = 80;
+      hgt.fillStyle = '#383838'; hgt.fillRect(wx, wy, ww, wh);
+      const g = col.createLinearGradient(wx, wy, wx, wy + wh); g.addColorStop(0, '#1b2733'); g.addColorStop(1, '#4f6b80');
+      col.fillStyle = g; col.fillRect(wx, wy, ww, wh);
+      col.fillStyle = '#cfc6b2'; col.fillRect(wx + ww / 2 - 2, wy, 4, wh);
+      rgh.fillStyle = RM(0.06, 0.4); rgh.fillRect(wx, wy, ww, wh);
+      em.fillStyle = lit(true); em.fillRect(wx, wy, ww, wh);
+      // antepecho de metal oscuro con chevrones
+      col.fillStyle = '#3d3a35'; col.fillRect(wx, y + 94, ww, 30); hgt.fillStyle = '#5a5a5a'; hgt.fillRect(wx, y + 94, ww, 30);
+      col.strokeStyle = '#b89b5e'; col.lineWidth = 2;
+      for (let k = 0; k < 4; k++) { col.beginPath(); col.moveTo(wx + 6 + k * 21, y + 118); col.lineTo(wx + 16 + k * 21, y + 100); col.lineTo(wx + 26 + k * 21, y + 118); col.stroke(); }
     } else if (kind === 'glass') {
       // muro cortina: paneles de vidrio con montantes de aluminio salientes
       hgt.fillStyle = '#e8e8e8'; hgt.fillRect(x, y, C, 6); hgt.fillRect(x, y, 6, C);
@@ -397,7 +477,7 @@ function makeTextures() {
     c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 2;
     for (let i = 0; i < 12; i++) { c.beginPath(); c.arc(R() * w, R() * h, 6 + R() * 12, 0, Math.PI * 1.2); c.stroke(); }
   });
-  T.F = { hotel: facadeSet('hotel'), glass: facadeSet('glass'), house: facadeSet('house'), mglass: facadeSet('mglass'), deco: facadeSet('deco') };
+  T.F = { hotel: facadeSet('hotel'), glass: facadeSet('glass'), house: facadeSet('house'), mglass: facadeSet('mglass'), deco: facadeSet('deco'), brick: facadeSet('brick'), lime: facadeSet('lime') };
   // adoquines de colores para las plazas y paseos de Miami
   T.pavers = canvasTex(256, 256, (c, w, h) => {
     const cols = ['#e9dcc6', '#d8c3a5', '#f1e7d6', '#cdb293'];
@@ -486,10 +566,19 @@ function makeMaterials() {
   MATS.mglass3 = wall(T.F.mglass, { envMapIntensity: 1.9, color: new THREE.Color(0xd9ecd8) });
   ['#ffc2d4', '#a8eadb', '#d7c4f5', '#ffd6a8', '#9fd8f0', '#fff0a0'].forEach((c, i) => { MATS['deco' + i] = wall(T.F.deco, { color: new THREE.Color(c) }); });
   MATS.white = new THREE.MeshStandardMaterial({ color: 0xf6f6f2, roughness: 0.55 });
+  // Gran Manzana: ladrillo en tres tonos, piedra caliza Art Deco, cobre verde, tanques de agua de madera
+  MATS.brick0 = wall(T.F.brick); MATS.brick1 = wall(T.F.brick, { color: new THREE.Color(0xc9a58a) }); MATS.brick2 = wall(T.F.brick, { color: new THREE.Color(0x9aa0a8) });
+  MATS.lime = wall(T.F.lime); MATS.lime2 = wall(T.F.lime, { color: new THREE.Color(0xc4c9cf) });
+  MATS.nyglass = wall(T.F.mglass, { envMapIntensity: 1.9, color: new THREE.Color(0xa9bdd6) });
+  MATS.copper = new THREE.MeshStandardMaterial({ color: 0x5fa28a, roughness: 0.55, metalness: 0.45 });
+  MATS.steel = new THREE.MeshStandardMaterial({ color: 0xc9ced4, roughness: 0.22, metalness: 0.95, envMapIntensity: 1.4 });
+  MATS.stone = new THREE.MeshStandardMaterial({ map: T.concrete, color: 0xcab89a, roughness: 0.9 });
+  MATS.waterTank = new THREE.MeshStandardMaterial({ map: T.wood, color: 0x9a7b5a, roughness: 0.95 });
+  MATS.taxiY = new THREE.MeshStandardMaterial({ color: 0xf2c200, roughness: 0.4 });
   MATS.pavers = ground(T.pavers, T.nSidewalk, { roughness: 0.8 });
   MATS.cable = new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.35, metalness: 0.6 });
   // neón: brilla poco de día y mucho de noche (el bloom lo hace resplandecer)
-  for (const [k, c] of [['neonP', 0xff2fa8], ['neonC', 0x22e6ff], ['neonY', 0xffd23a], ['neonV', 0x9b5cff], ['led', 0xdff6ff]]) {
+  for (const [k, c] of [['neonP', 0xff2fa8], ['neonC', 0x22e6ff], ['neonY', 0xffd23a], ['neonV', 0x9b5cff], ['led', 0xdff6ff], ['neonG', 0x3dff7a], ['neonR', 0xff3b2f]]) {
     MATS[k] = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.4 });
     neonMats.push(MATS[k]);
   }
@@ -562,7 +651,7 @@ function addPalm(x, z, s = 1) {
   palms.push({ x, z, s: s * rr(0.8, 1.25), r: R() * 6.28 });
   addCircle(x, z, 0.45, 8);
 }
-const extraTls = { z: [], x: [] }, extraBenches = [], extraBins = [];
+const extraTls = { z: [], x: [] }, extraBenches = [], extraBins = [], extraTrees = [];
 function bldReg(acc, key, x, z, w, d, h, label, roofKey = 'roof') {
   regB = true; building(acc, key, x, z, w, d, h, roofKey); regB = false;
   if (label) BLDGS[BLDGS.length - 1].label = label;
@@ -1053,6 +1142,8 @@ export function buildWorld() {
   }
   addBox(-460, -535, -300, -495, 22);
   sign('AEROPUERTO INTERNACIONAL PUNTA CANA', -380, 7, -494.6, 40, 3.5, 0, '#5a3d1e', '#fff3d6');
+  // aviones estacionados en la plataforma
+  parkingSpots.push({ x: -395, z: -560, h: Math.PI / 2, spec: 'airliner', island: true }, { x: -300, z: -560, h: -Math.PI / 2, spec: 'airliner', island: true }, { x: -520, z: -560, h: Math.PI / 2, spec: 'twin', island: true });
   building(acc, 'roof', -570, -515, 44, 36, 14);
   boxGeo(acc, 'hotel', 'roof', -480, -520, 12, 12, 26);
   boxGeo(acc, 'glass', 'roof', -480, -520, 16, 16, 6, 26);
@@ -1083,12 +1174,19 @@ export function buildWorld() {
     lamps, umbrellas, noTree, parkingSpots, group: mg, landTop: landMatTop, rock, sandMat, T, MATS, tls: extraTls, benches: extraBenches, bins: extraBins });
   flush(mflat, { shadow: false, hit: true }, mg);
   flush(macc, { shadow: true, hit: true }, mg);
+  // Gran Manzana + aeropuertos nuevos: también en su propio grupo
+  const nacc = {}, nflat = {};
+  const ng = new THREE.Group(); G.scene.add(ng); G.nyGroup = ng;
+  buildNY({ acc: nacc, flatAcc: nflat, flat, boxGeo, building: bldReg, addPalm, cylinder, appendGeo, accGet, quad, quadUV, pool, parkingLot, R, rr, rpick,
+    lamps, umbrellas, noTree, parkingSpots, group: ng, landTop: landMatTop, rock, sandMat, T, MATS, tls: extraTls, benches: extraBenches, bins: extraBins, trees: extraTrees });
+  flush(nflat, { shadow: false, hit: true }, ng);
+  flush(nacc, { shadow: true, hit: true }, ng);
   flush(flatAcc, { shadow: false, hit: true });
   flush(acc, { shadow: true, hit: true });
   G.buildPockets && G.buildPockets();
   // hierba 3D (no en calidad Baja)
   if (G.quality !== 'baja') {
-    const isGrass = (x, z) => ((x > -690 && x < 432 && Math.abs(z) < 688) || (x > MIAMI.x0 + 2 && x < 432 && z > MIAMI.z0 + 2 && z < MIAMI.z1 - 2)) && !isOnRoad(x, z, 5.8)
+    const isGrass = (x, z) => ((x > -690 && x < 432 && Math.abs(z) < 688) || (x > MIAMI.x0 + 2 && x < 432 && z > MIAMI.z0 + 2 && z < MIAMI.z1 - 2) || (x > NY.x0 + 3 && x < NY.x1 - 3 && z > NY.z0 + 3 && z < NY.z1 - 3) || (x > MIA_AIR.x0 + 2 && x < MIA_AIR.x1 - 2 && z > MIA_AIR.z0 + 2 && z < MIA_AIR.z1)) && !isOnRoad(x, z, 5.8)
       && (lawns.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) || !paved.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3])) && !pointInside(x, z, 0.5);
     grass = makeGrass(isGrass, G.quality);
     G.scene.add(grass.group);
@@ -1196,6 +1294,7 @@ function buildGreenery() {
     for (let t = x0; t < x1; t += rr(3, 7)) for (const z of [z0 - 4.5, z1 + 4.5]) if (!skip(t, z) && free(t, z, 1.2) && R() < 0.55) bushes.push({ x: t, z, s: rr(0.6, 1.2), f: R() < 0.35 });
     for (let t = z0; t < z1; t += rr(3, 7)) for (const x of [x0 - 4.5, x1 + 4.5]) if (!skip(x, t) && free(x, t, 1.2) && R() < 0.55) bushes.push({ x, z: t, s: rr(0.6, 1.2), f: R() < 0.35 });
   }
+  for (const t of extraTrees) trees.push(t);
   // árboles con hojas de verdad (tarjetas con textura) y flamboyanes con flores rojas
   const A = foliageAssets();
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
@@ -1455,6 +1554,10 @@ export function createEnvironment(renderer) {
     if (grass && focus.y < 60) grass.update(focus.x, focus.z);
     if (grass) grass.group.visible = focus.y < 60;
     // Miami: en calidad Media/Baja no se dibuja si estás lejos (ahorra mucho en celulares)
+    if (G.nyGroup) {
+      const dx = Math.max(NY.x0 - focus.x, 0, focus.x - MIA_AIR.x1), dz = Math.max(MIA_AIR.z0 - focus.z, 0, focus.z - NY.z1);
+      G.nyGroup.visible = G.quality === 'alta' || G.quality === 'ultra' || Math.hypot(dx, dz) < 500 || focus.y > 120;
+    }
     if (G.miamiGroup) {
       const dx = Math.max(MIAMI.x0 - focus.x, 0, focus.x - 520), dz = Math.max(MIAMI.z0 - focus.z, 0, focus.z - MIAMI.z1);
       G.miamiGroup.visible = G.quality === 'alta' || G.quality === 'ultra' || Math.hypot(dx, dz) < 650 || focus.y > 120;
