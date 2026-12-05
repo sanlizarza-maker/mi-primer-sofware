@@ -14,7 +14,7 @@ function ensureDom() {
   css.textContent = `
   .cineBar{position:fixed;left:0;right:0;height:0;background:#000;z-index:40;transition:height .45s ease;pointer-events:none}
   #cineTop{top:0} #cineBot{bottom:0}
-  #cineCard{position:fixed;left:6vw;bottom:15vh;z-index:41;pointer-events:none;opacity:0;transform:translateX(-30px);transition:opacity .5s,transform .5s;font-family:Inter,system-ui,sans-serif;color:#fff;text-shadow:0 3px 12px rgba(0,0,0,.8)}
+  #cineCard{position:fixed;left:0;bottom:13vh;padding:18px 60px 18px 6vw;background:linear-gradient(90deg,rgba(0,0,0,.62),rgba(0,0,0,.35) 70%,transparent);z-index:41;pointer-events:none;opacity:0;transform:translateX(-30px);transition:opacity .5s,transform .5s;font-family:Inter,system-ui,sans-serif;color:#fff;text-shadow:0 3px 12px rgba(0,0,0,.8)}
   #cineCard.on{opacity:1;transform:none}
   #cineCard .ch{font-size:clamp(12px,1.6vw,18px);letter-spacing:.35em;font-weight:800;color:#ffd34d;text-transform:uppercase}
   #cineCard .tt{font-size:clamp(30px,5.4vw,72px);font-weight:900;line-height:1;margin:.1em 0 .15em;font-style:italic;letter-spacing:-.01em;background:linear-gradient(90deg,#fff,#ffe9a8);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -66,7 +66,7 @@ function endCine() {
 }
 // llamar cada cuadro después de la cámara del jugador
 export function updateCine(dt) {
-  if (res) res.t += dt;
+  if (res) { res.t += dt; if (res.t > 8) endResults(); }
   if (!cine) return;
   cine.t += dt;
   const k = cine.t / cine.dur, cam = G.camera;
@@ -98,7 +98,6 @@ export function showResults({ title, time, dmg, kills, reward, par = 240, extra 
   const total = reward + bonus, t0 = performance.now();
   const tick = () => { if (!res) return; const k = Math.min(1, (performance.now() - t0) / 1400); $('resCash').textContent = fmtMoney(Math.round(total * k)); if (k < 1) requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
-  setTimeout(() => { if (res) endResults(); }, 7000);
   G.medals = G.medals || {};
   const rank = { BRONCE: 1, PLATA: 2, ORO: 3 }[medal[0]];
   if ((G.medals[title] || 0) < rank) G.medals[title] = rank;

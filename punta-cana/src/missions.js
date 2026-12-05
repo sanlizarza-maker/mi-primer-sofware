@@ -711,7 +711,6 @@ export function updateMissions(dt) {
     HUD.objective(''); HUD.timer(null);
     const rs = showResults({ title: m.def.title, time: G.time - m.t0, dmg: m.dmg, kills: (G.killCount || 0) - m.k0, reward: m.def.reward, par: m.def.par || 240, extra: r.extra || '' });
     G.money += m.def.reward + rs.bonus;
-    HUD.big('¡MISIÓN COMPLETADA!', '#ffd34d', 5, `+${fmtMoney(m.def.reward + rs.bonus)}${r.extra ? ' · ' + r.extra : ''}`);
     sfx('mission');
     G.progress++;
     if (G.progress === 12) setTimeout(() => HUD.big('CAPÍTULO 2: MIAMI', '#ff4fc0', 6, 'La próxima misión empieza al lado del puente'), 7500);

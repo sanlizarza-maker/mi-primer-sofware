@@ -328,6 +328,7 @@ function handleDeath(dt) {
 }
 
 // ---------- Bucle principal ----------
+let menuSkip = 0;
 function loop() {
   requestAnimationFrame(loop);
   clock.update(); const dt = Math.min(clock.getDelta(), 0.05);
@@ -336,6 +337,8 @@ function loop() {
   if (G.inTrailer) updateTrailer(dt);
   else if (G.started && !G.paused && !G.uiOpen) step(dt * ts);
   else if (G.started) { G.player.updateCamera(0); }
+  // en el menú el fondo se dibuja a pocos cuadros por segundo (deja CPU libre para conectarse con amigos)
+  if (!G.started && !G.inTrailer) { menuSkip = (menuSkip + 1) % 4; if (menuSkip) { endFrame(); return; } }
   const focus = G.player.vehicle ? G.player.vehicle.pos : G.player.pos;
   env.update(G.hour, focus, G.time);
   G.pointScale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(G.camera.fov) / 2));

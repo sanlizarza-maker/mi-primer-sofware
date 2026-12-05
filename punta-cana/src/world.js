@@ -507,7 +507,7 @@ function appendGeo(acc, key, geo, matrix) {
     a.uv.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
   }
 }
-function flush(acc, opts = { shadow: true, hit: true }) {
+function flush(acc, opts = { shadow: true, hit: true }, parent = null) {
   for (const key in acc) {
     const a = acc[key];
     if (!a.pos.length) continue;
@@ -519,7 +519,7 @@ function flush(acc, opts = { shadow: true, hit: true }) {
     const m = new THREE.Mesh(g, MATS[key]);
     m.castShadow = !!opts.shadow; m.receiveShadow = true;
     m.matrixAutoUpdate = false; m.updateMatrix();
-    G.scene.add(m);
+    (parent || G.scene).add(m);
     if (opts.hit) G.buildingMeshes.push(m);
   }
 }
@@ -1047,10 +1047,11 @@ export function buildWorld() {
 
   // Miami: sus propias mallas (se descartan cuando no se ven)
   const macc = {}, mflat = {};
+  const mg = new THREE.Group(); G.scene.add(mg); G.miamiGroup = mg;
   buildMiami({ acc: macc, flatAcc: mflat, flat, boxGeo, building: bldReg, addPalm, cylinder, appendGeo, accGet, quad, quadUV, pool, parkingLot, R, rr, rpick,
-    lamps, umbrellas, noTree, parkingSpots, landTop: landMatTop, rock, sandMat, T, MATS, tls: extraTls, benches: extraBenches, bins: extraBins });
-  flush(mflat, { shadow: false, hit: true });
-  flush(macc, { shadow: true, hit: true });
+    lamps, umbrellas, noTree, parkingSpots, group: mg, landTop: landMatTop, rock, sandMat, T, MATS, tls: extraTls, benches: extraBenches, bins: extraBins });
+  flush(mflat, { shadow: false, hit: true }, mg);
+  flush(macc, { shadow: true, hit: true }, mg);
   flush(flatAcc, { shadow: false, hit: true });
   flush(acc, { shadow: true, hit: true });
   G.buildPockets && G.buildPockets();
@@ -1110,16 +1111,21 @@ export function buildWorld() {
 
 function buildPalms() {
   const A = foliageAssets();
-  const im = new THREE.InstancedMesh(A.palmGeo, [A.palmBark, A.frondMat], palms.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
-  palms.forEach((pl, i) => {
-    e.set(0, pl.r, 0); q.setFromEuler(e); s.setScalar(pl.s); p.set(pl.x, groundHeight(pl.x, pl.z), pl.z);
-    m.compose(p, q, s); im.setMatrixAt(i, m);
-    c.setRGB(0.92 + R() * 0.16, 0.95 + R() * 0.1, 0.85 + R() * 0.15); im.setColorAt(i, c);
+  // dos grupos: Punta Cana y Miami (así Miami se puede ocultar cuando está lejos)
+  const sets = [palms.filter((p) => p.z > -690), palms.filter((p) => p.z <= -690)];
+  sets.forEach((list, k) => {
+    if (!list.length) return;
+    const im = new THREE.InstancedMesh(A.palmGeo, [A.palmBark, A.frondMat], list.length);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
+    list.forEach((pl, i) => {
+      e.set(0, pl.r, 0); q.setFromEuler(e); s.setScalar(pl.s); p.set(pl.x, groundHeight(pl.x, pl.z), pl.z);
+      m.compose(p, q, s); im.setMatrixAt(i, m);
+      c.setRGB(0.92 + R() * 0.16, 0.95 + R() * 0.1, 0.85 + R() * 0.15); im.setColorAt(i, c);
+    });
+    im.castShadow = true; im.receiveShadow = true;
+    im.computeBoundingSphere();
+    (k && G.miamiGroup ? G.miamiGroup : G.scene).add(im);
   });
-  im.castShadow = true; im.receiveShadow = true;
-  im.computeBoundingSphere();
-  G.scene.add(im);
 }
 function buildUmbrellas() {
   const pole = new THREE.CylinderGeometry(0.06, 0.06, 2.6).translate(0, 1.3, 0).toNonIndexed();
@@ -1377,6 +1383,11 @@ export function createEnvironment(renderer) {
     windU.value = time;
     if (grass && focus.y < 60) grass.update(focus.x, focus.z);
     if (grass) grass.group.visible = focus.y < 60;
+    // Miami: en calidad Media/Baja no se dibuja si estás lejos (ahorra mucho en celulares)
+    if (G.miamiGroup) {
+      const dx = Math.max(MIAMI.x0 - focus.x, 0, focus.x - 520), dz = Math.max(MIAMI.z0 - focus.z, 0, focus.z - MIAMI.z1);
+      G.miamiGroup.visible = G.quality === 'alta' || G.quality === 'ultra' || Math.hypot(dx, dz) < 650 || focus.y > 120;
+    }
     if (water) { water.position.x = Math.round(focus.x / 50) * 50; water.position.z = Math.round(focus.z / 50) * 50; farOcean.position.x = water.position.x; farOcean.position.z = water.position.z; }
     if (Math.abs(hour - lastEnv) > 0.25) {
       if (envRT) envRT.dispose();

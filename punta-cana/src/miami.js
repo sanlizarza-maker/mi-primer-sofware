@@ -32,18 +32,20 @@ function neonTex(lines, opts = {}) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
+let SIGN_PARENT = null;
 function neonSign(text, px, py, pz, w, h, rotY, opts = {}) {
   const tex = neonTex(text, opts);
   const m = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.8, roughness: 0.5, side: opts.double ? THREE.DoubleSide : THREE.FrontSide });
   neonMats.push(m);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
-  mesh.position.set(px, py, pz); mesh.rotation.y = rotY; G.scene.add(mesh);
+  mesh.position.set(px, py, pz); mesh.rotation.y = rotY; (SIGN_PARENT || G.scene).add(mesh);
   return mesh;
 }
 
 export function buildMiami(K) {
   const { acc, flatAcc, flat, boxGeo, building, addPalm, cylinder, appendGeo, accGet, quad, quadUV, pool, parkingLot, R, rr, rpick, lamps, umbrellas, noTree, parkingSpots, T, MATS } = K;
-  const scene = G.scene, BR = BRIDGE.x;
+  const scene = K.group || G.scene, BR = BRIDGE.x;
+  SIGN_PARENT = scene;
   const M4 = () => new THREE.Matrix4();
   const unitBox = new THREE.BoxGeometry(1, 1, 1), rodG = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
   const _a = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), Y = new THREE.Vector3(0, 1, 0);

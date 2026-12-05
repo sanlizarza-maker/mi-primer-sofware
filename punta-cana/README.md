@@ -84,7 +84,7 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
 - Armas: puños, pistola, subfusil, escopeta, rifle, **machete**, **francotirador** (mira con zoom), **lanzacohetes** (el cohete vuela y explota) y **granadas** (rebotan y explotan a los 2.5 s). Cada una con su modelo en la mano y rueda de armas para elegir. Armería para comprar armas, munición, chaleco y botiquín; la armería de la base militar regala francotirador, cohetes y granadas.
 - Peatones que esquivan carros y huyen de los tiros (algunos están armados y responden), tráfico con IA.
 - Policía más difícil: 5 estrellas, cortan el paso y hacen maniobra PIT, te buscan donde te vieron por última vez, barricadas (3+ estrellas), helicóptero que dispara (4+ estrellas, se puede derribar), patrullas SWAT y lanchas policiales en el mar.
-- 12 misiones de historia (incluye el golpe al banco, la cacería de El Pinto y sobrevivir a 5 estrellas), dinero, guardado automático en el navegador.
+- 17 misiones de historia en 2 capítulos (incluye el golpe al banco, la cacería de El Pinto y sobrevivir a 5 estrellas), dinero, guardado automático en el navegador.
 - **Miami (nuevo):** al norte, cruzando la bahía por un **puente atirantado blanco** (sale de la calle de x = 150, pasa a 8 m sobre el agua, con pilón en Y de 78 m, cables y luces de neón). Es una ciudad pequeña de 12 cruces:
   - **Brickell:** rascacielos de vidrio verde-azulado con losas blancas de balcón en cada piso y coronas de luz; la **Torre Brisa** (190 m, escalonada, con aguja) y dos torres redondas frente a la bahía.
   - **Ocean Drive:** 7 hoteles Art Deco color pastel (viseras sobre las ventanas, ojos de buey, esquinas redondeadas, aleta central y letreros verticales de neón que brillan de noche), parque de palmas y la playa con casetas de salvavidas de colores, sombrillas, moto acuática y lancha.
@@ -92,6 +92,15 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
   - **Se puede entrar a sus 28 edificios** (torres, hoteles y edificios de apartamentos, con F).
   - Tiene peatones, tráfico y semáforos propios. El mapa, el minimapa y el GPS llegan hasta Miami; la ruta cruza por el puente. El taxi del teléfono va a Ocean Drive y a Brickell.
   - La playa de Punta Cana sigue por la costa hasta Miami Beach, así que también se puede llegar caminando por la arena.
+- **Capítulo 2 · Miami (nuevo):** al terminar las 12 misiones de Punta Cana empiezan 5 misiones más (17 en total):
+  1. **Cruce a Miami:** cruza el puente con 3 estrellas y patrullas bloqueándolo, contra reloj.
+  2. **Persecución en Brickell:** un Bugatta azul da dos vueltas por Miami y luego huye por el puente; hay que destruirlo.
+  3. **Lancha de Contrabando:** recoge 5 paquetes que flotan en el mar con la lancha rápida mientras te persigue la Guardia Costera, y llévalos a la marina.
+  4. **Halcón sobre la Bahía:** despega en un caza y hunde con misiles 4 yates del Rey frente a Miami Beach.
+  5. **El Rey de Miami:** tiroteo contra su banda en Brickell y persecución de su camioneta dorada hasta el aeropuerto.
+- **Presentación de cine en cada misión:** barras negras, la cámara gira alrededor del lugar y aparece el título con el capítulo y quién te da el trabajo (se salta con Espacio, Enter o tocando la pantalla).
+- **Pantalla de resultados con medalla:** al terminar una misión se ve el tiempo, el daño recibido y los enemigos eliminados. Rápido y sin daño = **oro** (+25 % de pago), si no **plata** (+10 %) o **bronce**. Las medallas se guardan.
+- Aviones y barcos con **luces de navegación** (roja a la izquierda, verde a la derecha) y luces **estroboscópicas** blancas que parpadean; humo blanco de las llantas cuando el carro derrapa.
 
 ## Controles
 - **A pie:** WASD, Shift correr (en el celular, botón CORRER), Espacio saltar, click izq. disparar, click der. apuntar, **mantén Tab = rueda de armas** (mueve el ratón hacia el arma y suelta; el juego va en cámara lenta), 1-9 / rueda del ratón / Q-E cambiar rápido, R recargar, F subir/bajar, G robar (en una marca verde).
