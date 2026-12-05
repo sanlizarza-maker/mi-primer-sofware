@@ -100,6 +100,9 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
   5. **El Rey de Miami:** tiroteo contra su banda en Brickell y persecución de su camioneta dorada hasta el aeropuerto.
 - **Presentación de cine en cada misión:** barras negras, la cámara gira alrededor del lugar y aparece el título con el capítulo y quién te da el trabajo (se salta con Espacio, Enter o tocando la pantalla).
 - **Pantalla de resultados con medalla:** al terminar una misión se ve el tiempo, el daño recibido y los enemigos eliminados. Rápido y sin daño = **oro** (+25 % de pago), si no **plata** (+10 %) o **bronce**. Las medallas se guardan.
+- **Reflejos realistas:** la pintura de los carros y el vidrio de los edificios reflejan el cielo, el suelo y siluetas de ciudad (de noche, ventanas encendidas), así los carros brillan con contraste en vez de verse lavados.
+- **Barcos rehechos:** cascos con proa afilada y franjas pintadas que siguen su forma; el yate tiene salón y flybridge con ventanales oscuros corridos, techo rígido, arco de radar, ojos de buey, sofá, mesa y solárium; la lancha rápida tiene parabrisas envolvente, asientos baquet y dos motores cromados.
+- Sombra de contacto en la base de los edificios (se ven asentados en el suelo).
 - Aviones y barcos con **luces de navegación** (roja a la izquierda, verde a la derecha) y luces **estroboscópicas** blancas que parpadean; humo blanco de las llantas cuando el carro derrapa.
 
 ## Controles

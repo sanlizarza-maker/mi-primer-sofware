@@ -409,11 +409,23 @@ function makeTextures() {
 }
 
 export let MATS = null;
+// sombra de contacto: las paredes se oscurecen suavemente cerca del suelo (como la oclusión ambiental real)
+// y la parte alta queda un poco más clara; hace que los edificios se vean asentados y con volumen
+export function groundAO(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vAoY;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvAoY = (modelMatrix * vec4(transformed, 1.0)).y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAoY;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vAoY > -60.0) diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(0.0, 3.2, vAoY)) * mix(1.0, 1.06, smoothstep(10.0, 80.0, vAoY));');
+  };
+  m.customProgramCacheKey = () => 'groundAO';
+}
 function makeMaterials() {
   const wall = (F, opts = {}) => {
     const m = new THREE.MeshStandardMaterial({ map: F.map, emissiveMap: F.emap, normalMap: F.nmap, roughnessMap: F.rmap, metalnessMap: F.rmap, roughness: 1, metalness: 1,
       emissive: 0xffd9a8, emissiveIntensity: 0, envMapIntensity: 1.2, ...opts });
     m.normalScale.set(1.2, 1.2);
+    groundAO(m);
     nightMats.push(m); return m;
   };
   const ground = (map, nmap, opts = {}) => { const m = new THREE.MeshStandardMaterial({ map, normalMap: nmap, roughness: 0.92, ...opts }); m.normalScale.set(0.8, 0.8); return m; };
@@ -1334,6 +1346,19 @@ export function createEnvironment(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const skyScene = new THREE.Scene();
   const sky2 = new Sky(); sky2.material = sky.material; sky2.scale.setScalar(1000); skyScene.add(sky2);
+  // en los reflejos (pintura de carros, vidrio) también se ve un suelo oscuro y siluetas de ciudad:
+  // así la pintura tiene contraste (horizonte marcado) y no se ve lavada
+  const envGround = new THREE.MeshBasicMaterial({ color: 0x1a1a1c, fog: false, side: THREE.DoubleSide });
+  const eg = new THREE.Mesh(new THREE.CircleGeometry(1800, 32).rotateX(-Math.PI / 2), envGround); eg.position.y = -6; skyScene.add(eg);
+  const envCity = new THREE.MeshBasicMaterial({ color: 0x3a4250, fog: false });
+  const envWin = new THREE.MeshBasicMaterial({ color: 0xffd8a0, fog: false, side: THREE.DoubleSide });
+  { const bg = [], wg = [], rnd = (a, b) => a + Math.random() * (b - a);
+    for (let i = 0; i < 46; i++) {
+      const a = (i / 46) * Math.PI * 2 + rnd(-0.04, 0.04), r = rnd(160, 320), w = rnd(18, 50), h = rnd(25, 150);
+      const b = new THREE.BoxGeometry(w, h, w).translate(0, h / 2 - 6, 0).rotateY(-a).translate(Math.sin(a) * r, 0, Math.cos(a) * r); bg.push(b);
+      for (let k = 0; k < 5; k++) { const y = rnd(4, h - 6), win = new THREE.PlaneGeometry(w * 0.7, 1.4).translate(0, y - 6, -w / 2 - 0.3).rotateY(-a + Math.PI).translate(Math.sin(a) * r, 0, Math.cos(a) * r); wg.push(win); }
+    }
+    skyScene.add(new THREE.Mesh(mergeGeometries(bg), envCity), new THREE.Mesh(mergeGeometries(wg), envWin)); }
   let envRT = null, lastEnv = -99;
   scene.fog = new THREE.Fog(0xcfe1ee, 380, 2600);
   const sunDir = new THREE.Vector3(), moonDir = new THREE.Vector3();
@@ -1391,6 +1416,9 @@ export function createEnvironment(renderer) {
     if (water) { water.position.x = Math.round(focus.x / 50) * 50; water.position.z = Math.round(focus.z / 50) * 50; farOcean.position.x = water.position.x; farOcean.position.z = water.position.z; }
     if (Math.abs(hour - lastEnv) > 0.25) {
       if (envRT) envRT.dispose();
+      envGround.color.setRGB(0.014 + day * 0.17, 0.016 + day * 0.18, 0.02 + day * 0.15);
+      envCity.color.setRGB(0.012 + day * 0.26, 0.014 + day * 0.28, 0.02 + day * 0.32);
+      envWin.color.setRGB(G.night * 1.6, G.night * 1.2, G.night * 0.7);
       envRT = pmrem.fromScene(skyScene, 0, 1, 2000);
       scene.environment = envRT.texture;
       lastEnv = hour;

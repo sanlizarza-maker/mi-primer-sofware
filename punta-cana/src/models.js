@@ -858,13 +858,13 @@ export function makeHeliModel() {
 // ---------- Lanchas y motos acuáticas ----------
 // Casco en V a partir de estaciones (z = largo, ancho y profundidad por estación)
 function hullGeometry(L, W, H, D) {
-  const N = 14, pos = [], idx = [];
+  const N = 28, pos = [], idx = [];
   const ring = 5;
   for (let i = 0; i <= N; i++) {
     const t = i / N; // 0 popa, 1 proa
     const z = -L / 2 + t * L;
-    const hw = (W / 2) * (t < 0.55 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - 0.55) / 0.45) ** 2)));
-    const deck = H + Math.max(0, t - 0.6) * 0.5;
+    const hw = hullHW(W, t);
+    const deck = H + Math.max(0, t - 0.55) ** 1.5 * H * 0.9;
     const keel = -D * (0.75 + 0.25 * t) + Math.max(0, t - 0.8) * D * 2.6;
     pos.push(-hw, deck, z, -hw * 0.82, keel * 0.25, z, 0, keel, z, hw * 0.82, keel * 0.25, z, hw, deck, z);
   }
@@ -880,13 +880,34 @@ function hullGeometry(L, W, H, D) {
   const ng = g.toNonIndexed(); ng.computeVertexNormals();
   return ng;
 }
+// media manga del casco: recto atrás, proa afilada y elegante
+function hullHW(W, t) { return (W / 2) * (t < 0.45 ? 1 : Math.pow(Math.max(0, 1 - Math.pow((t - 0.45) / 0.55, 1.8)), 0.62)); }
+// franja pintada que sigue la forma del casco (entre las alturas y0 e y1, hasta la fracción tMax de la eslora)
+function hullBand(L, W, H, D, y0, y1, tMax) {
+  const N = 28, pos = [];
+  const at = (t, y) => { const hw = hullHW(W, t), deck = H + Math.max(0, t - 0.55) ** 1.5 * H * 0.9, kk = -D * (0.75 + 0.25 * t) * 0.25; const k = Math.min(1, Math.max(0, (y - kk) / (deck - kk))); return hw * (0.82 + 0.18 * k) + 0.025; };
+  for (const sx of [-1, 1]) for (let i = 0; i < N; i++) {
+    const t0 = (i / N) * tMax, t1 = ((i + 1) / N) * tMax, z0 = -L / 2 + t0 * L, z1 = -L / 2 + t1 * L;
+    const a = [sx * at(t0, y0), y0, z0], b = [sx * at(t1, y0), y0, z1], c = [sx * at(t0, y1), y1, z0], d = [sx * at(t1, y1), y1, z1];
+    if (sx < 0) pos.push(...a, ...b, ...c, ...b, ...d, ...c); else pos.push(...a, ...c, ...b, ...b, ...c, ...d);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  return g;
+}
+// pieza de perfil lateral (z,y) extruida a lo ancho, con bordes redondeados
+function profile(pts, width, mat, bevel = 0.08) {
+  const sh = new THREE.Shape(); sh.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: width - bevel * 2, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 4 });
+  g.rotateY(-Math.PI / 2); g.translate(width / 2 - bevel, 0, 0);
+  const m = new THREE.Mesh(g, mat); m.castShadow = true; return m;
+}
+const boatGlass = new THREE.MeshPhysicalMaterial({ color: 0x05080c, metalness: 0.85, roughness: 0.06, clearcoat: 1 });
 function deckGeometry(L, W, H) {
-  const s = new THREE.Shape(), N = 12;
+  const s = new THREE.Shape(), N = 24;
   const pts = [];
   for (let i = 0; i <= N; i++) {
     const t = i / N, z = -L / 2 + t * L;
-    const hw = (W / 2) * (t < 0.55 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - 0.55) / 0.45) ** 2)));
-    pts.push([hw, z]);
+    pts.push([hullHW(W, t), z]);
   }
   s.moveTo(-pts[0][0], pts[0][1]);
   for (const [hw, z] of pts) s.lineTo(-hw * 0.96, z);
@@ -917,40 +938,76 @@ export function makeBoatModel(spec, color) {
     const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.3).rotateX(Math.PI / 2), dark); nozzle.position.set(0, 0.15, -spec.L / 2); body.add(nozzle);
     const band = new THREE.Mesh(new THREE.BoxGeometry(spec.W * 0.98, 0.08, spec.L * 0.6), stripe); band.position.set(0, 0.32, 0.1); body.add(band);
   } else if (spec.yacht) {
-    // yate: dos cubiertas, salón con ventanales, flybridge y antena
+    // yate: salón con ventanales oscuros corridos, flybridge, techo rígido, franja azul y ojos de buey
     const L = spec.L, W = spec.W;
-    const navy = stdMat(0x0b2a5b, { roughness: 0.3, metalness: 0.2 });
+    const navy = stdMat(0x0b2a5b, { roughness: 0.25, metalness: 0.3 });
     const teak = stdMat(0xb88a55, { roughness: 0.75 });
-    const band = new THREE.Mesh(new THREE.BoxGeometry(W * 1.01, 0.5, L * 0.7), navy); band.position.set(0, 0.9, -L * 0.08); body.add(band);
-    const s1 = new THREE.Mesh(new THREE.BoxGeometry(W * 0.82, 1.9, L * 0.48), white); s1.position.set(0, H + 0.95, -L * 0.06); s1.castShadow = true; body.add(s1);
-    const g1 = new THREE.Mesh(new THREE.BoxGeometry(W * 0.83, 0.9, L * 0.44), glassMat); g1.position.set(0, H + 1.15, -L * 0.06); body.add(g1);
-    const nose = new THREE.Mesh(new THREE.CylinderGeometry(W * 0.41, W * 0.41, 1.9, 3, 1, false, -Math.PI / 2, Math.PI).rotateY(Math.PI / 2), white); nose.scale.set(1, 1, 0.9); nose.position.set(0, H + 0.95, L * 0.18); body.add(nose);
-    const s2 = new THREE.Mesh(new THREE.BoxGeometry(W * 0.7, 1.4, L * 0.3), white); s2.position.set(0, H + 2.6, -L * 0.1); s2.castShadow = true; body.add(s2);
-    const g2 = new THREE.Mesh(new THREE.BoxGeometry(W * 0.71, 0.6, L * 0.26), glassMat); g2.position.set(0, H + 2.7, -L * 0.08); body.add(g2);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(W * 0.8, 0.12, L * 0.36), white); roof.position.set(0, H + 3.4, -L * 0.13); body.add(roof);
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 2.2), stdMat(0xdddddd, { metalness: 0.8, roughness: 0.3 })); mast.position.set(0, H + 4.5, -L * 0.12); body.add(mast);
-    const radar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.2), dark); radar.position.set(0, H + 4.2, -L * 0.12); body.add(radar);
-    const aft = new THREE.Mesh(new THREE.BoxGeometry(W * 0.86, 0.1, L * 0.24), teak); aft.position.set(0, H + 0.02, -L * 0.38); body.add(aft);
-    const sofa = new THREE.Mesh(new THREE.BoxGeometry(W * 0.7, 0.5, 0.8), stdMat(0xf2efe6, { roughness: 0.9 })); sofa.position.set(0, H + 0.3, -L * 0.44); body.add(sofa);
-    const sun = new THREE.Mesh(new THREE.BoxGeometry(W * 0.6, 0.3, 2.4), stdMat(0xf2efe6, { roughness: 0.9 })); sun.position.set(0, H + 0.2, L * 0.3); body.add(sun);
-    const rail = stdMat(0xcfd6dc, { metalness: 0.9, roughness: 0.25 });
-    for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, L * 0.8).rotateX(Math.PI / 2), rail); r.position.set(sx * W * 0.46, H + 0.9, 0); body.add(r); }
-    const plat = new THREE.Mesh(new THREE.BoxGeometry(W * 0.9, 0.14, 1.2), teak); plat.position.set(0, 0.35, -L / 2 - 0.5); body.add(plat);
-  } else {
-    if (spec.sport) {
-      const nose = new THREE.Mesh(new THREE.BoxGeometry(spec.W * 0.9, 0.3, spec.L * 0.45), white); nose.position.set(0, H + 0.12, spec.L * 0.2); nose.castShadow = true; body.add(nose);
-      for (const sx of [-1, 1]) { const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.4).rotateX(Math.PI / 2), stdMat(0xd9dde2, { metalness: 1, roughness: 0.2 })); ex.position.set(sx * 0.6, 0.55, -spec.L / 2 - 0.1); body.add(ex); }
+    const chrome = stdMat(0xe6ebef, { metalness: 1, roughness: 0.15 });
+    const cushion = stdMat(0xf2efe6, { roughness: 0.9 });
+    body.add(new THREE.Mesh(hullBand(L, W, H, D, H - 0.75, H - 0.35, 0.93), navy));
+    body.add(new THREE.Mesh(hullBand(L, W, H, D, -0.05, 0.12, 0.8), stdMat(0x1a1a1a, { roughness: 0.4 })));
+    for (const sx of [-1, 1]) for (let k = 0; k < 5; k++) { const ph = new THREE.Mesh(new THREE.CircleGeometry(0.16, 12), boatGlass); ph.position.set(sx * (W / 2 + 0.03), H - 0.95, -L * 0.25 + k * 1.3); ph.rotation.y = sx * Math.PI / 2; body.add(ph); }
+    const y = H;
+    body.add(profile([[-L * 0.3, y], [L * 0.27, y], [L * 0.12, y + 2.0], [-L * 0.28, y + 2.0], [-L * 0.3, y + 1.8]], W * 0.84, white, 0.14));
+    body.add(profile([[-L * 0.27, y + 0.75], [L * 0.2, y + 0.75], [L * 0.135, y + 1.65], [-L * 0.26, y + 1.65]], W * 0.86, boatGlass, 0.04));
+    body.add(profile([[-L * 0.25, y + 2], [L * 0.08, y + 2], [L * 0.0, y + 3.15], [-L * 0.23, y + 3.15]], W * 0.72, white, 0.12));
+    body.add(profile([[-L * 0.21, y + 2.35], [L * 0.05, y + 2.35], [L * 0.005, y + 2.9], [-L * 0.2, y + 2.9]], W * 0.74, boatGlass, 0.03));
+    body.add(profile([[-L * 0.38, y + 3.85], [L * 0.02, y + 3.85], [-L * 0.02, y + 4.05], [-L * 0.38, y + 4.05]], W * 0.8, white, 0.06));
+    for (const sx of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.75), chrome); post.position.set(sx * W * 0.34, y + 3.5, -L * 0.36); body.add(post); }
+    // arco de radar y antenas
+    const arch = profile([[-L * 0.17, y + 4.05], [-L * 0.08, y + 4.05], [-L * 0.1, y + 4.8], [-L * 0.15, y + 4.8]], W * 0.5, white, 0.05); body.add(arch);
+    const radar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.18, 16), white); radar.position.set(0, y + 5.0, -L * 0.125); body.add(radar);
+    for (const sx of [-1, 1]) { const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 1.6), chrome); ant.position.set(sx * 0.6, y + 5.5, -L * 0.13); body.add(ant); }
+    // cubierta de popa con sofá y mesa, solárium en proa, plataforma de baño
+    const aft = new THREE.Mesh(new THREE.BoxGeometry(W * 0.86, 0.06, L * 0.2), teak); aft.position.set(0, y + 0.03, -L * 0.4); body.add(aft);
+    const sofa = profile([[-L * 0.47, y], [-L * 0.42, y], [-L * 0.42, y + 0.45], [-L * 0.47, y + 0.9]], W * 0.76, cushion, 0.08); body.add(sofa);
+    const table = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.06, 18), teak); table.position.set(0, y + 0.72, -L * 0.36); body.add(table);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7), chrome); leg.position.set(0, y + 0.37, -L * 0.36); body.add(leg);
+    const sunpad = profile([[L * 0.28, y + 0.02], [L * 0.42, y + 0.25], [L * 0.42, y + 0.4], [L * 0.28, y + 0.32]], W * 0.6, cushion, 0.1); body.add(sunpad);
+    const rail = chrome;
+    for (const sx of [-1, 1]) {
+      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, L * 0.55).rotateX(Math.PI / 2), rail); r.position.set(sx * W * 0.44, H + 0.85, L * 0.15); body.add(r);
+      for (let k = 0; k < 6; k++) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.85), rail); st.position.set(sx * W * 0.44, H + 0.42, -L * 0.12 + k * L * 0.11); body.add(st); }
     }
-    const band = new THREE.Mesh(new THREE.BoxGeometry(spec.W * 1.005, 0.14, spec.L * 0.62), stripe); band.position.set(0, 0.55, -0.6); body.add(band);
-    const cons = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 0.9), white); cons.position.set(0, H + 0.45, 0.4); cons.castShadow = true; body.add(cons);
-    const ws = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.5, 0.05), glassMat); ws.position.set(0, H + 1.1, 0.75); ws.rotation.x = -0.45; body.add(ws);
-    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 6, 16), dark); wheel.position.set(0.35, H + 1.0, -0.08); wheel.rotation.x = -0.6; body.add(wheel);
-    for (const x of [-0.5, 0.5]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.5, 0.55), stdMat(0xeeeeee, { roughness: 0.8 })); st.position.set(x, H + 0.25, -0.5); body.add(st); }
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(spec.W * 0.85, 0.45, 0.8), stdMat(0x2a9d8f, { roughness: 0.8 })); bench.position.set(0, H + 0.22, -spec.L / 2 + 0.9); body.add(bench);
-    const motor = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 0.55), dark); motor.position.set(0, H + 0.1, -spec.L / 2 - 0.25); motor.castShadow = true; body.add(motor);
-    const cowl = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.3, 0.62), white); cowl.position.set(0, H + 0.6, -spec.L / 2 - 0.25); body.add(cowl);
-    const rail = stdMat(0xcfd6dc, { metalness: 0.9, roughness: 0.25 });
-    for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, spec.L * 0.32).rotateX(Math.PI / 2), rail); r.position.set(sx * spec.W * 0.4, H + 0.35, spec.L * 0.22); body.add(r); }
+    const plat = new THREE.Mesh(new THREE.BoxGeometry(W * 0.9, 0.14, 1.3), teak); plat.position.set(0, 0.35, -L / 2 - 0.55); body.add(plat);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.45), stdMat(0x0b5fa5, { side: THREE.DoubleSide })); flag.position.set(0, H + 1.4, -L / 2 - 0.2); flag.rotation.y = Math.PI / 2; body.add(flag);
+  } else if (spec.sport) {
+    // lancha rápida tipo «cigarrete»: proa larga, parabrisas envolvente, cabina abierta y motores fuera de borda
+    const L = spec.L, W = spec.W;
+    const blk = stdMat(0x111316, { roughness: 0.35, metalness: 0.2 });
+    const chrome = stdMat(0xe0e5ea, { metalness: 1, roughness: 0.15 });
+    body.add(new THREE.Mesh(hullBand(L, W, H, D, H - 0.32, H - 0.14, 0.97), white));
+    body.add(new THREE.Mesh(hullBand(L, W, H, D, H - 0.5, H - 0.4, 0.9), blk));
+    body.add(new THREE.Mesh(hullBand(L, W, H, D, -0.1, 0.08, 0.85), blk));
+    deck.material = paint; // proa larga y lisa del mismo color
+    // parabrisas envolvente
+    body.add(profile([[-L * 0.12, H + 0.3], [-L * 0.02, H + 0.3], [-L * 0.1, H + 0.85], [-L * 0.12, H + 0.85]], W * 0.84, boatGlass, 0.03));
+    // asientos tipo baquet y tablero
+    for (const x of [-0.5, 0.5]) { const st = profile([[-L * 0.24, H], [-L * 0.17, H], [-L * 0.17, H + 0.35], [-L * 0.215, H + 0.95], [-L * 0.24, H + 0.95]], 0.6, blk, 0.08); st.position.x = x; body.add(st); }
+    const dash = profile([[-L * 0.14, H], [-L * 0.1, H], [-L * 0.1, H + 0.55], [-L * 0.14, H + 0.45]], W * 0.7, blk, 0.04); body.add(dash);
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 6, 16), chrome); wheel.position.set(0.4, H + 0.65, -L * 0.15); wheel.rotation.x = -0.6; body.add(wheel);
+    // tapa de motores con tomas de aire
+    body.add(profile([[-L * 0.47, H], [-L * 0.27, H], [-L * 0.29, H + 0.35], [-L * 0.47, H + 0.3]], W * 0.8, paint, 0.1));
+    for (const x of [-0.5, 0.5]) { const sc = profile([[-L * 0.38, H + 0.3], [-L * 0.3, H + 0.3], [-L * 0.32, H + 0.55], [-L * 0.38, H + 0.52]], 0.45, blk, 0.05); sc.position.x = x; body.add(sc); }
+    for (const x of [-0.55, 0.55]) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.0, 0.6), blk); m.position.set(x, H - 0.05, -L / 2 - 0.3); m.castShadow = true; body.add(m);
+      const cw = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.3, 4, 10).rotateX(Math.PI / 2), chrome); cw.scale.set(0.9, 1.1, 1); cw.position.set(x, H + 0.55, -L / 2 - 0.3); body.add(cw);
+    }
+  } else {
+    // lancha de paseo: consola central, parabrisas, asientos y motor fuera de borda
+    const L = spec.L, W = spec.W;
+    const chrome = stdMat(0xcfd6dc, { metalness: 0.9, roughness: 0.25 });
+    body.add(new THREE.Mesh(hullBand(L, W, H, D, H - 0.4, H - 0.22, 0.95), stripe));
+    body.add(new THREE.Mesh(hullBand(L, W, H, D, -0.08, 0.06, 0.8), dark));
+    body.add(profile([[-0.1, H], [1.0, H], [0.9, H + 0.95], [-0.1, H + 0.95]], 1.2, white, 0.1));
+    body.add(profile([[0.75, H + 0.95], [1.0, H + 0.95], [0.75, H + 1.45], [0.65, H + 1.45]], 1.5, boatGlass, 0.03));
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 6, 16), dark); wheel.position.set(0.3, H + 1.05, 0.0); wheel.rotation.x = -0.6; body.add(wheel);
+    for (const x of [-0.45, 0.45]) { const st = profile([[-0.85, H], [-0.35, H], [-0.35, H + 0.5], [-0.6, H + 1.0], [-0.85, H + 1.0]], 0.5, stdMat(0xf2efe6, { roughness: 0.85 }), 0.07); st.position.x = x; body.add(st); }
+    body.add(profile([[-L / 2 + 0.3, H], [-L / 2 + 1.1, H], [-L / 2 + 1.1, H + 0.4], [-L / 2 + 0.3, H + 0.75]], W * 0.82, stdMat(0x2a9d8f, { roughness: 0.8 }), 0.1));
+    body.add(profile([[L * 0.2, H], [L * 0.38, H + 0.18], [L * 0.38, H + 0.3], [L * 0.2, H + 0.4]], W * 0.6, stdMat(0x2a9d8f, { roughness: 0.8 }), 0.1));
+    const motor = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.0, 0.5), dark); motor.position.set(0, H, -L / 2 - 0.25); motor.castShadow = true; body.add(motor);
+    const cowl = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.35, 4, 10).rotateX(Math.PI / 2), white); cowl.position.set(0, H + 0.62, -L / 2 - 0.28); body.add(cowl);
+    for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, L * 0.32).rotateX(Math.PI / 2), chrome); r.position.set(sx * W * 0.38, H + 0.35, L * 0.24); body.add(r); }
   }
   // conductor (visible solo cuando lo maneja el jugador)
   const rider = makeHuman({ shirt: 0x1f9e89, pants: 0xe9dcc0, skin: 0x8d5524, hair: 0x111111, cap: 0xffffff, female: false, shorts: false, noShadow: true });
