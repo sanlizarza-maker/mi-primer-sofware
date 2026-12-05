@@ -1058,6 +1058,17 @@ function seg(parts, parent, x, y, z) {
   return pivot;
 }
 
+// perfiles (radio, altura) para tornear torso y cadera
+const TORSO_M = [[0.001, 0.1], [0.17, 0.1], [0.163, 0.2], [0.178, 0.32], [0.205, 0.44], [0.218, 0.53], [0.21, 0.59], [0.16, 0.645], [0.07, 0.675], [0.001, 0.68]];
+const TORSO_F = [[0.001, 0.1], [0.165, 0.1], [0.138, 0.22], [0.15, 0.33], [0.178, 0.45], [0.185, 0.53], [0.175, 0.59], [0.13, 0.64], [0.06, 0.67], [0.001, 0.675]];
+const HIP_M = [[0.001, -0.07], [0.12, -0.065], [0.16, -0.02], [0.168, 0.06], [0.166, 0.14], [0.001, 0.14]];
+const HIP_F = [[0.001, -0.07], [0.125, -0.065], [0.172, -0.01], [0.174, 0.06], [0.158, 0.14], [0.001, 0.14]];
+const latheCache = new Map();
+function lathe(pts) {
+  let g = latheCache.get(pts);
+  if (!g) { g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 18); latheCache.set(pts, g); }
+  return g;
+}
 export function makeHuman(o = {}) {
   const skin = o.skin ?? pick(SKINS), hair = o.hair ?? pick(HAIRS);
   const female = o.female ?? Math.random() < 0.45;
@@ -1072,10 +1083,10 @@ export function makeHuman(o = {}) {
   const root = new THREE.Group();
   const sc = female ? 0.94 : 1;
   // torso + cabeza
+  // torso con forma (cintura, pecho y hombros redondeados) y cadera redondeada, en vez de cilindro y caja
   const tp = [
-    piece(G_.box(), hips, 0, 0.04, 0, 0.34, 0.2, 0.22),
-    piece(G_.cyl(female ? 0.18 : 0.21, female ? 0.15 : 0.17, 0.56), shirt, 0, 0.38, 0, 1, 1, 0.66),
-    piece(G_.sph(0.2), shirt, 0, 0.6, 0, 1.12, 0.4, 0.62),
+    piece(lathe(female ? HIP_F : HIP_M), hips, 0, 0, 0, 1, 1, 0.68),
+    piece(lathe(female ? TORSO_F : TORSO_M), shirt, 0, 0, 0, 1, 1, 0.62),
     piece(G_.cyl(0.055, 0.06, 0.12), skin, 0, 0.7, 0),
     piece(G_.sph(0.125), skin, 0, 0.855, 0.0, 0.93, 1.08, 1),
     piece(G_.sph(0.1), skin, 0, 0.8, 0.028, 0.86, 0.72, 0.92), // mandíbula
@@ -1090,16 +1101,16 @@ export function makeHuman(o = {}) {
   const style = o.hairStyle ?? (female ? pick(['long', 'long', 'pony', 'bun', 'curly']) : pick(['short', 'short', 'buzz', 'curly', 'bald', 'short']));
   // casquete arriba (deja la frente y los ojos libres) + nuca
   if (style !== 'bald' || o.cap || o.helmet) tp.push(piece(G_.hair(0.134), hair, 0, 0.893, -0.008, 1, style === 'buzz' ? 0.8 : 0.95, 1.03), piece(G_.sph(0.13), hair, 0, 0.86, -0.03, 1, style === 'buzz' ? 0.9 : 1.02, 0.88));
-  if (style === 'curly') tp.push(piece(G_.sph(0.15), hair, 0, 0.9, -0.015, 1.02, 0.85, 1.0));
+  if (style === 'curly') tp.push(piece(G_.hair(0.152), hair, 0, 0.885, -0.02, 1.02, 1.05, 1.02));
   if (female) {
     if (style === 'long' || style === 'curly') tp.push(piece(G_.box(), hair, 0, 0.74, -0.075, 0.24, 0.34, 0.09), piece(G_.box(), hair, 0.115, 0.79, -0.02, 0.04, 0.2, 0.12), piece(G_.box(), hair, -0.115, 0.79, -0.02, 0.04, 0.2, 0.12));
     if (style === 'pony') tp.push(piece(G_.sph(0.05), hair, 0, 0.88, -0.13), piece(G_.cap(0.035, 0.16), hair, 0, 0.77, -0.15));
     if (style === 'bun') tp.push(piece(G_.sph(0.065), hair, 0, 0.97, -0.07));
   }
-  if (!swim) tp.push(piece(G_.box(), shade(pants, 0.55), 0, 0.13, 0, 0.35, 0.035, 0.225)); // cinturón
+  if (!swim) tp.push(piece(G_.cyl(female ? 0.162 : 0.17, female ? 0.162 : 0.17, 0.035), shade(pants, 0.55), 0, 0.125, 0, 1, 1, 0.7)); // cinturón
   if (!swim && !female && Math.random() < 0.4 && !o.chain) tp.push(piece(new THREE.TorusGeometry(0.075, 0.018, 6, 16), shade(shirt, 0.85), 0, 0.665, 0.0, 1, 1, 1, Math.PI / 2)); // cuello de polo
   if (female) {
-    tp.push(piece(G_.sph(0.1), chest, 0.06, 0.5, 0.07, 0.75, 0.62, 0.42), piece(G_.sph(0.1), chest, -0.06, 0.5, 0.07, 0.75, 0.62, 0.42));
+    tp.push(piece(G_.sph(0.1), chest, 0.058, 0.49, 0.06, 0.7, 0.58, 0.4), piece(G_.sph(0.1), chest, -0.058, 0.49, 0.06, 0.7, 0.58, 0.4));
     if (swim === 'f') tp.push(piece(G_.box(), swimCol, 0, 0.52, 0.02, 0.36, 0.035, 0.24));
   }
   if (o.shades) tp.push(piece(G_.box(), 0x111111, 0, 0.878, 0.122, 0.21, 0.045, 0.025), piece(G_.box(), 0x111111, 0, 0.885, 0.06, 0.25, 0.015, 0.13));
@@ -1124,10 +1135,10 @@ export function makeHuman(o = {}) {
   torso.scale.setScalar(sc);
   // brazos
   const arm = (sx) => {
-    const up = [piece(G_.cap(0.052, 0.2), sleeveless ? skin : skin, 0, -0.14, 0), piece(G_.sph(0.075), sleeveless ? skin : shirt, 0, -0.02, 0, 1, 1.1, 1)];
+    const up = [piece(G_.cap(0.052, 0.2), sleeveless ? skin : skin, 0, -0.14, 0), piece(G_.sph(0.064), sleeveless ? skin : shirt, 0, -0.03, 0, 1, 1.1, 1)];
     if (!sleeveless) up.push(piece(G_.cyl(0.068, 0.062, 0.14), shirt, 0, -0.08, 0));
     const u = seg(up, torso, sx * (female ? 0.21 : 0.245), 0.58, 0);
-    const f = seg([piece(G_.cap(0.045, 0.19), skin, 0, -0.12, 0), piece(G_.cap(0.036, 0.05), skin, 0, -0.275, 0.005, 1.15, 1, 0.62),
+    const f = seg([piece(G_.sph(0.05), skin, 0, -0.005, 0), piece(G_.cap(0.045, 0.19), skin, 0, -0.12, 0), piece(G_.cap(0.036, 0.05), skin, 0, -0.275, 0.005, 1.15, 1, 0.62),
       piece(G_.cap(0.014, 0.035), skin, -sx * 0.025, -0.265, 0.03, 1, 1, 1, 0.5)], u, 0, -0.29, 0);
     return { u, f };
   };
@@ -1136,7 +1147,7 @@ export function makeHuman(o = {}) {
   const leg = (sx) => {
     const t = seg([piece(G_.cap(0.078, 0.3), pants, 0, -0.22, 0)], root, sx * 0.1, 0.95, 0);
     const legCol = shorts ? skin : pants;
-    const sp = [piece(G_.cap(0.062, 0.32), legCol, 0, -0.2, 0), piece(G_.cap(0.055, 0.15), shoe, 0, -0.435, 0.05, 1.05, 0.72, 1, Math.PI / 2)];
+    const sp = [piece(G_.sph(0.07), legCol, 0, -0.01, 0.005), piece(G_.cap(0.062, 0.32), legCol, 0, -0.2, 0), piece(G_.cap(0.055, 0.15), shoe, 0, -0.435, 0.05, 1.05, 0.72, 1, Math.PI / 2)];
     if (shorts) sp.push(piece(G_.cyl(0.082, 0.08, o.longShorts ? 0.12 : 0.06), pants, 0, o.longShorts ? -0.04 : -0.01, 0));
     if (o.clogs) { // zuecos de goma con adornos de colores
       sp[1] = piece(G_.cap(0.068, 0.15), shoe, 0, -0.43, 0.055, 1.15, 0.85, 1, Math.PI / 2);

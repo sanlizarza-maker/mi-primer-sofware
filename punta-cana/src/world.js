@@ -1142,10 +1142,16 @@ function buildPalms() {
 function buildUmbrellas() {
   const pole = new THREE.CylinderGeometry(0.06, 0.06, 2.6).translate(0, 1.3, 0).toNonIndexed();
   const top = new THREE.ConeGeometry(1.8, 0.9, 10, 1, true).translate(0, 2.7, 0).toNonIndexed();
-  const lounger = new THREE.BoxGeometry(0.7, 0.25, 1.9).translate(1.4, 0.25, 0).toNonIndexed();
-  const lounger2 = new THREE.BoxGeometry(0.7, 0.25, 1.9).translate(-1.4, 0.25, 0).toNonIndexed();
-  const geo = mergeGeometries([pole, top, mergeGeometries([lounger, lounger2])], true);
-  const im = new THREE.InstancedMesh(geo, [stdMat(0xdddddd), new THREE.MeshStandardMaterial({ map: T.thatch, side: THREE.DoubleSide, roughness: 1 }), stdMat(0xffffff)], umbrellas.length);
+  // tumbona: asiento con colchoneta, respaldo reclinado y patas
+  const chair = (x) => {
+    const parts = [new THREE.BoxGeometry(0.66, 0.07, 1.25).translate(0, 0.34, 0.25), new THREE.BoxGeometry(0.62, 0.07, 1.2).translate(0, 0.4, 0.25),
+      new THREE.BoxGeometry(0.66, 0.07, 0.8).rotateX(-1.0).translate(0, 0.62, -0.62), new THREE.BoxGeometry(0.62, 0.07, 0.76).rotateX(-1.0).translate(0, 0.66, -0.6)];
+    for (const [lx, lz] of [[-0.28, 0.8], [0.28, 0.8], [-0.28, -0.3], [0.28, -0.3]]) parts.push(new THREE.BoxGeometry(0.05, 0.32, 0.05).translate(lx, 0.16, lz));
+    return mergeGeometries(parts.map((g) => g.toNonIndexed())).translate(x, 0, 0);
+  };
+  const towel = (x) => new THREE.BoxGeometry(0.5, 0.02, 0.9).translate(x, 0.45, 0.35).toNonIndexed();
+  const geo = mergeGeometries([pole, top, mergeGeometries([chair(1.4), chair(-1.4)]), mergeGeometries([towel(1.4), towel(-1.4)])], true);
+  const im = new THREE.InstancedMesh(geo, [stdMat(0xdddddd), new THREE.MeshStandardMaterial({ map: T.thatch, side: THREE.DoubleSide, roughness: 1 }), stdMat(0xf4f1ea, { roughness: 0.6 }), stdMat(0x1f8fb3, { roughness: 0.95 })], umbrellas.length);
   const m = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion();
   umbrellas.forEach((u, i) => { q.setFromEuler(e.set(0, u.r, 0)); m.compose(new THREE.Vector3(u.x, groundHeight(u.x, u.z), u.z), q, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(i, m); });
   im.castShadow = true; im.computeBoundingSphere(); G.scene.add(im);
@@ -1318,7 +1324,7 @@ export function createEnvironment(renderer) {
   const scene = G.scene;
   const sky = new Sky(); sky.scale.setScalar(3000); scene.add(sky);
   sky.material.uniforms.skyGain = { value: 0.5 };
-  sky.material.fragmentShader = 'uniform float skyGain;\n' + sky.material.fragmentShader.replace('gl_FragColor = vec4( texColor, 1.0 );', 'gl_FragColor = vec4( min( texColor * skyGain, vec3( 1.9 ) ), 1.0 );');
+  sky.material.fragmentShader = 'uniform float skyGain;\n' + sky.material.fragmentShader.replace('gl_FragColor = vec4( texColor, 1.0 );', 'vec3 sc = min( texColor * skyGain, vec3( 1.9 ) ); float sl = dot( sc, vec3( 0.299, 0.587, 0.114 ) ); sc = max( mix( vec3( sl ), sc, 1.45 ), 0.0 ); gl_FragColor = vec4( sc, 1.0 );');
   const u = sky.material.uniforms;
   u.turbidity.value = 1.6; u.rayleigh.value = 3.2; u.mieCoefficient.value = 0.003; u.mieDirectionalG.value = 0.86;
   if (u.cloudCoverage) { u.cloudCoverage.value = 0.42; u.cloudDensity.value = 0.55; }
@@ -1362,7 +1368,7 @@ export function createEnvironment(renderer) {
   let envRT = null, lastEnv = -99;
   scene.fog = new THREE.Fog(0xcfe1ee, 380, 2600);
   const sunDir = new THREE.Vector3(), moonDir = new THREE.Vector3();
-  const dayFog = new THREE.Color(0xb9d6ee), nightFog = new THREE.Color(0x101c30), duskFog = new THREE.Color(0xe7a77a);
+  const dayFog = new THREE.Color(0xa8cbec), nightFog = new THREE.Color(0x101c30), duskFog = new THREE.Color(0xe7a77a);
   const warm = new THREE.Color(0xffc48a), white = new THREE.Color(0xfff6ea), moon = new THREE.Color(0x8fa8ff);
   const tmpC = new THREE.Color();
 

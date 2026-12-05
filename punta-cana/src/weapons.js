@@ -135,11 +135,11 @@ function entityOf(obj) {
   return null;
 }
 
-export function fireWeapon(player) {
+export function fireWeapon(player, muzzleAt) {
   const w = WEAPONS[player.weapon];
   const cam = G.camera;
-  player.m.armR.updateMatrixWorld(true);
-  player.m.gun.getWorldPosition(muzzlePos);
+  if (muzzleAt) muzzlePos.copy(muzzleAt);
+  else { player.m.armR.updateMatrixWorld(true); player.m.gun.getWorldPosition(muzzlePos); }
   if (w.melee) {
     sfx('punch', 0.6);
     const fx = Math.sin(player.heading), fz = Math.cos(player.heading);

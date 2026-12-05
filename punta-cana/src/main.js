@@ -22,7 +22,7 @@ import { initAudio, setEngine, setWaves, sfx, toggleMute, setSkid } from './audi
 import { WEAPONS, updateProjectiles } from './weapons.js';
 import { setWanted } from './combat.js';
 import { fmtMoney, clamp } from './util.js';
-import { isTouchDevice, initTouch, updateTouch, resetTouch } from './touch.js';
+import { isTouchDevice, initTouch, updateTouch, resetTouch, updateDriveKeys } from './touch.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -372,7 +372,7 @@ function step(dt) {
   handleDeath(dt);
   P.updateCamera(dt);
   updateCine(dt);
-  updateTouch();
+  updateTouch(); updateDriveKeys(dt);
   // sugerencias
   hintT -= dt;
   if (hintT <= 0) {

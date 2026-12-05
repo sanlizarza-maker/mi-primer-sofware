@@ -22,7 +22,12 @@ const BTNS = [
   ['reload', 'R', 'foot', 'KeyR'],
   ['enter', 'SUBIR', 'foot', 'KeyF'],
   ['exit', 'BAJAR', 'car plane boat tank', 'KeyF'],
-  ['hbrake', 'FRENO', 'car boat tank', 'Space'],
+  ['gas', 'ACELERAR', 'car boat', 'KeyW'],
+  ['brk', 'FRENO', 'car boat', 'KeyS'],
+  ['hbrake', 'F. MANO', 'car boat tank', 'Space'],
+  ['dshoot', '🔫', 'car boat', 'fire'],
+  ['cam', '🎥', 'car boat tank', 'KeyC'],
+  ['back', '👀', 'car boat', 'KeyB'],
   ['cannon', '💥', 'tank', 'fire'],
   ['horn', '📯', 'car', 'KeyH'],
   ['nitro', 'NITRO', 'car', 'ShiftLeft'],
@@ -151,6 +156,7 @@ export function updateTouch() {
   const m = !v ? 'foot' : v.isPlane ? 'plane' : v.isBoat ? 'boat' : v.spec.tank ? 'tank' : 'car';
   if (m !== mode) {
     mode = m;
+    document.body.classList.toggle('tankmode', m === 'tank');
     if (m !== 'foot') { mouse.right = false; mouse.left = false; }
     document.querySelectorAll('.tbtn').forEach((b) => {
       const ms = b.dataset.modes;
@@ -166,4 +172,37 @@ export function updateTouch() {
     if (eb.textContent !== lbl) eb.textContent = lbl;
     document.getElementById('tb_rob').style.display = G.nearRob ? '' : 'none';
   }
+}
+
+// PC: panel con las teclas para manejar (también se puede hacer clic en cada una)
+const DK = {
+  car: [['W/S', 'Acelerar / frenar'], ['Espacio', 'Freno de mano', 'Space'], ['Shift', 'Nitro', 'ShiftLeft'], ['Clic', 'Disparar'], ['H', 'Claxon', 'KeyH'], ['C', 'Cámara', 'KeyC'], ['B', 'Mirar atrás', 'KeyB'], ['F', 'Bajar', 'KeyF']],
+  boat: [['W/S', 'Acelerar / reversa'], ['Espacio', 'Frenar', 'Space'], ['Clic', 'Disparar'], ['C', 'Cámara', 'KeyC'], ['B', 'Mirar atrás', 'KeyB'], ['F', 'Bajar', 'KeyF']],
+  tank: [['W/S', 'Avanzar'], ['Ratón', 'Torreta'], ['Clic', 'Cañón'], ['C', 'Cámara', 'KeyC'], ['F', 'Bajar', 'KeyF']],
+  plane: [['W/S', 'Motor'], ['Flechas', 'Subir / bajar'], ['A/D', 'Girar'], ['Shift', 'Turbo', 'ShiftLeft'], ['G', 'Tren', 'KeyG'], ['V', 'Cabina', 'KeyV'], ['F', 'Bajar', 'KeyF']],
+};
+let dkEl = null, dkMode = '', dkT = 0;
+export function updateDriveKeys(dt) {
+  if (G.touch) return;
+  const v = G.player && G.player.vehicle;
+  const m = !v || !G.started ? '' : v.isPlane ? 'plane' : v.isBoat ? 'boat' : v.spec.tank ? 'tank' : 'car';
+  if (!dkEl) {
+    dkEl = document.createElement('div'); dkEl.id = 'driveKeys'; document.body.appendChild(dkEl);
+    dkEl.addEventListener('mouseenter', () => { dkT = 0; });
+  }
+  if (m !== dkMode) {
+    dkMode = m; dkT = 0;
+    if (!m) { dkEl.className = ''; return; }
+    dkEl.innerHTML = '';
+    for (const [k, label, code] of DK[m]) {
+      const d = document.createElement('div'); d.className = 'k'; d.innerHTML = `<b>${k}</b>${label}`;
+      if (code) d.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); virtualKey(code, true); setTimeout(() => virtualKey(code, false), code === 'KeyB' ? 900 : 90); });
+      dkEl.appendChild(d);
+    }
+    dkEl.className = 'on';
+  }
+  if (!m) return;
+  dkT += dt;
+  dkEl.classList.toggle('dim', dkT > 9 && !G.cine);
+  dkEl.style.visibility = G.cine || G.uiOpen ? 'hidden' : '';
 }

@@ -200,7 +200,8 @@ export function makeGrass(isGrass, quality) {
       transformed.x += (sin(ph) * 0.07 + sin(ph * 2.3) * 0.03) * tip * tip;
       transformed.z += cos(ph * 0.9) * 0.05 * tip * tip;`);
     sh.fragmentShader = 'varying float vTip;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      diffuseColor.rgb *= mix(0.4, 1.0, vTip);`);
+      diffuseColor.rgb *= mix(0.62, 1.05, vTip);`).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); // las dos caras de la hoja se iluminan como el césped`);
   };
   mat.customProgramCacheKey = () => 'grass';
   const cells = new Map();

@@ -13,6 +13,7 @@ import { HUD } from './hud.js';
 import { circles, SHORE_X } from './vehicles.js';
 import { interiorAt } from './interiors.js';
 
+const _muz = new THREE.Vector3(), _bb = new THREE.Box3();
 const v3 = new THREE.Vector3(), _flipQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 
 export class Player {
@@ -177,6 +178,13 @@ export class Player {
       const rpm = (v.isBoat ? 0.3 : 0.18) + Math.min(1, ratio - gear) * 0.7 + (c.throttle > 0 ? 0.08 : 0) + (v.boosting ? 0.1 : 0);
       setEngine(!v.dead, Math.min(1.1, rpm));
       if (wasPressed('KeyH')) { sfx('horn', 1); G.honk = G.time; }
+      if (wasPressed('KeyC')) {
+        // C: cámara normal → lejos → desde el capó (solo carros) → normal
+        const n = v.isBoat || v.spec.tank ? 2 : 3;
+        this.carCam = ((this.carCam || 0) + 1) % n;
+        G.flashHint && G.flashHint(['Cámara normal', 'Cámara lejana', 'Cámara delantera'][this.carCam], 1.2);
+      }
+      if (!v.spec.tank && !v.dead) this.driveBy(v, dt);
       if (v.spec.tank) {
         // la torreta gira hacia donde mira la cámara (despacio, como un tanque de verdad) y el cañón sube/baja con ella
         const want = wrapAngle(this.camYaw - v.heading), cur = v.turretYaw || 0;
@@ -189,6 +197,35 @@ export class Player {
     }
     if (G.freeze && v.mission) c = v.isPlane ? { throttle: 0 } : { throttle: 0, steer: 0, handbrake: true };
     v.update(dt, c);
+  }
+
+  // disparar desde el carro o la lancha: usa la pistola o el subfusil (o el arma de fuego que tengas) hacia donde mira la cámara
+  driveBy(v, dt) {
+    this.cool -= dt;
+    let wi = this.weapon, w = WEAPONS[wi];
+    const ok = (ww) => !ww.melee && !ww.rocket && !ww.throw && !ww.scope;
+    if (!ok(w) || !(this.clip[wi] > 0 || this.ammo[wi] > 0)) {
+      wi = -1;
+      for (let i = 0; i < WEAPONS.length; i++) if (this.owned[i] && ok(WEAPONS[i]) && (this.clip[i] > 0 || this.ammo[i] > 0)) { wi = i; break; }
+      if (wi < 0) { if (wasPressed('Mouse0')) G.flashHint && G.flashHint('No tienes balas para disparar desde el carro', 1.5); return; }
+      w = WEAPONS[wi];
+    }
+    if (this.reload > 0) {
+      this.reload -= dt;
+      if (this.reload <= 0) { const need = w.clip - this.clip[wi], take = Math.min(need, this.ammo[wi]); this.clip[wi] += take; this.ammo[wi] -= take; }
+      return;
+    }
+    const trigger = w.auto ? (mouse.left || keys.Mouse0) : wasPressed('Mouse0');
+    if (!trigger || this.cool > 0 || G.uiOpen) return;
+    if (this.clip[wi] <= 0) { this.weapon = wi; this.startReload(); return; }
+    this.weapon = wi; // se queda con el arma que disparó
+    // la bala sale por la ventanilla del lado al que apuntas
+    const right = Math.sin(this.camYaw - v.heading) < 0 ? 1 : -1;
+    _muz.set(v.pos.x + Math.cos(v.heading) * right * 1.0, v.pos.y + (v.isBoat ? 2.0 : 1.35), v.pos.z - Math.sin(v.heading) * right * 1.0);
+    fireWeapon(this, _muz);
+    this.clip[wi]--; this.cool = w.rate * 1.15;
+    if (this.clip[wi] === 0) this.startReload();
+    G.weaponFlash = Math.max(G.weaponFlash || 0, 0.6);
   }
 
   // sale disparado por el parabrisas después de un choque fuerte
@@ -392,11 +429,30 @@ export class Player {
       G.scoped = false;
       return;
     }
+    if (v && !v.isPlane && !v.isBoat && !v.spec.tank && this.carCam === 2 && !v.dead) {
+      // vista desde el capó: pegada al carro, mirando adelante (B = mirar atrás)
+      if (!v._hood) { const g = v.parts.bodyMesh && v.parts.bodyMesh.geometry; if (g) { g.computeBoundingBox(); _bb.copy(g.boundingBox); } else _bb.set(new THREE.Vector3(-1, 0, -2), new THREE.Vector3(1, 1.3, 2)); v._hood = [0, _bb.min.y + (_bb.max.y - _bb.min.y) * 0.5, _bb.max.z + 0.7]; }
+      v.root.updateMatrixWorld();
+      cam.position.set(v._hood[0], v._hood[1], v._hood[2]).applyMatrix4(v.root.matrixWorld);
+      cam.quaternion.copy(v.root.quaternion).multiply(_flipQ);
+      let off = clamp(wrapAngle(this.camYaw - v.heading), -1.9, 1.9);
+      if (this.camIdle > 0.9) off -= off * Math.min(1, dt * 3);
+      this.camYaw = wrapAngle(v.heading + off);
+      cam.rotateY(keys.KeyB ? Math.PI : off);
+      cam.rotateX(-0.04);
+      const f2 = 70 + Math.min(14, v.speed * 0.15) + (v.boosting ? 6 : 0);
+      cam.fov += (f2 - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix();
+      G.scoped = false;
+      return;
+    }
     let tx, ty, tz, dist, side = 0;
     if (v) {
       tx = v.pos.x; ty = v.pos.y + (v.isPlane ? 2.5 : 1.5); tz = v.pos.z;
       dist = v.isPlane ? (v.spec.cam || 15) : (v.isBoat ? v.spec.L * 0.6 + 5 : v.spec.tank ? 11 : 7.2) + v.speed * 0.025;
       if (v.spec.tank) ty += 1.6;
+      if (this.carCam === 1 && !v.isPlane) { dist *= 1.7; ty += 1.2; }
+      // B: mirar hacia atrás mientras se mantiene
+      if (keys.KeyB && !v.isPlane) { this.camYaw = wrapAngle(v.heading + Math.PI); this.camIdle = 0; this.camPitch = -0.12; }
       if (this.camIdle > (v.spec.tank ? 2.5 : 0.9)) {
         let target = v.isPlane ? v.heading : (v.fwdSpeed() < -2 ? wrapAngle(v.heading + Math.PI) : v.heading);
         // al derrapar la cámara sigue la trayectoria, no la trompa

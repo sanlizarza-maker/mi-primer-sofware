@@ -215,6 +215,26 @@
   #tb_ab { right: calc(4vw + 216px); bottom: 10vh; width: 80px; height: 54px; border-radius: 14px; border-color: #ff9f1c; }
   #tb_gear { left: 12px; top: 232px; width: 100px; height: 40px; border-radius: 12px; }
   #tb_cock { left: 12px; top: 278px; width: 100px; height: 40px; border-radius: 12px; }
+  /* manejando: pedales grandes a la derecha y botones alrededor */
+  #tb_gas { right: 3vw; bottom: 7vh; width: 82px; height: 118px; border-radius: 18px; border-color: #7ee081; background: rgba(40,110,50,.45); font-size: 12px; }
+  #tb_brk { right: calc(3vw + 92px); bottom: 7vh; width: 82px; height: 82px; border-radius: 18px; border-color: #ff6b6b; background: rgba(120,30,30,.45); }
+  #tb_hbrake { right: calc(3vw + 184px); bottom: 7vh; width: 72px; height: 56px; border-radius: 14px; font-size: 12px; }
+  #tb_nitro { right: 3vw; bottom: calc(7vh + 128px); width: 82px; height: 50px; }
+  #tb_dshoot { right: calc(3vw + 98px); bottom: calc(7vh + 94px); width: 70px; height: 70px; font-size: 28px; border-color: #ff6b6b; }
+  #tb_horn { right: calc(3vw + 188px); bottom: calc(7vh + 66px); width: 58px; height: 58px; }
+  #tb_cam { right: calc(3vw + 188px); bottom: calc(7vh + 134px); width: 50px; height: 50px; font-size: 20px; }
+  #tb_back { right: calc(3vw + 108px); bottom: calc(7vh + 174px); width: 50px; height: 50px; font-size: 20px; }
+  body.tankmode #tb_hbrake { right: 3vw; bottom: 7vh; width: 96px; height: 70px; }
+  body.tankmode #tb_cam { right: calc(3vw + 110px); bottom: 7vh; }
+  /* PC: panel de teclas al manejar (se puede hacer clic) */
+  #driveKeys { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: none; gap: 6px; z-index: 12; font: 700 12px Inter, system-ui, sans-serif; color: #fff; opacity: 0; transition: opacity .5s; }
+  #driveKeys.on { display: flex; opacity: .92; }
+  #driveKeys.dim { opacity: .35; }
+  #driveKeys { flex-wrap: wrap; justify-content: center; max-width: 64vw; }
+  #driveKeys .k { white-space: nowrap; display: flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 10px; background: rgba(12,16,24,.62); border: 1px solid rgba(255,255,255,.18); cursor: pointer; user-select: none; }
+  #driveKeys .k:hover { background: rgba(255,211,77,.35); }
+  #driveKeys b { display: inline-block; min-width: 18px; padding: 2px 5px; border-radius: 5px; background: #fff; color: #111; text-align: center; font-size: 11px; }
+  body.touch #driveKeys { display: none !important; }
   #tb_map { left: 12px; top: 136px; width: 54px; height: 34px; border-radius: 10px; font-size: 11px; }
   #tb_pause { left: 72px; top: 136px; width: 40px; height: 34px; border-radius: 10px; }
   body.touch #minimapWrap { left: 10px; top: 10px; bottom: auto; width: 120px; }
@@ -228,7 +248,9 @@
   body.touch #money { font-size: 28px; }
   body.touch #stars { font-size: 20px; }
   body.touch #weapon { font-size: 15px; }
-  body.touch #speedo { right: 12px; bottom: auto; top: 130px; }
+  body.touch #speedo { right: auto; left: 50%; transform: translateX(-50%); bottom: 4px; top: auto; text-align: center; pointer-events: none; }
+  body.touch #speedo #gaugeWrap { margin: 0 auto; }
+  body.touch #speedo #vhp { margin: 3px auto 0; }
   body.touch #spd { font-size: 38px; }
   body.touch #vhp { width: 110px; }
   body.touch #subtitle { font-size: 15px; bottom: auto; top: 22vh; width: min(560px, 60vw); }
@@ -259,9 +281,9 @@
   body.touch #minimapWrap { width: 124px; }
   body.touch #minimap { width: 124px; height: 124px; }
   body.touch #money { font-size: 26px; }
-  body.touch #gaugeWrap, body.touch #gauge { width: 110px; height: 110px; }
-  body.touch #gaugeWrap #spd { top: 33px; font-size: 30px; }
-  body.touch #gaugeWrap .unit { top: 68px; font-size: 10px; }
+  body.touch #gaugeWrap, body.touch #gauge { width: 96px; height: 96px; }
+  body.touch #gaugeWrap #spd { top: 27px; font-size: 27px; }
+  body.touch #gaugeWrap .unit { top: 59px; font-size: 9px; }
   #vignette { position: fixed; inset: 0; pointer-events: none; z-index: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,.32) 100%); }
 </style>
 </head>
