@@ -122,16 +122,19 @@ function setupPost() {
   if (G.quality !== 'ultra' && G.quality !== 'alta') {
     // sin posprocesado (celulares): viñeta y color de cine con CSS (casi gratis)
     const v = document.createElement('div'); v.id = 'vignette'; canvas.after(v);
+    document.body.classList.add('nopost');
     return;
   }
   const rt = new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: 4 });
   composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(G.scene, G.camera));
   if (G.quality === 'ultra') {
-    // oclusión ambiental: sombras de contacto en esquinas, bajo los carros y entre edificios (pesada: solo Ultra)
-    const ao = new GTAOPass(G.scene, G.camera, innerWidth, innerHeight);
-    ao.updateGtaoMaterial({ radius: 1.4, distanceExponent: 1, thickness: 1, scale: 1, samples: 16 });
-    ao.blendIntensity = 0.9;
+    // oclusión ambiental: sombras de contacto en esquinas, bajo los carros y entre edificios
+    // (en Alta se calcula a media resolución y con menos muestras para que no pese tanto)
+    const hq = G.quality === 'ultra', k = hq ? 1 : 0.5;
+    const ao = new GTAOPass(G.scene, G.camera, Math.round(innerWidth * k), Math.round(innerHeight * k));
+    ao.updateGtaoMaterial({ radius: 1.4, distanceExponent: 1, thickness: 1, scale: 1, samples: hq ? 16 : 8 });
+    ao.blendIntensity = 0.9; G.aoPass = ao; G.aoK = k;
     composer.addPass(ao);
   }
   const scale = G.quality === 'ultra' ? 0.5 : 0.35;
@@ -163,6 +166,7 @@ function updateFlare() {
 function onResize() {
   renderer.setSize(innerWidth, innerHeight);
   if (composer) composer.setSize(innerWidth, innerHeight);
+  if (G.aoPass && G.aoK !== 1) G.aoPass.setSize(Math.round(innerWidth * G.aoK), Math.round(innerHeight * G.aoK));
   if (gradePass) gradePass.uniforms.px.value.set(1 / (innerWidth * renderer.getPixelRatio()), 1 / (innerHeight * renderer.getPixelRatio()));
   G.camera.aspect = innerWidth / innerHeight;
   G.camera.updateProjectionMatrix();

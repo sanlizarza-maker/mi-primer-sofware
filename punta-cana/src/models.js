@@ -58,7 +58,21 @@ const interiorMat = new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness:
 const seamMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.6 });
 const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, metalness: 1, roughness: 0.18 });
 export const drlMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe8f4ff, emissiveIntensity: 2.2 });
-const tireMat = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.95 });
+// llanta: banda de rodadura con surcos y costado con letras en relieve (textura pintada en un canvas)
+function tireTex() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 64; const x = c.getContext('2d');
+  x.fillStyle = '#2a2a2a'; x.fillRect(0, 0, 512, 64);
+  x.fillStyle = '#1c1c1c'; x.fillRect(0, 22, 512, 20); // banda de rodadura
+  x.fillStyle = '#0a0a0a';
+  for (let i = 0; i < 64; i++) { const u = i * 8; x.fillRect(u, 22, 3, 20); x.fillRect(u + 4, 30, 4, 3); } // surcos
+  x.fillRect(0, 31, 512, 2);
+  x.fillStyle = '#3a3a3a'; x.font = 'bold 9px sans-serif';
+  for (let i = 0; i < 4; i++) { x.fillText('RADIAL 245/40 R19', i * 128 + 8, 12); x.fillText('RADIAL 245/40 R19', i * 128 + 8, 59); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+const _tt = typeof document !== 'undefined' ? tireTex() : null;
+const tireMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: _tt, bumpMap: _tt, bumpScale: 1.5, roughness: 0.92 });
 const rimMat = new THREE.MeshStandardMaterial({ color: 0xc8ccd0, metalness: 1, roughness: 0.25 });
 const rimDark = new THREE.MeshStandardMaterial({ color: 0x2c2f33, metalness: 0.85, roughness: 0.3 });
 const rimGold = new THREE.MeshStandardMaterial({ color: 0xb8945a, metalness: 1, roughness: 0.28 });

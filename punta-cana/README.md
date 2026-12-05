@@ -106,6 +106,7 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
   - En el celular: pedales grandes **ACELERAR** y **FRENO**, freno de mano, nitro, claxon, **🔫 disparar desde el carro**, **🎥 cambiar cámara** y **👀 mirar atrás** (el joystick sigue sirviendo para girar).
   - En PC: al subirte a un vehículo aparece abajo un panel con las teclas (se puede hacer clic en ellas). **C** cambia la cámara (normal, lejana y delantera a ras del suelo), **B** mira hacia atrás y **clic** dispara por la ventanilla con la pistola o el subfusil.
 - Cielo más azul caribeño, hierba que ya no se ve negra a contraluz, tumbonas de playa con respaldo, patas y toalla, y personas con torso y cadera con forma (cintura, pecho y hombros), codos y rodillas redondeados.
+- Sol caribeño más fuerte con sombras azuladas, nubes más definidas, bordes de sombra suaves (Alta/Ultra), hojas de palmeras y árboles translúcidas (ya no se ven negras por debajo), llantas con dibujo y letras en el costado, y color más vivo también en celular (calidad Media/Baja).
 - Sombra de contacto en la base de los edificios (se ven asentados en el suelo).
 - Aviones y barcos con **luces de navegación** (roja a la izquierda, verde a la derecha) y luces **estroboscópicas** blancas que parpadean; humo blanco de las llantas cuando el carro derrapa.
 

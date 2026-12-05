@@ -284,6 +284,8 @@
   body.touch #gaugeWrap, body.touch #gauge { width: 96px; height: 96px; }
   body.touch #gaugeWrap #spd { top: 27px; font-size: 27px; }
   body.touch #gaugeWrap .unit { top: 59px; font-size: 9px; }
+  /* sin posprocesado (celulares): color más vivo con un filtro barato */
+  body.nopost #game { filter: saturate(1.16) contrast(1.06); }
   #vignette { position: fixed; inset: 0; pointer-events: none; z-index: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,.32) 100%); }
 </style>
 </head>

@@ -66,8 +66,11 @@ function barkTex(palm) {
 }
 
 // viento: mueve las hojas según la altura y la posición de cada instancia
-function addWind(mat, amp, freq) {
+function addWind(mat, amp, freq, trans = 0.16) {
   mat.onBeforeCompile = (sh) => {
+    // hojas translúcidas: la luz del sol las atraviesa, así el envés no se ve negro
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += diffuseColor.rgb * ${trans.toFixed(3)};`);
     sh.uniforms.uWind = windU;
     sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
@@ -80,7 +83,7 @@ function addWind(mat, amp, freq) {
       transformed.x += (sin(ph) * 0.6 + sin(ph * 2.7 + transformed.y) * 0.25) * ${amp.toFixed(3)} * hk;
       transformed.z += cos(ph * 0.8) * ${(amp * 0.6).toFixed(3)} * hk;`);
   };
-  mat.customProgramCacheKey = () => 'wind' + amp + freq;
+  mat.customProgramCacheKey = () => 'wind' + amp + freq + trans;
   return mat;
 }
 
@@ -162,7 +165,7 @@ export function foliageAssets() {
   for (let k = 0; k < 5; k++) { const a = k * 1.3; coco.push(new THREE.SphereGeometry(0.17, 7, 5).translate(topX + Math.cos(a) * 0.28, 7.55 - (k % 2) * 0.12, Math.sin(a) * 0.28).toNonIndexed()); }
   const palmGeo = mergeGeometries([mergeGeometries([pt.toNonIndexed(), ...coco]), mergeGeometries(fronds)], true);
   const palmBark = new THREE.MeshStandardMaterial({ map: barkTex(true), roughness: 1 });
-  const frondMat = addWind(new THREE.MeshStandardMaterial({ map: frondTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.7 }), 0.035, 1.6);
+  const frondMat = addWind(new THREE.MeshStandardMaterial({ map: frondTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.7 }), 0.035, 1.6, 0.26);
 
   cache = { treeGeo, flamGeo, bushGeo, palmGeo, bark, leaf: mkLeaf(leafA, 0.03), leafF: mkLeaf(leafF, 0.025), bush: mkLeaf(leafA, 0.0), palmBark, frondMat };
   return cache;
