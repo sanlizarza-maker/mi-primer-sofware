@@ -1191,6 +1191,8 @@ export function animateHuman(m, phase, amp, aiming) {
   m.kneeR.rotation.x = Math.max(0, Math.cos(phase)) * amp * 1.3;
   // corriendo (amp alto): brazos doblados a 90°, más zancada y cuerpo inclinado hacia adelante
   const run = Math.max(0, (amp - 0.7) / 0.3);
+  // brazos un poco separados del cuerpo (postura natural, no de maniquí)
+  m.armL.rotation.z = 0.1 - amp * 0.04; m.armR.rotation.z = aiming ? 0 : -0.1 + amp * 0.04;
   m.armL.rotation.x = -s * (0.8 + run * 0.5);
   m.foreL.rotation.x = -0.25 - amp * 0.4 - run * 0.9;
   if (aiming) { m.armR.rotation.x = -Math.PI / 2; m.foreR.rotation.x = 0; }

@@ -1218,10 +1218,16 @@ function buildLamps() {
   }, false);
   const poolMat = new THREE.MeshBasicMaterial({ map: glow, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
   lampPoolMats.push(poolMat);
-  const pg = new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2);
+  const pg = new THREE.PlaneGeometry(16, 16).rotateX(-Math.PI / 2);
   const pools = new THREE.InstancedMesh(pg, poolMat, lamps.length);
   lamps.forEach((l, i) => { m.makeTranslation(l.x, (l.y || 0) + 0.14, l.z); pools.setMatrixAt(i, m); });
   pools.renderOrder = 2; pools.computeBoundingSphere(); G.scene.add(pools);
+  // halo alrededor de cada foco (se ve brillante aunque no haya posprocesado, p. ej. en tablets)
+  const hp = []; lamps.forEach(l => hp.push(l.x, (l.y || 0) + 5.8, l.z));
+  const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(hp, 3));
+  const haloMat = new THREE.PointsMaterial({ map: glow, size: 5.5, sizeAttenuation: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
+  lampPoolMats.push(haloMat);
+  const halos = new THREE.Points(hg, haloMat); halos.renderOrder = 3; G.scene.add(halos);
 }
 
 function buildStreetProps(tls, benches, bins) {
@@ -1324,18 +1330,31 @@ export function createEnvironment(renderer) {
   const scene = G.scene;
   const sky = new Sky(); sky.scale.setScalar(3000); scene.add(sky);
   sky.material.uniforms.skyGain = { value: 0.5 };
-  sky.material.fragmentShader = 'uniform float skyGain;\n' + sky.material.fragmentShader.replace('gl_FragColor = vec4( texColor, 1.0 );', 'vec3 sc = min( texColor * skyGain, vec3( 1.9 ) ); float sl = dot( sc, vec3( 0.299, 0.587, 0.114 ) ); sc = max( mix( vec3( sl ), sc, 1.45 ), 0.0 ); gl_FragColor = vec4( sc, 1.0 );');
+  sky.material.uniforms.nightK = { value: 0 };
+  sky.material.uniforms.moonDir = { value: new THREE.Vector3(0, 1, 0) };
+  // de noche: cielo azul marino (no negro), resplandor naranja de la ciudad en el horizonte y luna con halo
+  sky.material.fragmentShader = 'uniform float skyGain, nightK; uniform vec3 moonDir;\n' + sky.material.fragmentShader.replace('gl_FragColor = vec4( texColor, 1.0 );', `vec3 sc = min( texColor * skyGain, vec3( 1.9 ) ); float sl = dot( sc, vec3( 0.299, 0.587, 0.114 ) ); sc = max( mix( vec3( sl ), sc, 1.45 ), 0.0 );
+      if ( nightK > 0.01 ) {
+        float hy = max( direction.y, 0.0 );
+        vec3 ns = mix( vec3( 0.05, 0.075, 0.16 ), vec3( 0.008, 0.016, 0.05 ), pow( hy, 0.45 ) );
+        ns += vec3( 0.16, 0.085, 0.045 ) * exp( -hy * 14.0 );
+        float md = max( dot( direction, moonDir ), 0.0 );
+        ns += vec3( 0.55, 0.62, 0.8 ) * ( pow( md, 900.0 ) * 0.12 + pow( md, 60.0 ) * 0.05 );
+        ns += vec3( 1.3, 1.32, 1.25 ) * smoothstep( 0.99955, 0.99975, md );
+        sc = max( sc, ns * nightK );
+      }
+      gl_FragColor = vec4( sc, 1.0 );`);
   const u = sky.material.uniforms;
   u.turbidity.value = 1.6; u.rayleigh.value = 3.2; u.mieCoefficient.value = 0.003; u.mieDirectionalG.value = 0.86;
   if (u.cloudCoverage) { u.cloudCoverage.value = 0.5; u.cloudDensity.value = 0.85; u.cloudScale.value = 0.00028; u.cloudElevation.value = 0.42; }
   const sun = new THREE.DirectionalLight(0xffffff, 3);
   sun.castShadow = true;
-  const sm = G.quality === 'ultra' ? 4096 : G.quality === 'media' ? 1024 : 2048;
+  const sm = G.quality === 'ultra' ? 4096 : 2048; // Media también 2048: sombras nítidas en tablets
   sun.shadow.mapSize.set(sm, sm);
   const ext = G.quality === 'ultra' ? 120 : 90;
   const sc = sun.shadow.camera; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 1; sc.far = 700;
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
-  if (G.quality === 'alta' || G.quality === 'ultra') sun.shadow.radius = 2.2; // bordes de sombra suaves
+  if (G.quality !== 'baja') sun.shadow.radius = G.quality === 'media' ? 1.6 : 2.2; // bordes de sombra suaves
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x6b5a3a, 1.0);
   scene.add(hemi);
@@ -1398,6 +1417,7 @@ export function createEnvironment(renderer) {
     hemi.groundColor.setHex(day > 0.5 ? 0x6b5a3a : 0x2a2a3a);
     renderer.toneMappingExposure = 0.8 + (1 - day) * 0.3;
     u.skyGain.value = 0.3 + (1 - day) * 0.6;
+    u.nightK.value = 1 - day; u.moonDir.value.set(-sunDir.x, Math.abs(sunDir.y) * 0.6 + 0.35, -sunDir.z).normalize();
     starMat.opacity = clamp((1 - day) * 1.6 - 0.6, 0, 1);
     tmpC.copy(nightFog).lerp(dayFog, day).lerp(duskFog, dusk * 0.45 * day + dusk * 0.2);
     scene.fog.color.copy(tmpC);
@@ -1406,7 +1426,7 @@ export function createEnvironment(renderer) {
     MATS.lobby.emissiveIntensity = 0.18 + G.night * 0.4;
     for (const m of lampMats) m.emissiveIntensity = G.night * 3;
     for (const m of neonMats) m.emissiveIntensity = 0.55 + G.night * 2.6;
-    for (const m of lampPoolMats) m.opacity = clamp((G.night - 0.3) * 1.4, 0, 0.55);
+    for (const m of lampPoolMats) m.opacity = clamp((G.night - 0.3) * 1.6, 0, 0.75);
     headMat.emissiveIntensity = 0.6 + G.night * 2.4;
     tailMat.emissiveIntensity = 0.8 + G.night * 1.2;
     strobeMat.emissiveIntensity = (time % 1.3) < 0.07 || ((time % 1.3) > 0.16 && (time % 1.3) < 0.22) ? 10 : 0;

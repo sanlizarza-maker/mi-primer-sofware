@@ -110,6 +110,10 @@ Limitaciones: la conexión es directa entre navegadores (WebRTC) usando el servi
 - Sombra de contacto en la base de los edificios (se ven asentados en el suelo).
 - Aviones y barcos con **luces de navegación** (roja a la izquierda, verde a la derecha) y luces **estroboscópicas** blancas que parpadean; humo blanco de las llantas cuando el carro derrapa.
 
+- **Tablets (calidad Media):** ahora también tienen resplandor (bloom) barato a baja resolución, así que las farolas, el neón, las ventanas y los faros brillan; sombras más nítidas (mapa 2048 con bordes suaves).
+- **Noche:** cielo azul marino en vez de negro, resplandor naranja de la ciudad en el horizonte, luna con halo, halos alrededor de cada farola y charcos de luz más grandes en el piso.
+- Personas con los brazos un poco separados del cuerpo (postura más natural).
+
 ## Controles
 - **A pie:** WASD, Shift correr (en el celular, botón CORRER), Espacio saltar, click izq. disparar, click der. apuntar, **mantén Tab = rueda de armas** (mueve el ratón hacia el arma y suelta; el juego va en cámara lenta), 1-9 / rueda del ratón / Q-E cambiar rápido, R recargar, F subir/bajar, G robar (en una marca verde).
 - **Carro / moto:** W/S acelerar/frenar, A/D girar, Espacio freno de mano, Shift nitro, H bocina.

@@ -123,6 +123,14 @@ function setupPost() {
     // sin posprocesado (celulares): viñeta y color de cine con CSS (casi gratis)
     const v = document.createElement('div'); v.id = 'vignette'; canvas.after(v);
     document.body.classList.add('nopost');
+    if (G.quality === 'baja') return;
+    // Media (tablets): solo resplandor barato a baja resolución para que luces, neón y faros brillen
+    const rtm = new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: 2 });
+    composer = new EffectComposer(renderer, rtm);
+    composer.addPass(new RenderPass(G.scene, G.camera));
+    bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth * 0.22, innerHeight * 0.22), 0.4, 0.5, 2.2);
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
     return;
   }
   const rt = new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: 4 });
@@ -349,8 +357,8 @@ function loop() {
   if (G.started) updateHeadlight();
   if (composer) {
     bloom.threshold = 2.2 - G.night * 0.7; bloom.strength = 0.3 + G.night * 0.2;
-    { const v = G.player && G.player.vehicle; const sp = v && !v.isBoat ? (v.isPlane ? v.airSpeed / 160 : Math.abs(v.speed) / 62) : 0; const tgt = Math.min(1, Math.max(0, (sp - 0.55) * 1.6) + (v && v.boosting ? 0.45 : 0) + (v && v.ab ? 0.35 : 0)); gradePass.uniforms.speed.value += (tgt - gradePass.uniforms.speed.value) * 0.08; }
-    updateFlare();
+    if (gradePass) { const v = G.player && G.player.vehicle; const sp = v && !v.isBoat ? (v.isPlane ? v.airSpeed / 160 : Math.abs(v.speed) / 62) : 0; const tgt = Math.min(1, Math.max(0, (sp - 0.55) * 1.6) + (v && v.boosting ? 0.45 : 0) + (v && v.ab ? 0.35 : 0)); gradePass.uniforms.speed.value += (tgt - gradePass.uniforms.speed.value) * 0.08; }
+    if (gradePass) updateFlare();
     composer.render();
   } else renderer.render(G.scene, G.camera);
   endFrame();
