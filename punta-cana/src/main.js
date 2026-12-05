@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { G } from './state.js';
 import { rayBlocked3D } from './collision.js';
 import { initInput, endFrame, wasPressed, clearInput, keys, mouse } from './input.js';
+import { updateCine } from './cine.js';
 import { buildWorld, createEnvironment, LOC, groundHeight, floorY, updateTrafficLights } from './world.js';
 import { initRobbery, updateRobbery } from './robbery.js';
 import { fire } from './effects.js';
@@ -91,7 +92,7 @@ function loadSave() {
 }
 G.save = () => {
   const P = G.player;
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: G.money, progress: G.progress, owned: P.owned, ammo: P.ammo, clip: P.clip, hour: G.hour, props: propsSave() })); } catch { /* sin almacenamiento */ }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: G.money, progress: G.progress, owned: P.owned, ammo: P.ammo, clip: P.clip, hour: G.hour, props: propsSave(), medals: G.medals || {}, kills: G.killCount || 0 })); } catch { /* sin almacenamiento */ }
 };
 
 // ---------- Renderizador ----------
@@ -358,7 +359,7 @@ function step(dt) {
   if (wasPressed('KeyN')) { const m = toggleMute(); HUD.hint(m ? 'Sonido apagado' : 'Sonido encendido'); hintT = 1.5; }
   if (wasPressed('KeyT')) { G.hour = (G.hour + 3) % 24; }
   if (wasPressed('KeyK')) voiceToggle();
-  P.update(dt);
+  if (!G.cine) P.update(dt);
   updateNet(dt);
   updateAI(dt);
   vehicleInteractions(dt);
@@ -367,6 +368,7 @@ function step(dt) {
   updateCash(dt);
   handleDeath(dt);
   P.updateCamera(dt);
+  updateCine(dt);
   updateTouch();
   // sugerencias
   hintT -= dt;
@@ -526,7 +528,7 @@ function init() {
   const save = loadSave();
   G.player = new Player();
   if (save) {
-    G.money = save.money || 0; G.progress = save.progress || 0;
+    G.money = save.money || 0; G.progress = save.progress || 0; G.medals = save.medals || {}; G.killCount = save.kills || 0;
     // las partidas viejas tenían 5 armas: se completan con las nuevas
     const pad = (arr, def) => def.map((d, i) => (arr && arr[i] !== undefined ? arr[i] : d));
     if (save.owned) G.player.owned = pad(save.owned, G.player.owned);

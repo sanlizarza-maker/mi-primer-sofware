@@ -3,7 +3,8 @@ import { G } from './state.js';
 import { HUD } from './hud.js';
 import { Vehicle } from './vehicles.js';
 import { Ped, spawnTraffic } from './ai.js';
-import { LOC, RUNWAY, groundHeight, ROB_SITES } from './world.js';
+import { LOC, RUNWAY, groundHeight, ROB_SITES, WATER_Y } from './world.js';
+import { startCine, showResults } from './cine.js';
 import { sfx } from './audio.js';
 import { setWanted, STAR_T } from './combat.js';
 import { fmtMoney } from './util.js';
@@ -92,7 +93,7 @@ const MISSIONS = [
     end(m) { for (const g of m.gang || []) { g.mission = false; if (!g.dead) g.remove(); } },
   },
   {
-    title: 'Vuelo Panorámico', start: { x: -380, z: -475 }, reward: 15000,
+    title: 'Vuelo Panorámico', who: 'Capitana Mena', start: { x: -380, z: -475 }, reward: 15000,
     begin(m) {
       HUD.say('<b>Capitana Mena:</b> El aeropuerto quiere un video aéreo de la costa. Súbete a la avioneta y pasa por todos los aros.', 6);
       HUD.say('<b>Controles de vuelo:</b> W/S motor · ↑/↓ subir/bajar la nariz · A/D inclinar · Q/E timón · Espacio frenos', 7);
@@ -136,7 +137,7 @@ const MISSIONS = [
     blips(m) { return m.rings ? m.rings.slice(m.idx, m.idx + 1).map((r) => ({ x: r.x, z: r.z, c: '#ffd34d', s: 6, edge: true })) : []; },
   },
   {
-    title: 'Carrera de la Costa', start: { x: 366, z: 300 }, reward: 20000,
+    title: 'Carrera de la Costa', who: 'Yeimy', start: { x: 366, z: 300 }, reward: 20000,
     begin(m) {
       HUD.say('<b>Yeimy:</b> ¿Tú eres el sobrino de Ramón? Dicen que manejas duro. Te presto mi Lambora. Gánales a estos dos y es tuyo el premio.', 6);
       m.car = ensureVehicle('lambora', 353.5, 290, Math.PI);
@@ -259,7 +260,7 @@ const MISSIONS = [
     blips(m) { return m.step === 2 ? [{ x: 780, z: 300, c: '#3fa9ff', s: 7, edge: true }] : []; },
   },
   {
-    title: 'Cacería del Cuervo', start: { x: 160.5, z: 40 }, reward: 35000,
+    title: 'Cacería del Cuervo', who: 'Yeimy', start: { x: 160.5, z: 40 }, reward: 35000,
     begin(m) {
       HUD.say('<b>Yeimy:</b> El jefe de Los Cuervos, “El Pinto”, anda por la ciudad en un Mustango negro. Viene a vengarse.', 6);
       HUD.say('<b>Yeimy:</b> Sácalo de la calle: destruye su carro antes de que se escape. Él y su gente disparan.', 6);
@@ -293,7 +294,7 @@ const MISSIONS = [
     blips(m) { return m.car && !m.car.dead ? [{ x: m.car.pos.x, z: m.car.pos.z, c: '#ff3030', s: 6, edge: true }] : []; },
   },
   {
-    title: 'Entrega Aérea', start: { x: -420, z: -480 }, reward: 40000,
+    title: 'Entrega Aérea', who: 'Capitana Mena', start: { x: -420, z: -480 }, reward: 40000,
     begin(m) {
       HUD.say('<b>Capitana Mena:</b> Tengo tres paquetes que no pueden pasar por la aduana. Súbete a la avioneta y suéltalos volando bajito.', 6);
       HUD.say('<b>Capitana Mena:</b> Pasa por encima de cada bote de humo a menos de 60 metros de altura. Después aterriza.', 6);
@@ -335,7 +336,7 @@ const MISSIONS = [
     blips(m) { return m.step === 1 ? [{ ...m.drops[m.idx], c: '#7ee081', s: 7, edge: true }] : []; },
   },
   {
-    title: 'Escolta VIP', start: { x: -310, z: -472 }, reward: 45000,
+    title: 'Escolta VIP', who: 'Yeimy', start: { x: -310, z: -472 }, reward: 45000,
     begin(m) {
       HUD.say('<b>Yeimy:</b> Llegó un empresario importante al aeropuerto y alguien lo quiere muerto. Llévalo al Casino Caribe en la Rango.', 6);
       HUD.say('<b>Yeimy:</b> Si el carro queda muy golpeado, él se baja. Y ojo, que en el camino te van a emboscar.', 6);
@@ -399,7 +400,7 @@ const MISSIONS = [
     blips(m) { return m.step === 1 ? [{ x: 560, z: -560, c: '#3fa9ff', s: 7, edge: true }] : []; },
   },
   {
-    title: 'Robo en la Base', start: { x: -430, z: 450 }, reward: 70000,
+    title: 'Robo en la Base', who: 'Yeimy', start: { x: -430, z: 450 }, reward: 70000,
     begin(m) {
       HUD.say('<b>Yeimy:</b> Un comprador paga una fortuna por un tanque. Hay varios en la base militar, junto a los hangares.', 6);
       HUD.say('<b>Yeimy:</b> Métete, roba uno y llévalo al cruce cerca del aeropuerto. Los soldados no se van a quedar quietos.', 6);
@@ -442,6 +443,186 @@ const MISSIONS = [
       }
     },
     end() { HUD.timer(null); },
+  },
+  // ================= CAPÍTULO 2: MIAMI =================
+  {
+    title: 'Cruce a Miami', who: 'Tío Ramón', par: 120, start: { x: 158, z: -420 }, reward: 80000,
+    begin(m) {
+      HUD.say('<b>Tío Ramón:</b> Sobrino, Punta Cana se nos quedó chiquita. Tengo una contacta en Miami: Valeria Cruz.', 5);
+      HUD.say('<b>Tío Ramón:</b> Pero la policía te tiene fichado. Coge ese Mustango y cruza el puente. ¡Ella te esconde en Ocean Drive!', 6);
+      m.car = ensureVehicle('mustango', 154, -436, Math.PI, 0x111111);
+      m.step = 0; m.time = 130;
+    },
+    update(m, dt) {
+      const p = P();
+      if (m.car.dead) return { fail: '¡Destruyeron el Mustango!' };
+      if (m.step === 0) {
+        HUD.objective('Súbete al <b>Mustango</b>');
+        G.objectivePos = { x: m.car.pos.x, z: m.car.pos.z };
+        if (p.vehicle === m.car) {
+          m.step = 1; setWanted(3);
+          // retén policial a mitad del puente: hay que esquivarlo
+          m.block = [[146, -772, Math.PI / 2 - 0.25], [155, -800, Math.PI / 2 + 0.2]].map(([x, z, h]) => { const v = new Vehicle('police', x, z, h); v.ai = { mode: 'roadblock' }; v.mission = true; return v; });
+          m.mk = new Marker(356, -1000, 6, 0xff4fc0);
+          HUD.big('¡3 ESTRELLAS!', '#ff4d4d', 2.5, 'Hay un retén en el puente: ¡esquívalo!');
+        }
+      } else {
+        m.time -= dt; HUD.timer(m.time); m.mk.update(G.time);
+        if (m.time <= 0) return { fail: 'Te agarraron antes de llegar' };
+        if (p.vehicle !== m.car) { HUD.objective('Vuelve al <b>Mustango</b>'); G.objectivePos = { x: m.car.pos.x, z: m.car.pos.z }; return; }
+        if (G.wanted < 2) setWanted(2);
+        HUD.objective('Cruza el <b>puente</b> y llega al garaje de <b>Ocean Drive</b>');
+        G.objectivePos = { x: 356, z: -1000 };
+        if (m.mk.inside(m.car.pos, 2)) { setWanted(0); return { ok: true, extra: 'Bienvenido a Miami' }; }
+      }
+    },
+    end(m) { if (m.mk) m.mk.remove(); HUD.timer(null); for (const v of m.block || []) v.mission = false; if (m.car) m.car.mission = false; },
+    blips(m) { return m.step === 1 ? [{ x: 356, z: -1000, c: '#ff4fc0', s: 7, edge: true }] : []; },
+  },
+  {
+    title: 'Persecución en Brickell', who: 'Valeria Cruz', par: 90, start: { x: 150, z: -950 }, reward: 90000,
+    begin(m) {
+      HUD.say('<b>Valeria:</b> Así que tú eres el famoso sobrino. Demuéstralo.', 4);
+      HUD.say('<b>Valeria:</b> Un mensajero del Rey lleva nuestro dinero en un Bugatta azul. Da dos vueltas por Brickell y luego se va por el puente. ¡Destrúyelo!', 7);
+      P().give(2, 200);
+      m.car = ensureVehicle('ferrino', 154, -935, Math.PI, 0xffffff);
+      m.step = 0;
+    },
+    update(m) {
+      const p = P();
+      if (m.step === 0) {
+        HUD.objective('Súbete al <b>Ferrino</b>');
+        G.objectivePos = { x: m.car.pos.x, z: m.car.pos.z };
+        if (p.vehicle === m.car) {
+          m.step = 1;
+          const loop = [[350, -985], [350, -1085], [50, -1085], [50, -885], [350, -885], [350, -985]];
+          const cps = loop.concat(loop, [[150, -885], [150, -860], [150, -700], [150, -460], [150, -300], [150, -150]]).map(([x, z]) => ({ x, z }));
+          m.tg = new Vehicle('veloce', 165, -981, Math.PI / 2, { color: 0x14306b });
+          m.tg.mission = true; m.tg.hp = m.tg.maxHp = 650;
+          m.tg.ai = { mode: 'race', cps, cp: 0, skill: 0.62 };
+          HUD.big('¡AHÍ VA!', '#ff8800', 2, 'Choca o dispárale al Bugatta azul');
+        }
+      } else {
+        if (m.tg.dead) return { ok: true, extra: 'Recuperaste el dinero' };
+        if (m.tg.ai.finished) return { fail: 'El mensajero se escapó' };
+        const left = m.tg.ai.cps.length - m.tg.ai.cp;
+        HUD.objective(`Destruye el <b>Bugatta azul</b> · daño ${Math.round(100 - (m.tg.hp / m.tg.maxHp) * 100)}%${left <= 6 ? ' · <b style="color:#ff4d4d">¡se va por el puente!</b>' : ''}`);
+        G.objectivePos = { x: m.tg.pos.x, z: m.tg.pos.z };
+      }
+    },
+    end(m) { if (m.tg) { m.tg.mission = false; if (!m.tg.dead) m.tg.ai = null; } if (m.car) m.car.mission = false; },
+    blips(m) { return m.tg && !m.tg.dead ? [{ x: m.tg.pos.x, z: m.tg.pos.z, c: '#ff3b30', s: 6, edge: true }] : []; },
+  },
+  {
+    title: 'Lancha de Contrabando', who: 'Valeria Cruz', par: 150, start: { x: 488, z: -1010 }, reward: 110000,
+    begin(m) {
+      HUD.say('<b>Valeria:</b> Un avión soltó cinco paquetes al mar. Recógelos con la lancha rápida antes que la Guardia Costera.', 6);
+      HUD.say('<b>Valeria:</b> Luego llévalos al muelle de la marina de Punta Cana. Tienes 3 minutos y medio.', 5);
+      m.boat = ensureVehicle('cigarro', 522, -1010, Math.PI / 2);
+      m.pk = [[610, -1090], [690, -900], [600, -720], [665, -470], [585, -190]].map(([x, z]) => {
+        const mk = new Marker(x, z, 5, 0xffd34d, 4, WATER_Y);
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 1.4), new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.9 }));
+        crate.position.set(x, WATER_Y + 0.2, z); G.scene.add(crate); mk.crate = crate;
+        return mk;
+      });
+      m.got = 0; m.step = 0; m.time = 210;
+    },
+    update(m, dt) {
+      const p = P();
+      if (m.boat.dead) return { fail: 'Hundiste la lancha' };
+      if (m.step === 0) {
+        HUD.objective('Súbete a la <b>lancha rápida</b>');
+        G.objectivePos = { x: m.boat.pos.x, z: m.boat.pos.z };
+        if (p.vehicle === m.boat) m.step = 1;
+        return;
+      }
+      m.time -= dt; HUD.timer(m.time);
+      if (m.time <= 0) return { fail: 'Se acabó el tiempo' };
+      for (const k of m.pk) if (!k.done) { k.update(G.time); k.crate.position.y = WATER_Y + 0.2 + Math.sin(G.time * 2 + k.x) * 0.15; k.crate.rotation.y += dt * 0.5; }
+      if (p.vehicle !== m.boat) { HUD.objective('Vuelve a la <b>lancha</b>'); G.objectivePos = { x: m.boat.pos.x, z: m.boat.pos.z }; return; }
+      if (m.step === 1) {
+        const next = m.pk.find((k) => !k.done);
+        HUD.objective(`Recoge los <b>paquetes</b> (${m.got}/5)`);
+        G.objectivePos = { x: next.x, z: next.z };
+        if (next.inside(m.boat.pos, 2)) {
+          next.done = true; next.remove(); G.scene.remove(next.crate); m.got++; sfx('pickup');
+          if (m.got === 1) { setWanted(2); HUD.say('<b>Valeria:</b> ¡La Guardia Costera te vio! Acelera.', 4); }
+          if (m.got >= 5) { m.step = 2; m.mk = new Marker(575, 492, 7, 0x3fa9ff, 4, WATER_Y); }
+        }
+      } else {
+        m.mk.update(G.time);
+        HUD.objective('Lleva los paquetes al <b>muelle de la marina</b>');
+        G.objectivePos = { x: 575, z: 492 };
+        if (m.mk.inside(m.boat.pos, 2)) { setWanted(0); return { ok: true, extra: '5 de 5 paquetes' }; }
+      }
+    },
+    end(m) { HUD.timer(null); for (const k of m.pk || []) if (!k.done) { k.remove(); G.scene.remove(k.crate); } if (m.mk) m.mk.remove(); if (m.boat) m.boat.mission = false; },
+    blips(m) { const n = (m.pk || []).find((k) => !k.done); return m.step === 1 && n ? [{ x: n.x, z: n.z, c: '#ffd34d', s: 6, edge: true }] : m.step === 2 ? [{ x: 575, z: 492, c: '#3fa9ff', s: 7, edge: true }] : []; },
+  },
+  {
+    title: 'Halcón sobre la Bahía', who: 'Capitana Mena', par: 150, start: { x: -170, z: -570 }, reward: 140000,
+    begin(m) {
+      HUD.say('<b>Capitana Mena:</b> Los yates del Rey están cargando armas frente a Miami Beach. Te conseguí un caza.', 5);
+      HUD.say('<b>Capitana Mena:</b> Despega, vuela al noreste y húndelos con misiles (clic derecho o R). Shift = postcombustión.', 7);
+      m.jet = ensureVehicle('caza', -190, -600, -Math.PI / 2);
+      m.yachts = [[700, -1150], [790, -1010], [660, -1260], [860, -1190]].map(([x, z], i) => { const v = new Vehicle('yate', x, z, i * 1.3); v.mission = true; v.hp = v.maxHp = 1200; return v; });
+      m.step = 0;
+    },
+    update(m) {
+      const p = P();
+      if (m.jet.dead) return { fail: 'Se estrelló tu caza' };
+      const alive = m.yachts.filter((y) => !y.dead);
+      if (m.step === 0) {
+        HUD.objective('Súbete al <b>caza</b> en la pista');
+        G.objectivePos = { x: m.jet.pos.x, z: m.jet.pos.z };
+        if (p.vehicle === m.jet) { m.step = 1; HUD.say('<b>Capitana Mena:</b> W a fondo, Shift para la postcombustión, y ↑ cuando pases de 150 km/h.', 5); }
+        return;
+      }
+      if (!alive.length) return { ok: true, extra: 'Flota del Rey hundida' };
+      const n = alive[0];
+      HUD.objective(p.vehicle !== m.jet ? 'Vuelve al <b>caza</b>' : `Hunde los <b>yates del Rey</b> (${4 - alive.length}/4)`);
+      G.objectivePos = p.vehicle !== m.jet ? { x: m.jet.pos.x, z: m.jet.pos.z } : { x: n.pos.x, z: n.pos.z };
+    },
+    end(m) { if (m.jet) m.jet.mission = false; for (const y of m.yachts || []) y.mission = false; },
+    blips(m) { return (m.yachts || []).filter((y) => !y.dead).map((y) => ({ x: y.pos.x, z: y.pos.z, c: '#ff3b30', s: 6, edge: true })); },
+  },
+  {
+    title: 'El Rey de Miami', who: 'Valeria Cruz', par: 200, start: { x: 150, z: -1040 }, reward: 250000,
+    begin(m) {
+      HUD.say('<b>Valeria:</b> Se acabó el juego para el Rey. Está con su gente en la plaza de Brickell, al lado de la Torre Brisa.', 5);
+      HUD.say('<b>Valeria:</b> Te dejé un rifle y chaleco. Acaba con sus guardaespaldas. ¡No dejes que se escape!', 5);
+      P().give(4, 120); P().give(2, 200); P().armor = 100;
+      HUD.big('RIFLE', '#7fd8ff', 2);
+      const pts = [[90, -955], [110, -945], [75, -930], [120, -920], [95, -905], [70, -950], [125, -960], [100, -915]];
+      m.gang = pts.map(([x, z]) => new Ped(x, z, { type: 'gang', mission: true, hp: 110, look: { shirt: 0x111111, pants: 0x222222, shades: true } }));
+      m.boss = new Ped(100, -935, { type: 'gang', mission: true, hp: 500, look: { shirt: 0xffffff, pants: 0xffffff, cap: 0xd4a017, shades: true } });
+      m.step = 0;
+    },
+    update(m) {
+      if (m.step === 0) {
+        const alive = m.gang.filter((g) => !g.dead).length;
+        HUD.objective(`Elimina a los <b>guardaespaldas del Rey</b> (${alive} restantes)`);
+        const near = m.gang.find((g) => !g.dead) || m.boss;
+        G.objectivePos = { x: near.pos.x, z: near.pos.z };
+        if (alive <= 2 || m.boss.dead || m.boss.hp < 300) {
+          m.step = 1;
+          if (!m.boss.dead) m.boss.remove();
+          const cps = [[150, -985], [150, -885], [150, -860], [150, -700], [150, -450], [-50, -450], [-250, -450], [-250, -620], [-500, -605]].map(([x, z]) => ({ x, z }));
+          m.suv = new Vehicle('claseg', 128, -968, Math.PI / 2, { color: 0xd4a017 });
+          m.suv.mission = true; m.suv.hp = m.suv.maxHp = 1500;
+          m.suv.ai = { mode: 'race', cps, cp: 0, skill: 0.75 };
+          HUD.big('¡EL REY SE ESCAPA!', '#ff4d4d', 3, 'Va al aeropuerto en su camioneta dorada');
+          HUD.say('<b>Valeria:</b> ¡Va para su avión privado en Punta Cana! ¡Agarra un carro y dale!', 5);
+        }
+      } else {
+        if (m.suv.dead) return { ok: true, extra: 'ERES EL REY DE MIAMI' };
+        if (m.suv.ai.finished) return { fail: 'El Rey llegó a su avión y se fue' };
+        HUD.objective(`Destruye la <b>camioneta dorada del Rey</b> · daño ${Math.round(100 - (m.suv.hp / m.suv.maxHp) * 100)}%`);
+        G.objectivePos = { x: m.suv.pos.x, z: m.suv.pos.z };
+      }
+    },
+    end(m) { for (const g of m.gang || []) { g.mission = false; if (!g.dead) g.remove(); } if (m.boss && !m.boss.dead) m.boss.mission = false; if (m.suv) { m.suv.mission = false; m.suv.ai = null; } },
+    blips(m) { return m.suv && !m.suv.dead ? [{ x: m.suv.pos.x, z: m.suv.pos.z, c: '#ffd34d', s: 7, edge: true }] : (m.gang || []).filter((g) => !g.dead).map((g) => ({ x: g.pos.x, z: g.pos.z, c: '#ff3b30', s: 4 })); },
   },
 ];
 
@@ -505,7 +686,10 @@ export function updateMissions(dt) {
       startMarker.remove(); startMarker = null; G.nextMissionPos = null;
       const m = { def };
       G.mission = m;
-      HUD.big(def.title.toUpperCase(), '#ffd34d', 3, `Misión ${G.progress + 1} de ${MISSIONS.length}`);
+      const chap = G.progress >= 12 ? 'Capítulo 2 · Miami' : 'Capítulo 1 · Punta Cana';
+      if (!G.noCine) startCine({ x: def.start.x, z: def.start.z, title: def.title, chapter: `${chap} · Misión ${G.progress + 1} de ${MISSIONS.length}`, who: def.who || 'Tío Ramón' });
+      else HUD.big(def.title.toUpperCase(), '#ffd34d', 3, `Misión ${G.progress + 1} de ${MISSIONS.length}`);
+      m.t0 = G.time; m.dmg = 0; m.lastHp = p.hp + (p.armor || 0); m.k0 = G.killCount || 0;
       def.begin(m);
       m.blips = def.blips ? () => def.blips(m) : null;
     } else if (startMarker && startMarker.inside(p.getPos(), 2) && G.wanted > 0) {
@@ -514,6 +698,10 @@ export function updateMissions(dt) {
     return;
   }
   const m = G.mission;
+  if (G.cine) return; // la presentación de la misión está corriendo
+  const hpNow = p.hp + (p.armor || 0);
+  if (hpNow < m.lastHp) m.dmg += m.lastHp - hpNow;
+  m.lastHp = hpNow;
   const r = m.def.update(m, dt);
   if (r && r.fail) failMission(r.fail);
   else if (r && r.ok) {
@@ -521,11 +709,13 @@ export function updateMissions(dt) {
     m.def.end(m);
     G.mission = null; G.objectivePos = null;
     HUD.objective(''); HUD.timer(null);
-    G.money += m.def.reward;
-    HUD.big('¡MISIÓN COMPLETADA!', '#ffd34d', 5, `+${fmtMoney(m.def.reward)}${r.extra ? ' · ' + r.extra : ''}`);
+    const rs = showResults({ title: m.def.title, time: G.time - m.t0, dmg: m.dmg, kills: (G.killCount || 0) - m.k0, reward: m.def.reward, par: m.def.par || 240, extra: r.extra || '' });
+    G.money += m.def.reward + rs.bonus;
+    HUD.big('¡MISIÓN COMPLETADA!', '#ffd34d', 5, `+${fmtMoney(m.def.reward + rs.bonus)}${r.extra ? ' · ' + r.extra : ''}`);
     sfx('mission');
     G.progress++;
-    if (G.progress >= MISSIONS.length) setTimeout(() => HUD.big('¡HISTORIA COMPLETADA!', '#7CFC00', 6, 'Punta Cana es tuya. Sigue explorando libremente.'), 5500);
+    if (G.progress === 12) setTimeout(() => HUD.big('CAPÍTULO 2: MIAMI', '#ff4fc0', 6, 'La próxima misión empieza al lado del puente'), 7500);
+    if (G.progress >= MISSIONS.length) setTimeout(() => HUD.big('¡HISTORIA COMPLETADA!', '#7CFC00', 6, 'Punta Cana y Miami son tuyas. Sigue explorando libremente.'), 7500);
     G.save();
     refreshStart();
   }

@@ -115,6 +115,8 @@ export class Vehicle {
         const wx = s.W / 2 - 0.15, wr = s.L * 0.3;
         for (const sg of [-1, 1]) skidMark(this.pos.x - sh * wr + ch * sg * wx, this.pos.y, this.pos.z - ch * wr - sh * sg * wx, this.heading);
         if (this.driver === 'player' && Math.random() < 0.5) dust({ x: this.pos.x - sh * wr, y: this.pos.y + 0.3, z: this.pos.z - ch * wr }, 1);
+        // humo blanco de las llantas al derrapar fuerte
+        if (this.driver === 'player' && !this.spec.bike && this.skid > 0.45 && Math.random() < 0.55) for (const sg of [-1, 1]) smoke({ x: this.pos.x - sh * wr + ch * sg * wx, y: this.pos.y + 0.25, z: this.pos.z - ch * wr - sh * sg * wx }, 0.82, 0.9 + this.skid * 0.8);
       }
     }
     // agua profunda

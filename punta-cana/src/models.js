@@ -64,6 +64,16 @@ const rimDark = new THREE.MeshStandardMaterial({ color: 0x2c2f33, metalness: 0.8
 const rimGold = new THREE.MeshStandardMaterial({ color: 0xb8945a, metalness: 1, roughness: 0.28 });
 export const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6dd, emissiveIntensity: 0.6 });
 export const tailMat = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1010, emissiveIntensity: 0.8 });
+// luces de navegación (roja, verde) y estrobo blanco que destella (world.js lo hace parpadear)
+export const navRedMat = new THREE.MeshStandardMaterial({ color: 0xff2020, emissive: 0xff1010, emissiveIntensity: 4 });
+export const navGreenMat = new THREE.MeshStandardMaterial({ color: 0x20ff40, emissive: 0x10ff30, emissiveIntensity: 4 });
+export const strobeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0 });
+const navGeo = new THREE.SphereGeometry(0.09, 8, 6);
+function navLights(body, l, r, strobes = []) {
+  const a = new THREE.Mesh(navGeo, navRedMat); a.position.set(...l); body.add(a);
+  const b = new THREE.Mesh(navGeo, navGreenMat); b.position.set(...r); body.add(b);
+  for (const p of strobes) { const c = new THREE.Mesh(navGeo, strobeMat); c.position.set(...p); c.scale.setScalar(1.3); body.add(c); }
+}
 export const brakeMat = new THREE.MeshStandardMaterial({ color: 0x880000, emissive: 0xff2020, emissiveIntensity: 3 });
 const caliperMat = new THREE.MeshStandardMaterial({ color: 0xd01818, roughness: 0.4, metalness: 0.3 });
 const discMat = new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: 0.35, metalness: 0.9 });
@@ -660,8 +670,7 @@ export function makePlaneModel(spec = {}) {
     if (x !== 0) { const pant = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.5, 4, 8).rotateX(Math.PI / 2), red); pant.position.set(x, -0.95, z); body.add(pant); }
   }
   // luces de navegación (roja izquierda, verde derecha)
-  const navR = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2020 })); navR.position.set(-span - 0.1, wing.position.y, wing.position.z); body.add(navR);
-  const navG = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0x20ff40 })); navG.position.set(span + 0.1, wing.position.y, wing.position.z); body.add(navG);
+  navLights(body, [-span - 0.1, wing.position.y, wing.position.z], [span + 0.1, wing.position.y, wing.position.z], [[-span - 0.1, wing.position.y, wing.position.z - 0.25], [span + 0.1, wing.position.y, wing.position.z - 0.25], [0, 1.25, -len / 2 + 0.2]]);
   return { root, body, prop, bodyMesh: fus };
 }
 
@@ -718,6 +727,7 @@ function makeJetModel(spec) {
   const navG = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0x20ff40 })); navG.position.set(6.7, -0.5, -1.8); body.add(navG);
   const prop = new THREE.Group(); body.add(prop); // los jets no tienen hélice; grupo vacío para la animación
   const burner = afterburners(body, [[-1.45, 0.35, -4.9], [1.45, 0.35, -4.9]], 0.28);
+  navLights(body, [-6.7, -0.1, -1.7], [6.7, -0.1, -1.7], [[-6.7, -0.1, -2.0], [6.7, -0.1, -2.0], [0, 0.9, 0]]);
   return { root, body, prop, bodyMesh: fus, gear, burner, seat: [0, 2.15, 4.4] };
 }
 // llama de la postcombustión (se agranda con el acelerador y con Shift)
@@ -797,6 +807,9 @@ function makeFighterModel(spec) {
   const navR = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2020 })); navR.position.set(-6.0, -0.2, -3.9); body.add(navR);
   const navG = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0x20ff40 })); navG.position.set(6.0, -0.2, -3.9); body.add(navG);
   const prop = new THREE.Group(); body.add(prop);
+  wingG.computeBoundingBox();
+  const tx = 0.7 + wingG.boundingBox.max.x, tz = -0.6 + (wingG.boundingBox.min.z + wingG.boundingBox.max.z) / 2;
+  navLights(body, [-tx, -0.2, tz], [tx, -0.2, tz], [[-tx, -0.2, tz - 0.3], [tx, -0.2, tz - 0.3]]);
   return { root, body, prop, bodyMesh: fus, gear, burner, missiles, seat: [0, 2.2, 3.3] };
 }
 
@@ -947,6 +960,7 @@ export function makeBoatModel(spec, color) {
   rider.foreL.rotation.x = rider.foreR.rotation.x = -0.5;
   if (jet) rider.root.position.set(0, 0.05, -0.35); else if (spec.yacht) rider.root.position.set(0.5, H + 2.0, -spec.L * 0.02); else rider.root.position.set(0.4, H - 0.45, -0.55);
   rider.root.visible = false; body.add(rider.root);
+  if (!jet) navLights(body, [-spec.W * 0.46, H + 0.25, spec.L * 0.3], [spec.W * 0.46, H + 0.25, spec.L * 0.3], [[0, H + (spec.yacht ? 4.6 : 1.6), -spec.L * 0.1]]);
   return { root, body, bodyMesh: hull, wheels: [], rider: rider.root, color };
 }
 

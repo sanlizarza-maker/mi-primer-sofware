@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { addBox, addCircle, pointInside } from './collision.js';
 import { G } from './state.js';
 import { mulberry32, smoothstep, clamp } from './util.js';
-import { makeBoat, stdMat, setCarEnv, headMat, tailMat } from './models.js';
+import { makeBoat, stdMat, setCarEnv, headMat, tailMat, strobeMat, navRedMat, navGreenMat } from './models.js';
 import { foliageAssets, makeGrass, windU } from './foliage.js';
 import { buildMiami } from './miami.js';
 
@@ -1371,6 +1371,8 @@ export function createEnvironment(renderer) {
     for (const m of lampPoolMats) m.opacity = clamp((G.night - 0.3) * 1.4, 0, 0.55);
     headMat.emissiveIntensity = 0.6 + G.night * 2.4;
     tailMat.emissiveIntensity = 0.8 + G.night * 1.2;
+    strobeMat.emissiveIntensity = (time % 1.3) < 0.07 || ((time % 1.3) > 0.16 && (time % 1.3) < 0.22) ? 10 : 0;
+    navRedMat.emissiveIntensity = navGreenMat.emissiveIntensity = 1.5 + G.night * 4;
     waterUniforms.uTime.value = time;
     windU.value = time;
     if (grass && focus.y < 60) grass.update(focus.x, focus.z);

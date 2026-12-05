@@ -71,6 +71,7 @@ export class Ped {
   }
   die(src, dir, explosive) {
     this.dead = true; this.state = 'dead'; this.deadTime = 0; this.m.gun.visible = false;
+    if (src === 'player') G.killCount = (G.killCount || 0) + 1;
     if (explosive) this.fly = { vx: (dir ? dir.x : 0) * 8, vy: 7, vz: (dir ? dir.z : 0) * 8, spin: rand(-10, 10) };
     else if (!this.fly) {
       this.root.rotation.x = -Math.PI / 2;
