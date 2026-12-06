@@ -1,0 +1,19 @@
+{
+  "name": "instagram-agent",
+  "version": "1.0.0",
+  "description": "Agente de Instagram: responde comentarios con IA y publica posts programados",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node --env-file=.env src/server.js",
+    "add": "node --env-file=.env src/add-post.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
+  },
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
+}
