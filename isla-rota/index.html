@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Isla Rota</title>
+<meta name="description" content="Isla Rota: battle royale 3D en el navegador. Salta del avión, saquea, construye, conduce y pilota. Juega contra bots o con amigos.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="loading"><div class="logo">ISLA <span>ROTA</span></div><p id="loadingText">Cargando…</p></div>
+<div id="fatal"><div><h2>Tu navegador no puede mostrar 3D</h2><p>Isla Rota necesita WebGL. Prueba con Chrome, Edge, Firefox o Safari actualizados y activa la aceleración por hardware.</p></div></div>
+
+<!-- ===================== MENÚ ===================== -->
+<div id="menu">
+  <header class="top">
+    <div class="logo">ISLA <span>ROTA</span></div>
+    <nav class="tabs">
+      <button class="tab on" data-tab="play">Jugar</button>
+      <button class="tab" data-tab="mp">Con amigos</button>
+      <button class="tab" data-tab="shop">Tienda</button>
+      <button class="tab" data-tab="locker">Taquilla</button>
+      <button class="tab" data-tab="settings">Ajustes</button>
+    </nav>
+    <div class="wallet"><span class="coin"></span><b id="coins">0</b></div>
+  </header>
+  <main class="body">
+    <section class="panels">
+      <div class="panel on" id="p_play">
+        <div class="who"><b id="playerName">Jugador</b><span class="lvl">Nivel <b id="lvl">1</b></span></div>
+        <div class="xp"><i id="xpbar"></i></div>
+        <p class="muted" id="stats"></p>
+        <h1>Salta. Saquea. Sé el último en pie.</h1>
+        <p>Un avión cruza Isla Rota. Elige dónde caer: el aeropuerto con su avión de pasajeros, la Ciudad Quebrada, la granja o el faro. La tormenta se cierra. Solo uno gana.</p>
+        <button class="big" id="btnPlay">JUGAR</button>
+        <p class="muted" id="loadout"></p>
+        <details class="controls">
+          <summary>Controles</summary>
+          <div class="ctl">
+            <p><kbd>WASD</kbd> moverse · <kbd>Shift</kbd> correr · <kbd>Espacio</kbd> saltar / abrir planeador</p>
+            <p><kbd>Clic</kbd> disparar · <kbd>Clic der.</kbd> apuntar · <kbd>R</kbd> recargar · <kbd>1-6</kbd> o rueda: objetos · <kbd>H</kbd> curarse</p>
+            <p><kbd>E</kbd> abrir cofre, coger, subir al coche o al avión · <kbd>M</kbd> mapa · <kbd>Esc</kbd> pausa</p>
+            <p><kbd>Q</kbd> muro · <kbd>X</kbd> rampa · <kbd>C</kbd> suelo (10 de madera; consíguela golpeando árboles con el pico)</p>
+            <p>Avión: <kbd>I</kbd> motores · <kbd>W/S</kbd> potencia · <kbd>↑↓</kbd> cabeceo · <kbd>←→</kbd> alabeo · <kbd>A/D</kbd> timón · <kbd>R</kbd> flaps · <kbd>G</kbd> tren · <kbd>B</kbd> frenos · <kbd>P</kbd> piloto auto · <kbd>V</kbd> cámara</p>
+          </div>
+        </details>
+      </div>
+
+      <div class="panel" id="p_mp">
+        <h2>Jugar con amigos</h2>
+        <p class="muted" id="mpNote">Crea una sala y pasa el código a tus amigos (hasta 8 personas). El resto de huecos se rellena con bots.</p>
+        <div id="mpIdle">
+          <button class="big" id="btnHost">CREAR SALA</button>
+          <div class="join"><input id="joinCode" maxlength="5" placeholder="CÓDIGO" autocomplete="off"><button id="btnJoin">Unirse</button></div>
+        </div>
+        <div id="mpRoom">
+          <div class="room">Código de sala <b id="roomCode">-----</b> <button id="btnCopyCode" class="small">Copiar</button></div>
+          <ul id="roomPlayers"></ul>
+          <button class="big" id="btnStartMp">EMPEZAR PARTIDA</button>
+          <p id="roomWait" class="muted">Esperando a que el anfitrión empiece…</p>
+          <button class="small" id="btnLeaveRoom">Salir de la sala</button>
+        </div>
+        <p id="mpMsg" class="msg"></p>
+      </div>
+
+      <div class="panel" id="p_shop">
+        <h2>Tienda</h2>
+        <p class="muted">Gana monedas según tu puesto: 1.º 500 · top 3 250 · top 10 120 · y 25 por cada baja.</p>
+        <div class="cats">
+          <button class="shopcat on" data-cat="skins">Personajes</button>
+          <button class="shopcat" data-cat="wraps">Envolturas</button>
+          <button class="shopcat" data-cat="gliders">Planeadores</button>
+          <button class="shopcat" data-cat="kits">Kit inicial</button>
+        </div>
+        <div class="grid" id="shopGrid"></div>
+      </div>
+
+      <div class="panel" id="p_locker"><h2>Taquilla</h2><div id="lockerGrid"></div></div>
+
+      <div class="panel" id="p_settings">
+        <h2>Ajustes</h2>
+        <label>Nombre <input id="setName" maxlength="16"></label>
+        <label>Sensibilidad <span id="sensVal"></span><input type="range" id="setSens" min="0.2" max="3" step="0.1"></label>
+        <label>Volumen <input type="range" id="setVol" min="0" max="1" step="0.05"></label>
+        <label>Bots en solitario <span id="botsVal"></span><input type="range" id="setBots" min="4" max="40" step="1"></label>
+        <label>Dificultad de los bots
+          <select id="setDiff"><option value="facil">Fácil</option><option value="normal">Normal</option><option value="dificil">Difícil</option></select></label>
+        <label>Calidad gráfica
+          <select id="setQual"><option value="baja">Baja (móviles)</option><option value="media">Media</option><option value="alta">Alta</option></select></label>
+        <button class="small danger" id="btnReset">Borrar progreso</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ===================== HUD ===================== -->
+<div id="hud">
+  <div id="stormvig"></div>
+  <div id="dmgflash"></div>
+  <div id="dmgdir"></div>
+  <div id="scope"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i></div>
+  <div id="hitmarker"></div>
+  <div id="mapbox"><canvas id="minimap" width="180" height="180"></canvas><div id="compass">N</div></div>
+  <div id="info">
+    <div><small>Vivos</small><b id="alive">0</b></div>
+    <div><small>Bajas</small><b id="kills">0</b></div>
+  </div>
+  <div id="stormTxt"></div>
+  <div id="killfeed"></div>
+  <div id="vitals">
+    <div class="bar sh"><i id="shBar"></i><span id="shTxt">0</span></div>
+    <div class="bar hp"><i id="hpBar"></i><span id="hpTxt">100</span></div>
+  </div>
+  <div id="hotbar"></div>
+  <div id="ammo"><div id="ammoName"></div><b id="ammoMag">0</b><span>/ <span id="ammoRes">0</span></span></div>
+  <div id="matsBox"><small>Madera</small><b id="mats">0</b></div>
+  <div id="hint"></div>
+  <div id="hint2"></div>
+  <div id="prog"><span id="progLbl"></span><div><i id="progBar"></i></div></div>
+  <div id="toast"></div>
+</div>
+
+<!-- cabina del avión -->
+<div id="cockpit">
+  <div class="inst">
+    <div class="gauge"><small>Velocidad</small><b id="inSpd">0</b><em>nudos</em></div>
+    <div class="gauge"><small>Altitud</small><b id="inAlt">0</b><em>pies</em></div>
+    <canvas id="horizon" width="110" height="110"></canvas>
+    <div class="gauge"><small>Vertical</small><b id="inVs">0</b><em>pies/min</em></div>
+    <div class="gauge"><small>Rumbo</small><b id="inHdg">000°</b><em id="inWarn" class="warn"></em></div>
+    <div class="thr"><button id="cbThrUp">+</button><div class="thrbar"><i id="inThr"></i></div><span id="inThrTxt">0%</span><button id="cbThrDn">−</button></div>
+  </div>
+  <div class="btns">
+    <button id="cbEng">MOTORES<small>APAGADOS</small></button>
+    <button id="cbFlaps">FLAPS<small>0</small></button>
+    <button id="cbGear">TREN<small>ABAJO</small></button>
+    <button id="cbBrk">FRENOS<small>PUESTOS</small></button>
+    <button id="cbLights">LUCES<small>ON</small></button>
+    <button id="cbAp">PILOTO AUTO<small>OFF</small></button>
+    <button id="cbCam">CÁMARA<small>EXTERIOR</small></button>
+    <button id="cbExit" class="exit">SALIR<small>/ SALTAR</small></button>
+  </div>
+</div>
+
+<div id="bigmap"><canvas id="bigmapCanvas" width="900" height="900"></canvas><p>Toca o pulsa M para cerrar</p></div>
+
+<div id="pause"><div class="box"><h2>Pausa</h2><p id="pauseNote" class="muted"></p><button class="big" id="btnResume">CONTINUAR</button><button class="small" id="btnQuit">Salir al menú</button></div></div>
+
+<div id="end">
+  <div class="box">
+    <h2 id="endTitle">Eliminado</h2>
+    <div id="endPlace">#1</div>
+    <p id="endSub"></p>
+    <div class="rew">
+      <div><small>Bajas</small><b id="endKills">0</b></div>
+      <div><small>Monedas</small><b id="endCoins">+0</b></div>
+      <div><small>Experiencia</small><b id="endXp">+0</b></div>
+    </div>
+    <button class="big" id="btnEndLobby">VOLVER AL MENÚ</button>
+    <button class="small" id="btnSpectate">Seguir mirando</button>
+  </div>
+</div>
+
+<!-- controles táctiles -->
+<div id="touch">
+  <div id="lookzone"></div>
+  <div id="joy"><div id="knob"></div></div>
+  <button id="tFire" class="tb fire">FUEGO</button>
+  <button id="tAim" class="tb aim">APUNTAR</button>
+  <button id="tJump" class="tb jump">SALTAR</button>
+  <button id="tUse" class="tb use">USAR</button>
+  <button id="tReload" class="tb rel">RECARGAR</button>
+  <button id="tBuild" class="tb bld">CONSTRUIR</button>
+  <button id="tMap" class="tb map">MAPA</button>
+  <button id="tPause" class="tb pau">II</button>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/peerjs.min.js"></script>
+<script src="js/util.js"></script>
+<script src="js/data.js"></script>
+<script src="js/world.js"></script>
+<script src="js/models.js"></script>
+<script src="js/actors.js"></script>
+<script src="js/vehicles.js"></script>
+<script src="js/bots.js"></script>
+<script src="js/net.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/game.js"></script>
+<script>
+  window.addEventListener('load', function () {
+    if (typeof THREE === 'undefined') { document.getElementById('loadingText').textContent = 'No se pudo cargar el motor 3D.'; return; }
+    try { G.init(); } catch (e) { console.error(e); document.getElementById('loadingText').textContent = 'Error al iniciar: ' + e.message; }
+  });
+</script>
+</body>
+</html>
