@@ -6,7 +6,7 @@
   // colores del cielo en espacio de pantalla (la niebla de three se mezcla después de codificar)
   gfx.HORIZON = 0xd3e4ef;
   gfx.ZENITH = 0x3a78d0;
-  gfx.SUN_DIR = new THREE.Vector3(120, 200, 80).normalize();
+  gfx.SUN_DIR = new THREE.Vector3(150, 125, 70).normalize(); // sol de media tarde: sombras más largas
   gfx.windU = { value: 0 };
   let grass = null, water = null, sky = null;
 
@@ -16,33 +16,139 @@
   };
 
   // ---------------- Cielo ----------------
-  gfx.makeSky = function (scene) {
-    const geo = new THREE.SphereGeometry(2200, 32, 16);
-    const mat = new THREE.ShaderMaterial({
+  function skyMaterial(env) {
+    return new THREE.ShaderMaterial({
       uniforms: {
         zen: { value: new THREE.Color(gfx.ZENITH) },
         hor: { value: new THREE.Color(gfx.HORIZON) },
-        sunDir: { value: gfx.SUN_DIR.clone() }
+        gnd: { value: new THREE.Color(0x56603e) },
+        sunDir: { value: gfx.SUN_DIR.clone() },
+        env: { value: env ? 1 : 0 }
       },
       vertexShader: `varying vec3 vDir;
         void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      fragmentShader: `uniform vec3 zen; uniform vec3 hor; uniform vec3 sunDir; varying vec3 vDir;
+      fragmentShader: `uniform vec3 zen; uniform vec3 hor; uniform vec3 gnd; uniform vec3 sunDir; uniform float env; varying vec3 vDir;
         void main(){
           vec3 d = normalize(vDir);
           float y = d.y;
           vec3 c = mix(hor, zen, pow(clamp(y, 0.0, 1.0), 0.5));
           c = mix(c, hor * 0.92, smoothstep(0.0, -0.15, y));
           float s = max(dot(d, sunDir), 0.0);
-          c += vec3(1.0, 0.86, 0.6) * (pow(s, 6.0) * 0.22 + pow(s, 60.0) * 0.35);
-          c = mix(c, vec3(1.0, 0.98, 0.9), smoothstep(0.9990, 0.9995, s));
+          c += vec3(1.0, 0.82, 0.55) * (pow(s, 5.0) * 0.25 + pow(s, 50.0) * 0.4);
+          c = mix(c, vec3(1.0, 0.97, 0.88), smoothstep(0.9990, 0.9995, s));
+          if (env > 0.5) {
+            c = mix(c, gnd, smoothstep(0.0, -0.08, y));
+            c = pow(c, vec3(2.2));
+            c += vec3(4.0, 3.4, 2.6) * smoothstep(0.995, 0.999, s);
+          }
           gl_FragColor = vec4(c, 1.0);
+          ${env ? '#include <encodings_fragment>' : ''}
         }`,
       side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false
     });
-    sky = new THREE.Mesh(geo, mat);
+  }
+  gfx.makeSky = function (scene) {
+    sky = new THREE.Mesh(new THREE.SphereGeometry(2200, 32, 16), skyMaterial(false));
     sky.renderOrder = -10;
     scene.add(sky);
     return sky;
+  };
+
+  // reflejos: mapa de entorno a partir del cielo (para coches, cristales y metal)
+  let envRT = null;
+  gfx.makeEnv = function (renderer, scene) {
+    try {
+      if (!envRT) {
+        const es = new THREE.Scene();
+        es.add(new THREE.Mesh(new THREE.SphereGeometry(40, 32, 16), skyMaterial(true)));
+        const pm = new THREE.PMREMGenerator(renderer);
+        envRT = pm.fromScene(es, 0);
+        pm.dispose();
+      }
+      scene.environment = envRT.texture;
+      gfx.envMap = envRT.texture;
+    } catch (e) { console.warn('sin reflejos', e); }
+  };
+
+  // ---------------- Postprocesado: antialias, bloom, color y viñeta ----------------
+  const post = { on: false };
+  const quadGeo = new THREE.PlaneGeometry(2, 2);
+  const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const quadScene = new THREE.Scene();
+  const quad = new THREE.Mesh(quadGeo, null); quad.frustumCulled = false; quadScene.add(quad);
+  const VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+  function pass(frag, uniforms) {
+    return new THREE.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader: frag, depthTest: false, depthWrite: false, toneMapped: false });
+  }
+  function rt(w, h) {
+    const t = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+    return t;
+  }
+  gfx.setupPost = function (renderer, quality) {
+    post.on = quality !== 'baja' && renderer.capabilities.isWebGL2 && !!THREE.WebGLMultisampleRenderTarget;
+    if (!post.on) return;
+    if (post.scene) return;
+    post.scene = new THREE.WebGLMultisampleRenderTarget(4, 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    post.scene.samples = 4;
+    // sin esto three usa profundidad de 16 bits en el render multimuestra: el agua "atraviesa" el terreno de lejos
+    post.scene.depthTexture = new THREE.DepthTexture(4, 4);
+    post.scene.depthTexture.type = THREE.UnsignedIntType;
+    post.scene.texture.encoding = THREE.sRGBEncoding;
+    post.a1 = rt(4, 4); post.b1 = rt(4, 4); post.a2 = rt(4, 4); post.b2 = rt(4, 4);
+    post.bright = pass(`uniform sampler2D t; varying vec2 vUv;
+      void main(){ vec3 c = texture2D(t, vUv).rgb; float l = max(c.r, max(c.g, c.b));
+        gl_FragColor = vec4(c * smoothstep(0.82, 1.0, l), 1.0); }`, { t: { value: null } });
+    post.blur = pass(`uniform sampler2D t; uniform vec2 dir; varying vec2 vUv;
+      void main(){ vec3 c = texture2D(t, vUv).rgb * 0.227;
+        c += (texture2D(t, vUv + dir * 1.38).rgb + texture2D(t, vUv - dir * 1.38).rgb) * 0.316;
+        c += (texture2D(t, vUv + dir * 3.23).rgb + texture2D(t, vUv - dir * 3.23).rgb) * 0.070;
+        gl_FragColor = vec4(c, 1.0); }`, { t: { value: null }, dir: { value: new THREE.Vector2() } });
+    post.copy = pass(`uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = texture2D(t, vUv); }`, { t: { value: null } });
+    post.comp = pass(`uniform sampler2D tS; uniform sampler2D tB1; uniform sampler2D tB2; uniform float bloomK; uniform float hurt; varying vec2 vUv;
+      void main(){
+        vec3 c = texture2D(tS, vUv).rgb;
+        vec3 b = texture2D(tB1, vUv).rgb * 0.7 + texture2D(tB2, vUv).rgb * 0.9;
+        c = 1.0 - (1.0 - c) * (1.0 - b * bloomK);
+        float l = dot(c, vec3(0.299, 0.587, 0.114));
+        c = mix(vec3(l), c, 1.1);
+        c = (c - 0.5) * 1.06 + 0.5;
+        c += vec3(0.018, 0.008, -0.012) * l + vec3(-0.008, 0.0, 0.014) * (1.0 - l);
+        vec2 d = vUv - 0.5;
+        c *= 1.0 - 0.42 * dot(d, d) * 1.8;
+        c = mix(c, vec3(0.55, 0.0, 0.0), hurt * smoothstep(0.15, 0.7, length(d)));
+        gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+      }`, { tS: { value: null }, tB1: { value: null }, tB2: { value: null }, bloomK: { value: 0.5 }, hurt: { value: 0 } });
+  };
+  gfx.hurt = 0;
+  gfx.postEnabled = function (v) { if (post.scene) post.on = !!v; return post.on; };
+  const sz = new THREE.Vector2();
+  function draw(renderer, m, target) { quad.material = m; renderer.setRenderTarget(target); renderer.render(quadScene, quadCam); }
+  gfx.render = function (renderer, scene, camera) {
+    if (!post.on) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+    renderer.getDrawingBufferSize(sz);
+    const w = Math.max(4, sz.x | 0), h = Math.max(4, sz.y | 0);
+    if (post.w !== w || post.h !== h) {
+      post.w = w; post.h = h;
+      post.scene.setSize(w, h);
+      const w1 = Math.max(4, w >> 2), h1 = Math.max(4, h >> 2), w2 = Math.max(4, w >> 3), h2 = Math.max(4, h >> 3);
+      post.a1.setSize(w1, h1); post.b1.setSize(w1, h1); post.a2.setSize(w2, h2); post.b2.setSize(w2, h2);
+      post.s1 = new THREE.Vector2(1 / w1, 1 / h1); post.s2 = new THREE.Vector2(1 / w2, 1 / h2);
+    }
+    renderer.setRenderTarget(post.scene);
+    renderer.render(scene, camera);
+    const ac = renderer.autoClear; renderer.autoClear = true;
+    renderer.info.autoReset = false; // las estadísticas reflejan la escena, no las pasadas de postprocesado
+    post.bright.uniforms.t.value = post.scene.texture; draw(renderer, post.bright, post.a1);
+    post.blur.uniforms.t.value = post.a1.texture; post.blur.uniforms.dir.value.set(post.s1.x, 0); draw(renderer, post.blur, post.b1);
+    post.blur.uniforms.t.value = post.b1.texture; post.blur.uniforms.dir.value.set(0, post.s1.y); draw(renderer, post.blur, post.a1);
+    post.copy.uniforms.t.value = post.a1.texture; draw(renderer, post.copy, post.a2);
+    post.blur.uniforms.t.value = post.a2.texture; post.blur.uniforms.dir.value.set(post.s2.x, 0); draw(renderer, post.blur, post.b2);
+    post.blur.uniforms.t.value = post.b2.texture; post.blur.uniforms.dir.value.set(0, post.s2.y); draw(renderer, post.blur, post.a2);
+    const c = post.comp.uniforms;
+    c.tS.value = post.scene.texture; c.tB1.value = post.a1.texture; c.tB2.value = post.a2.texture; c.hurt.value = gfx.hurt;
+    draw(renderer, post.comp, null);
+    renderer.autoClear = ac;
+    renderer.info.autoReset = true;
   };
 
   // ---------------- Texturas de datos del terreno ----------------

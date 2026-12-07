@@ -333,9 +333,9 @@
       wood: new THREE.MeshLambertMaterial({ color: 0x9a6a3c }),
       roofRed: new THREE.MeshLambertMaterial({ color: 0xa8402e }),
       roofGray: new THREE.MeshLambertMaterial({ color: 0x5b6068 }),
-      glass: new THREE.MeshPhongMaterial({ color: 0x8fc8e8, transparent: true, opacity: 0.45, shininess: 100 }),
+      glass: new THREE.MeshPhysicalMaterial({ color: 0x9cc6dc, metalness: 0.1, roughness: 0.05, transparent: true, opacity: 0.38, envMapIntensity: 1.4 }),
       white: new THREE.MeshLambertMaterial({ color: 0xf2f2f0 }),
-      metal: new THREE.MeshPhongMaterial({ color: 0x9aa3ab, shininess: 60 }),
+      metal: new THREE.MeshStandardMaterial({ color: 0x9aa3ab, metalness: 0.7, roughness: 0.35 }),
       red: new THREE.MeshLambertMaterial({ color: 0xc8352a }),
       asphalt: new THREE.MeshLambertMaterial({ color: 0x3b3e43 }),
       yellow: new THREE.MeshLambertMaterial({ color: 0xf2c230 })
@@ -641,7 +641,7 @@
         for (const sgn of [-1, 1]) {
           const g = new THREE.BoxGeometry(ridgeAlongX ? len : slope + 0.3, 0.16, ridgeAlongX ? slope + 0.3 : len);
           const m = new THREE.Mesh(g, rm);
-          if (ridgeAlongX) { m.position.set(cx, ry + rise / 2, cz + sgn * span / 4); m.rotation.x = -sgn * ang; }
+          if (ridgeAlongX) { m.position.set(cx, ry + rise / 2, cz + sgn * span / 4); m.rotation.x = sgn * ang; }
           else { m.position.set(cx + sgn * span / 4, ry + rise / 2, cz); m.rotation.z = -sgn * ang; }
           uvMeters(m, ridgeAlongX ? len : slope, 0.16, ridgeAlongX ? slope : len, TILE.roof);
           m.castShadow = true; m.receiveShadow = true; scene.add(m); statics.push(m);
@@ -1165,7 +1165,7 @@
       const im = g.createImageData(w, h), r = G.makeRng(33);
       for (let p = 0; p < w * h; p++) { const v = 70 + (r() - 0.5) * 26 + (r() < 0.03 ? 25 : 0); im.data[p * 4] = v; im.data[p * 4 + 1] = v + 1; im.data[p * 4 + 2] = v + 4; im.data[p * 4 + 3] = 255; }
       g.putImageData(im, 0, 0);
-      g.fillStyle = 'rgba(30,30,32,0.35)'; for (let i = 0; i < 6; i++) { g.beginPath(); g.ellipse(r() * w, r() * h, 6 + r() * 14, 10 + r() * 30, 0, 0, 6.3); g.fill(); }
+      g.fillStyle = 'rgba(30,30,32,0.12)'; for (let i = 0; i < 4; i++) { g.beginPath(); g.ellipse(r() * w, r() * h, 6 + r() * 14, 10 + r() * 30, 0, 0, 6.3); g.fill(); }
       g.fillStyle = 'rgba(235,235,225,0.85)'; g.fillRect(5, 0, 4, h); g.fillRect(w - 9, 0, 4, h);
       g.fillStyle = 'rgba(240,200,60,0.9)'; g.fillRect(w / 2 - 2, 10, 4, h / 2 - 20); g.fillRect(w / 2 - 2, h / 2 + 10, 4, h / 2 - 20);
     });

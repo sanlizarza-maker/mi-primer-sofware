@@ -37,6 +37,7 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === 'alta' ? 2 : q === 'media' ? 1.25 : 0.8));
     renderer.shadowMap.enabled = q !== 'baja';
     renderer.shadowMap.type = q === 'alta' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    G.gfx.setupPost(renderer, q);
   }
   G.applyQuality = function () { applyQuality(); resize(); if (G.match && G.match.sun) G.match.sun.castShadow = G.save.settings.quality !== 'baja'; };
   function resize() {
@@ -146,9 +147,9 @@
     G.gfx.reset();
     scene.background = new THREE.Color(G.gfx.HORIZON);
     scene.fog = new THREE.Fog(G.gfx.HORIZON, 220, 1350);
-    const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x6b6248, 0.72); scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xffeccc, 1.7);
-    sun.position.set(120, 200, 80);
+    const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x6b6248, 0.66); scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xffe4bf, 1.85);
+    sun.position.copy(G.gfx.SUN_DIR).multiplyScalar(250);
     sun.castShadow = G.save.settings.quality !== 'baja';
     const sz = G.save.settings.quality === 'alta' ? 2048 : 1024;
     sun.shadow.mapSize.set(sz, sz);
@@ -156,6 +157,7 @@
     sun.shadow.camera.near = 10; sun.shadow.camera.far = 500; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
     scene.add(sun); scene.add(sun.target);
     const skyM = G.gfx.makeSky(scene);
+    G.gfx.makeEnv(renderer, scene);
     const m = G.match = {
       seed, scene, sun, skyM, mp: !!opts.mp, isHost: !!opts.isHost, difficulty: opts.difficulty || 'normal',
       actors: [], byId: {}, loot: [], lootById: {}, chests: [], builds: {}, projectiles: [], fx: [], cars: [],
@@ -164,6 +166,7 @@
     // nubes
     const cloudM = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x8a96a8, transparent: true, opacity: 0.93, depthWrite: false });
     const cloudGeo = new THREE.IcosahedronGeometry(1, 2);
+    const clouds = G.match.clouds = [];
     const crng = G.makeRng(seed + 99);
     for (let i = 0; i < 26; i++) {
       const g = new THREE.Group();
@@ -177,7 +180,8 @@
       }
       g.rotation.y = crng() * 6.28;
       g.position.set(crng.range(-950, 950), crng.range(230, 300), crng.range(-950, 950));
-      scene.add(g);
+      g.userData.v = crng.range(2, 5);
+      scene.add(g); clouds.push(g);
     }
     G.buildWorld(scene, seed);
     G.gfx.setGrassLight(hemi.color, hemi.intensity, sun.color, sun.intensity);
@@ -533,8 +537,11 @@
     if (Math.abs(camera.fov - fov) > 0.1) { camera.fov = G.lerp(camera.fov, fov, Math.min(1, dt * 12)); camera.updateProjectionMatrix(); }
     // sombra y cielo siguen al jugador
     const cpos = camera.position;
-    m.sun.position.set(cpos.x + 120, cpos.y + 200, cpos.z + 80);
-    m.sun.target.position.set(cpos.x, cpos.y - 20, cpos.z);
+    // la sombra sigue a la cámara en pasos de un texel (evita que tiemble)
+    const tx = 140 / m.sun.shadow.mapSize.x, sxp = Math.round(cpos.x / tx) * tx, szp = Math.round(cpos.z / tx) * tx;
+    m.sun.target.position.set(sxp, cpos.y - 20, szp);
+    m.sun.position.copy(G.gfx.SUN_DIR).multiplyScalar(250).add(m.sun.target.position);
+    if (m.clouds) for (const c of m.clouds) { c.position.x += c.userData.v * dt; if (c.position.x > 1000) c.position.x -= 2000; }
     G.gfx.update(m.time, cpos);
   }
 
@@ -666,7 +673,7 @@
     try {
       if (!G.match) { renderLobby(dt); input.pressed = {}; return; }
       updateMatch(dt);
-      renderer.render(G.match.scene, camera);
+      G.gfx.render(renderer, G.match.scene, camera);
     } catch (e) {
       console.error(e);
       G.ui && G.ui.toast('Error: ' + e.message, 4000);

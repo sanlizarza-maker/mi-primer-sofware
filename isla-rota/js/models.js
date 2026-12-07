@@ -507,15 +507,19 @@
     const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
     return (_plate = new THREE.MeshBasicMaterial({ map: t }));
   }
+  const carMats = {};
   G.makeCar = function (model) {
     const spec = G.CAR_MODELS[model];
     const root = new THREE.Group();
     const body = new THREE.Group(); root.add(body);
-    const paint = mat(spec.color, { shininess: 140, specular: 0xffffff });
-    const glass = mat(0x1a2a3a, { shininess: 160, specular: 0xbbddff, transparent: true, opacity: 0.42 });
+    // materiales físicos: reflejan el cielo (mapa de entorno de la escena)
+    const pkey = 'car' + spec.color;
+    if (!carMats[pkey]) carMats[pkey] = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(spec.color).convertSRGBToLinear(), metalness: 0.15, roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.07, envMapIntensity: 0.4 });
+    const paint = carMats[pkey];
+    const glass = carMats.glass || (carMats.glass = new THREE.MeshPhysicalMaterial({ color: 0x0e1822, metalness: 0.2, roughness: 0.04, transparent: true, opacity: 0.55, envMapIntensity: 1.6 }));
     const black = mat(0x141518, { shininess: 25 });
-    const trim = mat(0x222428, { shininess: 60, specular: 0x444444 });
-    const chrome = mat(0xd8dde2, { shininess: 140, specular: 0xffffff });
+    const trim = carMats.trim || (carMats.trim = new THREE.MeshStandardMaterial({ color: 0x1c1d20, metalness: 0.3, roughness: 0.45 }));
+    const chrome = carMats.chrome || (carMats.chrome = new THREE.MeshStandardMaterial({ color: 0xe6eaee, metalness: 1, roughness: 0.12 }));
     const seatM = mat(model === 'toro' ? 0x6a5a48 : 0x1e1e22, { shininess: 10 });
     const hl = new THREE.MeshBasicMaterial({ color: 0xfffbe8 });
     const tlOff = new THREE.MeshLambertMaterial({ color: 0x8a1010, emissive: 0x3a0000 });
