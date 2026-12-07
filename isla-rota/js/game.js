@@ -21,6 +21,7 @@
     }
     applyQuality();
     renderer.outputEncoding = THREE.sRGBEncoding;
+    G.gfx.setupRenderer(renderer);
     camera = new THREE.PerspectiveCamera(72, 1, 0.1, 3000);
     camera.rotation.order = 'YXZ';
     G.camera = camera; G.renderer = renderer;
@@ -142,42 +143,44 @@
     if (G.match) disposeMatch();
     const seed = opts.seed >>> 0;
     const scene = new THREE.Scene();
-    const sky = 0x8fd0ff;
-    scene.background = new THREE.Color(sky);
-    scene.fog = new THREE.Fog(0xcfe8ff, 320, 1500);
-    const hemi = new THREE.HemisphereLight(0xdff2ff, 0x5a6a3a, 0.75); scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff1d6, 1.05);
+    G.gfx.reset();
+    scene.background = new THREE.Color(G.gfx.HORIZON);
+    scene.fog = new THREE.Fog(G.gfx.HORIZON, 220, 1350);
+    const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x6b6248, 0.72); scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xffeccc, 1.7);
     sun.position.set(120, 200, 80);
     sun.castShadow = G.save.settings.quality !== 'baja';
     const sz = G.save.settings.quality === 'alta' ? 2048 : 1024;
     sun.shadow.mapSize.set(sz, sz);
     sun.shadow.camera.left = -70; sun.shadow.camera.right = 70; sun.shadow.camera.top = 70; sun.shadow.camera.bottom = -70;
-    sun.shadow.camera.near = 10; sun.shadow.camera.far = 500; sun.shadow.bias = -0.0008;
+    sun.shadow.camera.near = 10; sun.shadow.camera.far = 500; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
     scene.add(sun); scene.add(sun.target);
-    // cielo degradado
-    const skyGeo = new THREE.SphereGeometry(2200, 24, 12);
-    const cols = [], top = new THREE.Color(0x3a8ee8), hor = new THREE.Color(0xd8efff), c = new THREE.Color();
-    for (let i = 0; i < skyGeo.attributes.position.count; i++) { const y = skyGeo.attributes.position.getY(i) / 2200; c.copy(hor).lerp(top, G.clamp(y * 1.6, 0, 1)); cols.push(c.r, c.g, c.b); }
-    skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-    const skyM = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
-    scene.add(skyM);
-    const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(40, 16, 8), new THREE.MeshBasicMaterial({ color: 0xfff6d0, fog: false }));
-    sunDisc.position.set(1100, 1500, 700); scene.add(sunDisc);
+    const skyM = G.gfx.makeSky(scene);
     const m = G.match = {
       seed, scene, sun, skyM, mp: !!opts.mp, isHost: !!opts.isHost, difficulty: opts.difficulty || 'normal',
       actors: [], byId: {}, loot: [], lootById: {}, chests: [], builds: {}, projectiles: [], fx: [], cars: [],
       time: 0, phase: 'plane', dropSeq: 0, buildSeq: 0, netT: 0, botNetT: 0, local: null, paused: false, ended: false, total: 0, stormTick: 0
     };
     // nubes
-    const cloudM = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+    const cloudM = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x8a96a8, transparent: true, opacity: 0.93, depthWrite: false });
+    const cloudGeo = new THREE.IcosahedronGeometry(1, 2);
     const crng = G.makeRng(seed + 99);
-    for (let i = 0; i < 28; i++) {
+    for (let i = 0; i < 26; i++) {
       const g = new THREE.Group();
-      for (let k = 0; k < 5; k++) { const s = new THREE.Mesh(new THREE.SphereGeometry(crng.range(10, 22), 8, 6), cloudM); s.position.set(crng.range(-25, 25), crng.range(-3, 3), crng.range(-12, 12)); s.scale.y = 0.5; g.add(s); }
-      g.position.set(crng.range(-900, 900), crng.range(210, 280), crng.range(-900, 900));
+      const n = 7 + Math.floor(crng() * 6), len = crng.range(40, 90);
+      for (let k = 0; k < n; k++) {
+        const t = k / (n - 1) - 0.5, r = crng.range(10, 20) * (1 - Math.abs(t) * 0.9);
+        const s = new THREE.Mesh(cloudGeo, cloudM);
+        s.scale.set(r * 1.25, r * 0.62, r);
+        s.position.set(t * len + crng.range(-5, 5), r * 0.25 + crng.range(-2, 3), crng.range(-10, 10));
+        g.add(s);
+      }
+      g.rotation.y = crng() * 6.28;
+      g.position.set(crng.range(-950, 950), crng.range(230, 300), crng.range(-950, 950));
       scene.add(g);
     }
     G.buildWorld(scene, seed);
+    G.gfx.setGrassLight(hemi.color, hemi.intensity, sun.color, sun.intensity);
     const rng = G.makeRng(seed + 1);
     G.spawnDropPlane(rng);
     initStorm(G.makeRng(seed + 2));
@@ -263,7 +266,7 @@
       sched.push({ fromC: { x: cx, z: cz }, fromR: r, toC: { x: nx, z: nz }, toR: ph.r, waitEnd: t + ph.wait, shrinkEnd: t + ph.wait + ph.shrink, dmg: ph.dmg });
       t += ph.wait + ph.shrink; cx = nx; cz = nz; r = ph.r;
     }
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 700, 72, 1, true), new THREE.MeshBasicMaterial({ color: 0x9b3cff, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }));
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 700, 96, 1, true), G.gfx.stormMaterial());
     mesh.position.y = 200; mesh.renderOrder = 2;
     G.match.scene.add(mesh);
     G.match.storm = { sched, mesh, cx: 0, cz: 0, r: 900, dmg: 1, idx: 0, shrinking: false, timeLeft: 0, nextC: null, nextR: 900 };
@@ -532,7 +535,7 @@
     const cpos = camera.position;
     m.sun.position.set(cpos.x + 120, cpos.y + 200, cpos.z + 80);
     m.sun.target.position.set(cpos.x, cpos.y - 20, cpos.z);
-    m.skyM.position.set(cpos.x, 0, cpos.z);
+    G.gfx.update(m.time, cpos);
   }
 
   // ---------------- Red: enviar estado ----------------
@@ -700,7 +703,6 @@
     if (G.windmill) G.windmill.rotation.z += dt * 0.8;
     if (G.beacon) G.beacon.visible = (m.time % 1.2) < 0.6;
     if (G.boat) { G.boat.position.y = Math.sin(m.time * 0.8) * 0.25; G.boat.rotation.z = Math.sin(m.time * 0.6) * 0.03; }
-    if (G.water) G.water.material.color.setHSL(0.55, 0.65, 0.42 + Math.sin(m.time * 0.3) * 0.02);
     for (const id in m.builds) { const b = m.builds[id]; if (b.grow < 1) { b.grow = Math.min(1, b.grow + dt * 6); b.mesh.scale.setScalar(b.grow); } }
     if (a) updateGhost(a);
     updateCamera(dt);
