@@ -24,7 +24,7 @@
       const d = new THREE.DirectionalLight(0xffffff, 0.8); d.position.set(2, 3, 4); sc.add(d);
       const cam = new THREE.PerspectiveCamera(30, 200 / 240, 0.1, 50);
       let obj;
-      if (kind === 'skin') { obj = G.makeCharacter(id); obj.rotation.y = Math.PI + 0.5; G.animateCharacter(obj, 0, { speed: 0, pitch: 0 }); cam.position.set(0, 1.25, 4.6); cam.lookAt(0, 1.0, 0); }
+      if (kind === 'skin') { obj = G.makeCharacter(id); obj.rotation.y = Math.PI + 0.5; G.animateCharacter(obj, 0, { speed: 0, pitch: 0 }); cam.position.set(0, 1.3, 3.5); cam.lookAt(0, 1.0, 0); }
       else if (kind === 'wrap') { obj = G.makeWeapon('rifle', 'epico', id); obj.rotation.set(0.1, Math.PI / 2 + 0.3, 0); cam.position.set(0, 0.1, 2.4); cam.lookAt(0, 0, -0.1); obj.position.z = 0.4; }
       else if (kind === 'glider') { obj = G.makeGlider(id); obj.rotation.set(0.5, 0.4, 0); cam.position.set(0, 2.2, 6.5); cam.lookAt(0, 1.7, 0); }
       else { const kit = G.KITS.find((x) => x.id === id); obj = kit.weapon ? G.makeWeapon(kit.weapon, kit.wr) : G.makeWeapon('pico'); obj.rotation.set(0.1, Math.PI / 2 + 0.3, 0); obj.position.z = 0.4; cam.position.set(0, 0.1, 2.4); cam.lookAt(0, 0, -0.1); }
@@ -361,6 +361,7 @@
   const fmt = (t) => { t = Math.max(0, Math.ceil(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
   ui.updateHUD = function (dt, slow) {
     const m = G.match, a = m.local; if (!a) return;
+    if (!a.car || !a.alive) ui.carHud(null);
     drawMinimap();
     if (ui.mapOpen && slow) drawBigMap();
     // mira dinámica
@@ -429,12 +430,27 @@
   };
 
   // ---------------- Cabina del avión ----------------
+  // velocímetro, marcha y revoluciones del coche
+  let carHudOn = false;
+  ui.carHud = function (car) {
+    if (!car) { if (carHudOn) { $('carHud').style.display = 'none'; carHudOn = false; } return; }
+    if (!carHudOn) { $('carHud').style.display = 'flex'; carHudOn = true; }
+    $('chSpd').textContent = Math.round(Math.abs(car.speed) * 3.6);
+    $('chGear').textContent = car.gearTxt || 'N';
+    const r = (car.rpm || 850) / 7500;
+    $('chRpm').style.width = Math.round(r * 100) + '%';
+    $('chRpm').classList.toggle('red', r > 0.88);
+    $('chName').textContent = car.spec.name;
+  };
   ui.showCockpit = function (on) {
     $('cockpit').style.display = on ? 'flex' : 'none';
+    $('cockpit').classList.toggle('easy', !G.save.settings.planeExpert);
+    document.body.classList.toggle('ezfly', on && !G.save.settings.planeExpert);
     document.body.classList.toggle('piloting', on);
     $('hotbar').style.display = on ? 'none' : 'flex';
   };
   function updateCockpit(pl) {
+    if (!G.save.settings.planeExpert) return updateEasy(pl);
     const set = (id, on, lbl) => { const b = $(id); b.classList.toggle('lit', !!on); if (lbl) b.querySelector('small').textContent = lbl; };
     set('cbEng', pl.engines, pl.engines ? 'ENCENDIDOS' : 'APAGADOS');
     set('cbFlaps', pl.flaps > 0, ['0', '1', '2'][pl.flaps]);
@@ -466,7 +482,46 @@
     g.restore();
     g.strokeStyle = '#ffd23a'; g.lineWidth = 3; g.beginPath(); g.moveTo(W / 2 - 28, H / 2); g.lineTo(W / 2 - 8, H / 2); g.lineTo(W / 2, H / 2 + 6); g.lineTo(W / 2 + 8, H / 2); g.lineTo(W / 2 + 28, H / 2); g.stroke();
   }
+  function updateEasy(pl) {
+    const gh = Math.max(G.groundH(pl.pos.x, pl.pos.z), 0);
+    const alt = Math.max(0, pl.pos.y - gh - (pl.gear ? 4 : 1.8));
+    $('ezSpd').textContent = Math.round(pl.speed * 3.6);
+    $('ezAlt').textContent = Math.round(alt);
+    const A = { taxi: ['Rodando a la pista', 'Despegue automático en curso'], roll: ['¡Despegando!', 'Motores a tope'], climb: ['Subiendo', 'Ganando altura…'],
+      approach: ['Volando a la pista', 'Aterrizaje automático en curso'], final: ['Aproximación final', 'Tren abajo · bajando suave'], rollout: ['¡Tocamos tierra!', 'Frenando…'] };
+    let st, help, alert = false;
+    if (pl.auto && A[pl.auto]) [st, help] = A[pl.auto];
+    else if (pl.onGround) { st = 'En tierra'; help = pl.speed > 1 ? 'Frenando…' : 'Pulsa DESPEGAR (o ▲ SUBIR) para volar'; }
+    else if (pl.speed < 36) { st = '¡Muy lento!'; help = 'Baja el morro (▼) para ganar velocidad'; alert = true; }
+    else if (alt < 50) { st = 'Muy bajo'; help = 'Sube (▲) o pulsa ATERRIZAR'; alert = true; }
+    else { st = 'Volando'; help = '◀ ▶ girar · ▲ ▼ subir/bajar · ATERRIZAR cuando quieras'; }
+    $('ezStatus').textContent = st; $('ezHelp').textContent = help;
+    $('ezStatus').parentElement.classList.toggle('alert', alert);
+    $('ezTakeoff').classList.toggle('lit', pl.auto === 'taxi' || pl.auto === 'roll' || pl.auto === 'climb');
+    $('ezLand').classList.toggle('lit', pl.auto === 'approach' || pl.auto === 'final' || pl.auto === 'rollout');
+    $('ezExit').querySelector('small').textContent = pl.onGround ? '/ BAJAR · E' : 'en paracaídas · E';
+    $('ezExit').firstChild.textContent = pl.onGround ? 'SALIR' : 'SALTAR';
+    const T = G.input.touch;
+    $('ezLeft').classList.toggle('on', T.ezTurn < 0); $('ezRight').classList.toggle('on', T.ezTurn > 0);
+    $('ezUp').classList.toggle('on', T.ezClimb > 0); $('ezDown').classList.toggle('on', T.ezClimb < 0);
+  }
   function bindCockpit() {
+    const setMode = (expert) => { G.save.settings.planeExpert = expert; G.writeSave(); $('cockpit').classList.toggle('easy', !expert); document.body.classList.toggle('ezfly', !expert); G.ui.toast(expert ? 'Modo experto: todos los mandos del avión' : 'Modo fácil: el avión se pilota casi solo', 2500); };
+    $('ezMode').addEventListener('click', () => setMode(true));
+    $('cbMode').addEventListener('click', () => setMode(false));
+    $('ezTakeoff').addEventListener('click', () => G.planeAuto('takeoff'));
+    $('ezLand').addEventListener('click', () => G.planeAuto('land'));
+    $('ezExit').addEventListener('click', () => G.planeCmd('exit'));
+    $('ezCam').addEventListener('click', () => G.planeCmd('camera'));
+    const holdEz = (id, prop, v) => {
+      const el = $(id);
+      const on = (e) => { e.preventDefault(); G.input.touch[prop] = v; };
+      const off = (e) => { e.preventDefault(); if (G.input.touch[prop] === v) G.input.touch[prop] = 0; };
+      el.addEventListener('pointerdown', (e) => { el.setPointerCapture && el.setPointerCapture(e.pointerId); on(e); });
+      el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('lostpointercapture', off);
+      el.addEventListener('contextmenu', (e) => e.preventDefault());
+    };
+    holdEz('ezLeft', 'ezTurn', -1); holdEz('ezRight', 'ezTurn', 1); holdEz('ezUp', 'ezClimb', 1); holdEz('ezDown', 'ezClimb', -1);
     const map = { cbEng: 'engines', cbFlaps: 'flaps', cbGear: 'gear', cbLights: 'lights', cbAp: 'autopilot', cbBrk: 'brakes', cbCam: 'camera', cbExit: 'exit' };
     for (const id in map) $(id).addEventListener('click', () => G.planeCmd(map[id]));
     const hold = (id, prop, v) => {

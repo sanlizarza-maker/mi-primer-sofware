@@ -53,7 +53,7 @@
     if (car.grounded) {
       if (inp.throttle > 0) {
         if (car.speed < -0.5) car.speed += 28 * dt;
-        else car.speed += s.accel * inp.throttle * (1 - Math.max(0, car.speed) / top * 0.75) * (inp.boost && car.boostT < 4 ? 1.6 : 1) * dt;
+        else car.speed += s.accel * inp.throttle * (1 - Math.max(0, car.speed) / top * 0.75) * (inp.boost && car.boostT < 4 ? 1.6 : 1) * (car.shiftT > 0 ? 0.35 : 1) * dt;
       } else if (inp.throttle < 0) {
         if (car.speed > 0.5) car.speed -= 30 * dt;
         else car.speed = Math.max(car.speed - s.accel * 0.6 * dt, -11);
@@ -65,6 +65,14 @@
       car.steer = G.lerp(car.steer, inp.steer * maxSteer, Math.min(1, dt * 6));
       let yawRate = car.speed / (s.base * 2) * Math.tan(car.steer);
       if (inp.handbrake) yawRate *= 1.5;
+      // agarre limitado: si la curva pide más aceleración lateral de la que dan los neumáticos,
+      // el coche subvira (gira menos) y desliza de lado
+      const latA = Math.abs(yawRate * car.speed), maxA = (s.grip || 10) * (car.grounded ? 1 : 0.2);
+      if (latA > maxA && !inp.handbrake) {
+        const k = maxA / latA;
+        car.lat += -yawRate * car.speed * (1 - k) * dt * 0.9;
+        yawRate *= 0.55 + 0.45 * k;
+      }
       car.yaw += yawRate * dt;
       // derrape: velocidad lateral que se va perdiendo
       car.lat += -yawRate * car.speed * dt * (inp.handbrake ? 0.55 : 0.12);
@@ -132,14 +140,39 @@
         }
       }
     }
+    updateGearbox(car, dt);
+    car.braking = !!inp && ((inp.throttle < 0 && car.speed > 0.5) || inp.handbrake);
     animateCar(car, dt, inp);
   };
+  // caja de cambios automática de 6 marchas (para el sonido y el cuentarrevoluciones)
+  const RATIOS = [0.2, 0.36, 0.52, 0.68, 0.84, 1.0];
+  function updateGearbox(car, dt) {
+    const top = car.spec.top, spd = Math.abs(car.speed);
+    if (!car.gear) car.gear = 1;
+    car.shiftT = Math.max(0, (car.shiftT || 0) - dt);
+    if (car.speed < -0.5) { car.gearTxt = 'R'; car.gear = 1; }
+    else {
+      if (car.gear < 6 && spd > RATIOS[car.gear - 1] * top * 0.97) { car.gear++; car.shiftT = 0.18; }
+      else if (car.gear > 1 && spd < RATIOS[car.gear - 2] * top * 0.8) car.gear--;
+      car.gearTxt = spd < 0.3 ? 'N' : String(car.gear);
+    }
+    const hi = RATIOS[car.gear - 1] * top, lo = car.gear > 1 ? RATIOS[car.gear - 2] * top * 0.6 : 0;
+    const target = 850 + 6600 * G.clamp((spd - lo) / Math.max(1, hi - lo), 0, 1);
+    car.rpm = G.lerp(car.rpm || 850, car.shiftT > 0 ? target * 0.8 : target, Math.min(1, dt * 10));
+  }
+  G.carRatios = RATIOS;
   function animateCar(car, dt, inp) {
     const u = car.mesh.userData;
     // suspensión: cabeceo al acelerar/frenar, balanceo en curva
     const acc = (car.speed - (car.prevSpeed || 0)) / Math.max(dt, 0.001); car.prevSpeed = car.speed;
-    u.body.rotation.x = G.lerp(u.body.rotation.x, G.clamp(acc * 0.004, -0.06, 0.06), Math.min(1, dt * 6));
-    u.body.rotation.z = G.lerp(u.body.rotation.z, G.clamp((car.yawRate || 0) * car.speed * 0.006, -0.08, 0.08), Math.min(1, dt * 6));
+    // transferencia de peso: el morro se hunde al frenar y se levanta al acelerar; la carrocería se inclina en curva
+    u.body.rotation.x = G.lerp(u.body.rotation.x, G.clamp(acc * 0.005, -0.07, 0.07), Math.min(1, dt * 5));
+    u.body.rotation.z = G.lerp(u.body.rotation.z, G.clamp((car.yawRate || 0) * car.speed * 0.007, -0.09, 0.09), Math.min(1, dt * 5));
+    if (u.brakeLights) {
+      const m = car.braking ? u.tlOn : u.tlOff;
+      for (const b of u.brakeLights) if (b.material !== m) b.material = m;
+      u.revL.visible = car.speed < -0.5;
+    }
     u.body.position.y = 0.04 + Math.sin(performance.now() * 0.03) * 0.004 * Math.min(1, Math.abs(car.speed) / 10);
     for (const w of u.wheels) {
       w.wm.rotation.x -= car.speed / u.spec.wheelR * dt;
@@ -161,7 +194,7 @@
     const pl = {
       mesh, pos: new THREE.Vector3(sp.x, sp.y + 4.0, sp.z), yaw: sp.yaw, pitch: 0, roll: 0, speed: 0, vs: 0,
       throttle: 0, engines: false, flaps: 0, gear: true, lights: true, autopilot: false, brakes: true,
-      onGround: true, pilot: null, crashed: false, altHold: 0, cockpit: false, warn: ''
+      onGround: true, pilot: null, crashed: false, altHold: 0, cockpit: false, warn: '', auto: null
     };
     pl.colliders = [
       G.addBox({ minX: sp.x - 14, minY: sp.y + 2, minZ: sp.z - 2, maxX: sp.x + 16, maxY: sp.y + 6, maxZ: sp.z + 2, plane: true })
@@ -188,7 +221,7 @@
     pl.pilot = a; a.piloting = true;
     G.cancelActions(a);
     if (pl.colliders) { pl.colliders.forEach((b) => G.removeBox(b)); pl.colliders = null; }
-    if (a.isLocal) { G.ui.showCockpit(true); G.ui.toast('Cabina: enciende MOTORES, sube la potencia (W) y tira hacia atrás a 45 m/s', 5000); }
+    if (a.isLocal) { G.ui.showCockpit(true); G.ui.toast(G.save.settings.planeExpert ? 'Cabina: enciende MOTORES, sube la potencia (W) y tira hacia atrás a 45 m/s' : 'Pulsa DESPEGAR (T) y el avión despega solo', 5000); }
   };
   G.exitPlane = function (a, silent) {
     const pl = G.match.airliner;
@@ -224,6 +257,141 @@
     else if (cmd === 'camera') pl.cockpit = !pl.cockpit;
     else if (cmd === 'exit') G.exitPlane(pl.pilot);
   };
+  // ===================== MODO FÁCIL: piloto asistido =====================
+  // inp: { turn: -1..1 (derecha +), climb: -1..1 (subir +) }
+  function groundAhead(pl, dists) {
+    const fx = -Math.sin(pl.yaw), fz = -Math.cos(pl.yaw);
+    let h = G.WATER_Y;
+    for (const d of dists) h = Math.max(h, G.groundH(pl.pos.x + fx * d, pl.pos.z + fz * d));
+    return h;
+  }
+  function headingTo(pl, x, z) { return Math.atan2(-(x - pl.pos.x), -(z - pl.pos.z)); } // yaw que apunta a (x,z)
+  function rollFor(pl, wantYaw, maxBank) {
+    const err = G.angDiff(pl.yaw, wantYaw); // >0: hay que girar a la izquierda (yaw sube)
+    return G.clamp(err * 1.6, -maxBank, maxBank); // alabeo + gira a la izquierda en este modelo
+  }
+  G.planeAuto = function (mode) {
+    const pl = G.match && G.match.airliner;
+    if (!pl || !pl.pilot || !pl.pilot.isLocal || pl.crashed) return;
+    G.audio.click();
+    if (mode === 'takeoff') {
+      if (!pl.onGround) { G.ui.toast('Ya estás volando', 1500); return; }
+      pl.auto = 'taxi'; pl.engines = true; pl.lights = true; pl.brakes = false; pl.flaps = 1;
+      const rw = G.runway;
+      pl.rwDir = pl.pos.x > (rw.x0 + rw.x1) / 2 ? -1 : 1; // despega alejándose del extremo más cercano
+      pl.rwStart = pl.rwDir > 0 ? rw.x0 + 15 : rw.x1 - 15;
+      G.ui.toast('Despegue automático: rodando hasta la pista…', 3000);
+    } else if (mode === 'land') {
+      if (pl.onGround) { G.ui.toast('Ya estás en tierra', 1500); return; }
+      const rw = G.runway;
+      // se aproxima siempre desde el este (sobre el mar): por el oeste está la ciudad
+      pl.ldDir = -1;
+      pl.ldTd = pl.ldDir > 0 ? rw.x0 + 30 : rw.x1 - 30; // punto de toma
+      pl.auto = 'approach';
+      G.ui.toast('Aterrizaje automático: volando a la pista…', 3000);
+    } else if (mode === 'cancel') { pl.auto = null; pl.altHold = pl.pos.y; }
+  };
+  G.updatePlaneEasy = function (pl, dt, inp) {
+    const rw = G.runway;
+    const out = { throttle: 0, pitch: 0, roll: 0, yaw: 0 };
+    const gh = Math.max(G.groundH(pl.pos.x, pl.pos.z), G.WATER_Y);
+    const alt = pl.pos.y - gh - (pl.gear ? 4 : 1.8);
+    const vsNow = pl.onGround ? 0 : pl.speed * Math.sin(pl.pitch) + pl.vs;
+    pl.autopilot = false;
+    // el jugador toma el control si toca los mandos durante una maniobra automática en el aire
+    if ((inp.turn || inp.climb) && (pl.auto === 'approach' || pl.auto === 'final' || pl.auto === 'climb')) { pl.auto = null; pl.altHold = pl.pos.y; G.ui.toast('Control manual', 1200); }
+    const flyTo = (wantYaw, wantVs, wantSpeed, maxBank) => {
+      const wantRoll = rollFor(pl, wantYaw, maxBank);
+      out.roll = G.clamp((pl.roll - wantRoll) * 2.2, -1, 1);
+      const wantPitch = G.clamp(Math.asin(G.clamp(wantVs / Math.max(pl.speed, 20), -0.6, 0.6)) + 0.03, -0.35, 0.4);
+      out.pitch = G.clamp((wantPitch - pl.pitch) * 3 - (vsNow - wantVs) * 0.04, -1, 1);
+      pl.throttle = G.clamp(pl.throttle + G.clamp((wantSpeed - pl.speed) * 0.1, -1, 1) * dt * 1.5, 0, 1);
+    };
+    if (pl.onGround) {
+      pl.engines = pl.engines || !!pl.auto;
+      const rwYaw = (dir) => (dir > 0 ? -Math.PI / 2 : Math.PI / 2);
+      if (pl.auto === 'taxi') {
+        // rodar hasta la cabecera; cerca de la pista, incorporarse siguiendo el eje
+        const tx = pl.rwStart, tz = rw.z;
+        const d = Math.hypot(tx - pl.pos.x, tz - pl.pos.z);
+        if (d < 18) pl.taxiAlign = true;
+        const want = pl.taxiAlign ? headingTo(pl, pl.pos.x + pl.rwDir * 22, rw.z) : headingTo(pl, tx, tz);
+        const err = G.angDiff(pl.yaw, want);
+        pl.yaw += G.clamp(err, -0.7 * dt, 0.7 * dt);
+        const wantSpd = Math.abs(err) > 0.5 ? 5 : pl.taxiAlign ? 6 : 14;
+        pl.throttle = pl.speed < wantSpd ? 0.35 : 0;
+        pl.brakes = pl.speed > wantSpd + 2;
+        if (pl.taxiAlign && Math.abs(G.angDiff(pl.yaw, rwYaw(pl.rwDir))) < 0.06 && Math.abs(pl.pos.z - rw.z) < 4) { pl.auto = 'roll'; pl.taxiAlign = false; pl.brakes = false; G.ui.toast('¡Motores a tope! Despegando…', 2500); }
+      } else if (pl.auto === 'roll') {
+        const want = headingTo(pl, pl.pos.x + pl.rwDir * 120, rw.z);
+        pl.yaw += G.clamp(G.angDiff(pl.yaw, want), -0.3 * dt, 0.3 * dt);
+        pl.throttle = 1; pl.brakes = false; pl.flaps = 1;
+        if (pl.speed > 38) out.pitch = 1;
+      } else if (pl.auto === 'rollout') {
+        pl.throttle = 0; pl.brakes = true; pl.flaps = 2;
+        const want = headingTo(pl, pl.pos.x + pl.ldDir * 120, rw.z);
+        pl.yaw += G.clamp(G.angDiff(pl.yaw, want), -0.3 * dt, 0.3 * dt);
+        if (pl.speed < 0.5) { pl.auto = null; pl.flaps = 0; G.ui.toast('¡Aterrizaje completado! Pulsa E para bajar', 3500); }
+      } else {
+        // sin maniobra: SUBIR en tierra inicia el despegue automático
+        pl.throttle = 0; pl.brakes = true;
+        if (inp.climb > 0) G.planeAuto('takeoff');
+        if (inp.turn) pl.yaw -= inp.turn * 0.4 * dt * (pl.speed < 1 ? 0 : 1);
+      }
+      return out;
+    }
+    // ---- en el aire ----
+    if (pl.auto === 'roll' || pl.auto === 'taxi') pl.auto = 'climb';
+    const terrain = groundAhead(pl, [0, 120, 260, 420]);
+    if (pl.auto === 'climb') {
+      const want = headingTo(pl, pl.pos.x + pl.rwDir * 300, rw.z);
+      flyTo(want, 7, 70, 0.3);
+      if (alt > 25 && pl.gear) pl.gear = false;
+      if (alt > 60) pl.flaps = 0;
+      if (alt > 110) { pl.auto = null; pl.altHold = pl.pos.y; G.ui.toast('¡En el aire! Usa ◀ ▶ para girar y ▲ ▼ para subir o bajar', 4000); }
+    } else if (pl.auto === 'approach' || pl.auto === 'final') {
+      const dir = pl.ldDir, td = pl.ldTd;
+      const along = (pl.pos.x - td) * dir; // negativo antes del punto de toma
+      const cross = pl.pos.z - rw.z;
+      const rwYaw = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+      // ley de guiado: rumbo de pista + ángulo de intercepción proporcional a la desviación lateral
+      const interceptYaw = rwYaw + dir * G.clamp(cross * 0.008, -1.0, 1.0);
+      if (pl.auto === 'approach') {
+        // ir al lado correcto de la pista, lejos y alto, antes de alinearse
+        const fixX = td - dir * 1000;
+        const want = along < -700 ? interceptYaw : headingTo(pl, fixX, rw.z + Math.sign(cross || 1) * 250);
+        const wantAlt = Math.max(rw.y + 4 + G.clamp(-along, 650, 1100) * 0.07, terrain + 50);
+        flyTo(want, G.clamp((wantAlt - pl.pos.y) * 0.25, -9, 8), 60, 0.6);
+        if (along < -700 && Math.abs(G.angDiff(pl.yaw, rwYaw)) < 1.2) { pl.auto = 'final'; G.ui.toast('Aproximación final: tren abajo, flaps', 2500); }
+      } else {
+        pl.gear = true; pl.flaps = 2;
+        const distTo = Math.max(0, -along);
+        const want = distTo > 150 ? interceptYaw : rwYaw + dir * G.clamp(cross * 0.02, -0.25, 0.25);
+        const wantAlt = rw.y + 4 + distTo * 0.07;
+        let wantVs = G.clamp((wantAlt - pl.pos.y) * 0.4 - pl.speed * 0.07, -10, 3);
+        const altRw = pl.pos.y - rw.y - 4; // altura sobre la pista
+        if (altRw < 3 && distTo < 300) wantVs = -1.8; // enderezar justo antes de tocar
+        flyTo(want, wantVs, altRw < 6 ? 42 : 50, distTo > 400 ? 0.6 : 0.3);
+        // abortar si llegamos mal: muy alto, muy desviado o pasada la pista
+        if (along > 250 || (along > -150 && (altRw > 35 || Math.abs(cross) > 25))) { pl.auto = 'approach'; G.ui.toast('Mala aproximación: damos otra vuelta', 2500); }
+      }
+    } else {
+      // vuelo manual asistido: girar con alabeo automático, subir/bajar con velocidad vertical
+      const turnRate = -inp.turn * 0.55; // rad/s deseados
+      const wantYaw = pl.yaw + turnRate * 1.2;
+      let wantVs;
+      if (inp.climb) { wantVs = inp.climb * 9; pl.altHold = pl.pos.y; }
+      else wantVs = G.clamp((pl.altHold - pl.pos.y) * 0.3, -5, 5);
+      // protección contra el suelo
+      if (pl.pos.y < terrain + 45) { wantVs = Math.max(wantVs, 6); pl.altHold = Math.max(pl.altHold, terrain + 60); pl.warn = 'TERRENO'; }
+      if (alt > 30 && pl.gear) pl.gear = false;
+      if (alt > 60) pl.flaps = 0;
+      flyTo(wantYaw, wantVs, inp.climb > 0 ? 75 : 68, 0.6);
+    }
+    return out;
+  };
+  // tras la toma de contacto en modo automático, frenar solo
+  G.planeTouchdown = function (pl) { if (pl.auto === 'final' || pl.auto === 'approach') pl.auto = 'rollout'; };
   // inp: {throttle(-1,0,1), pitch, roll, yaw}
   G.updatePlane = function (pl, dt, inp) {
     if (pl.crashed) return;
@@ -283,7 +451,7 @@
       if (alt < 4.0 || (!pl.gear && alt < 1.8)) {
         const vsTot = fy * pl.speed + pl.vs;
         if (pl.gear && vsTot > -7.5 && Math.abs(pl.roll) < 0.3 && pl.pitch > -0.12 && gh > 0.5) {
-          pl.onGround = true; pl.pos.y = gh + 4.0; pl.vs = 0;
+          pl.onGround = true; pl.pos.y = gh + 4.0; pl.vs = 0; G.planeTouchdown(pl);
           if (pl.pilot && pl.pilot.isLocal) { G.ui.toast('¡Aterrizaje perfecto! Usa FRENOS para parar', 3000); G.ui.shake(0.3); }
         } else crash(pl);
       }

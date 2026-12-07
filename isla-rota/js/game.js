@@ -51,7 +51,7 @@
     lobbyScene.background = new THREE.Color(0x14233a);
     lobbyScene.fog = new THREE.Fog(0x14233a, 12, 40);
     lobbyCam = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
-    lobbyCam.position.set(0, 1.6, 5.2); lobbyCam.lookAt(0, 1.05, 0);
+    lobbyCam.position.set(0, 1.45, 4.0); lobbyCam.lookAt(0, 1.05, 0);
     lobbyScene.add(new THREE.HemisphereLight(0xbfdcff, 0x302020, 0.9));
     const key = new THREE.DirectionalLight(0xffe2b8, 1.0); key.position.set(3, 5, 4); lobbyScene.add(key);
     const rim = new THREE.DirectionalLight(0x4fc3ff, 0.8); rim.position.set(-4, 3, -3); lobbyScene.add(rim);
@@ -76,7 +76,7 @@
       lobbyChar = G.makeCharacter(want);
       const kit = G.KITS.find((k) => k.id === G.save.kit);
       if (kit && kit.weapon) lobbyChar.userData.gun.add(G.makeWeapon(kit.weapon, kit.wr, G.save.wrap));
-      else { const p = G.makeWeapon('pico'); p.rotation.x = -0.4; p.position.set(-0.05, -0.2, 0.25); lobbyChar.userData.gun.add(p); }
+      else lobbyChar.userData.hand.add(G.makePickInHand());
       lobbyScene.add(lobbyChar);
     }
     const t = performance.now() / 1000;
@@ -374,12 +374,25 @@
       const car = a.car;
       G.updateCar(car, dt, { throttle: mz, steer: -mx, handbrake: key('Space') || t.jump, boost: key('ShiftLeft') || key('ShiftRight') || t.aim });
       a.pos.copy(car.mesh.position);
-      G.audio.engineSet(true, 50 + Math.abs(car.speed) * 6 + (car.boostT > 0 && car.boostT < 4 ? 40 : 0), 0.07 + Math.min(0.1, Math.abs(car.speed) / 300), 'car');
+      G.audio.engineSet(true, 38 + (car.rpm || 850) * 0.024 + (car.boostT > 0 && car.boostT < 4 ? 25 : 0), 0.06 + Math.max(0, mz) * 0.05 + Math.min(0.05, Math.abs(car.speed) / 400), 'car');
+      G.ui.carHud(car);
       return;
     }
     // avión
     if (a.piloting) {
       const pl = m.airliner;
+      if (!G.save.settings.planeExpert) {
+        // MODO FÁCIL: W/↑ subir, S/↓ bajar, A/← y D/→ girar, T despegar, L aterrizar
+        const turn = G.clamp((key('KeyD') || key('ArrowRight') ? 1 : 0) - (key('KeyA') || key('ArrowLeft') ? 1 : 0) + (t.ezTurn || 0) + (t.mx || 0), -1, 1);
+        const climb = G.clamp((key('KeyW') || key('ArrowUp') ? 1 : 0) - (key('KeyS') || key('ArrowDown') ? 1 : 0) + (t.ezClimb || 0) - (t.mz || 0), -1, 1);
+        if (pressed('KeyT')) G.planeAuto('takeoff');
+        if (pressed('KeyL')) G.planeAuto('land');
+        if (pressed('KeyV')) G.planeCmd('camera');
+        const o = G.updatePlaneEasy(pl, dt, { turn, climb });
+        G.updatePlane(pl, dt, o);
+        if (pl.pilot === a) a.pos.copy(pl.pos);
+        return;
+      }
       const thr = (key('KeyW') || key('ShiftLeft') ? 1 : 0) - (key('KeyS') || key('ControlLeft') ? 1 : 0);
       const pIn = (key('ArrowDown') ? 1 : 0) - (key('ArrowUp') ? 1 : 0) + (t.mz ? -t.mz : 0);
       const rIn = (key('ArrowRight') ? 1 : 0) - (key('ArrowLeft') ? 1 : 0) + (t.mx || 0);
@@ -496,8 +509,11 @@
       const cp = Math.cos(pitch), sp = Math.sin(pitch);
       const back = tmp.set(Math.sin(yaw) * cp, -sp, Math.cos(yaw) * cp);
       const right = tmp2.set(Math.cos(yaw), 0, -Math.sin(yaw));
-      const piv = new V3(p.x, p.y + 1.62, p.z).addScaledVector(right, air ? 0 : 0.75);
-      const hit = G.raycast(piv.x, piv.y, piv.z, back.x, back.y, back.z, dist + 0.3, false);
+      // el hombro no debe atravesar paredes cuando estás pegado a una
+      let off = air ? 0 : 0.75;
+      if (off) { const hs = G.raycast(p.x, p.y + 1.62, p.z, right.x, 0, right.z, off + 0.3, true, true); if (hs) off = Math.max(0, hs.t - 0.3); }
+      const piv = new V3(p.x, p.y + 1.62, p.z).addScaledVector(right, off);
+      const hit = G.raycast(piv.x, piv.y, piv.z, back.x, back.y, back.z, dist + 0.3, false, true);
       const d = hit ? Math.max(0.4, hit.t - 0.3) : dist;
       camera.position.set(piv.x + back.x * d, piv.y + back.y * d, piv.z + back.z * d);
       const gh = G.groundH(camera.position.x, camera.position.z) + 0.3;

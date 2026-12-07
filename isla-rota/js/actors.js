@@ -38,7 +38,8 @@
     if (u.gunKey === key + a.wrap) return;
     u.gunKey = key + a.wrap;
     while (u.gun.children.length) u.gun.remove(u.gun.children[0]);
-    if (a.slot === 0) { const p = G.makeWeapon('pico'); p.rotation.x = -0.4; p.position.set(-0.05, -0.2, 0.25); u.gun.add(p); }
+    while (u.hand.children.length) u.hand.remove(u.hand.children[0]);
+    if (a.slot === 0) u.hand.add(G.makePickInHand());
     else if (it && it.type === 'weapon') u.gun.add(G.makeWeapon(it.id, it.rarity, a.wrap));
     else if (it && it.type === 'item') { const b = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.2), G.mat(new THREE.Color(G.ITEMS[it.id].color).getHex())); u.gun.add(b); }
   }
@@ -757,6 +758,7 @@
     if (a.state === 'plane') { a.mesh.visible = false; return; }
     if (a.piloting) { a.mesh.visible = false; return; }
     a.mesh.visible = true;
+    G.setCharLOD(a.mesh, !a.isLocal && Math.abs(a.pos.x - cam.x) + Math.abs(a.pos.z - cam.z) > 45);
     if (a.isRemote || (a.isBot && G.match.mp && !G.match.isHost)) {
       // interpolación de red
       if (a.netTarget) {
@@ -779,6 +781,6 @@
       armed: a.slot > 0 && G.curItem(a) && G.curItem(a).type === 'weapon', pitch: a.pitch, swing: a.swing
     });
     a.gliderMesh.visible = a.state === 'glide';
-    if (a.car) { a.mesh.userData.legs[0].rotation.x = -1.4; a.mesh.userData.legs[1].rotation.x = -1.4; }
+    if (a.car) G.sitPose(a.mesh);
   };
 })();

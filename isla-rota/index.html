@@ -46,7 +46,8 @@
             <p><kbd>Clic</kbd> disparar · <kbd>Clic der.</kbd> apuntar · <kbd>R</kbd> recargar · <kbd>1-6</kbd> o rueda: objetos · <kbd>H</kbd> curarse</p>
             <p><kbd>E</kbd> abrir cofre, coger, subir al coche o al avión · <kbd>M</kbd> mapa · <kbd>Esc</kbd> pausa</p>
             <p><kbd>Q</kbd> muro · <kbd>X</kbd> rampa · <kbd>C</kbd> suelo (10 de madera; consíguela golpeando árboles con el pico)</p>
-            <p>Avión: <kbd>I</kbd> motores · <kbd>W/S</kbd> potencia · <kbd>↑↓</kbd> cabeceo · <kbd>←→</kbd> alabeo · <kbd>A/D</kbd> timón · <kbd>R</kbd> flaps · <kbd>G</kbd> tren · <kbd>B</kbd> frenos · <kbd>P</kbd> piloto auto · <kbd>V</kbd> cámara</p>
+            <p>Avión (modo fácil): <kbd>T</kbd> despegar solo · <kbd>L</kbd> aterrizar solo · <kbd>A/D</kbd> girar · <kbd>W/S</kbd> subir/bajar · <kbd>E</kbd> saltar</p>
+            <p>Avión (modo experto): <kbd>I</kbd> motores · <kbd>W/S</kbd> potencia · <kbd>↑↓</kbd> cabeceo · <kbd>←→</kbd> alabeo · <kbd>A/D</kbd> timón · <kbd>R</kbd> flaps · <kbd>G</kbd> tren · <kbd>B</kbd> frenos · <kbd>P</kbd> piloto auto · <kbd>V</kbd> cámara</p>
           </div>
         </details>
       </div>
@@ -127,7 +128,33 @@
 </div>
 
 <!-- cabina del avión -->
+<div id="carHud"><span id="chName">Coche</span><div class="row"><b id="chSpd">0</b><small>km/h</small><div id="chGear">N</div></div><div class="rpm"><i id="chRpm"></i></div><em>W acelerar · S frenar · Espacio freno de mano · Shift turbo · E bajar</em></div>
 <div id="cockpit">
+  <div id="cpEasy">
+    <div class="ezTop">
+      <div class="ezG"><small>VELOCIDAD</small><b id="ezSpd">0</b><em>km/h</em></div>
+      <div class="ezStatus"><b id="ezStatus">En tierra</b><span id="ezHelp">Pulsa DESPEGAR para volar solo</span></div>
+      <div class="ezG"><small>ALTURA</small><b id="ezAlt">0</b><em>metros</em></div>
+    </div>
+    <div class="ezRow">
+      <button id="ezLeft" class="ezBig">◀<small>GIRAR</small></button>
+      <div class="ezCol">
+        <button id="ezUp" class="ezBig">▲<small>SUBIR</small></button>
+        <button id="ezDown" class="ezBig">▼<small>BAJAR</small></button>
+      </div>
+      <button id="ezRight" class="ezBig">▶<small>GIRAR</small></button>
+      <div class="ezCol ezAct">
+        <button id="ezTakeoff" class="ezGo">🛫 DESPEGAR<small>automático · T</small></button>
+        <button id="ezLand" class="ezGo">🛬 ATERRIZAR<small>automático · L</small></button>
+      </div>
+      <div class="ezCol ezAct">
+        <button id="ezExit" class="exit">SALTAR<small>/ BAJAR · E</small></button>
+        <button id="ezCam">CÁMARA<small>V</small></button>
+        <button id="ezMode">MODO EXPERTO</button>
+      </div>
+    </div>
+  </div>
+  <div id="cpExpert">
   <div class="inst">
     <div class="gauge"><small>Velocidad</small><b id="inSpd">0</b><em>nudos</em></div>
     <div class="gauge"><small>Altitud</small><b id="inAlt">0</b><em>pies</em></div>
@@ -145,6 +172,8 @@
     <button id="cbAp">PILOTO AUTO<small>OFF</small></button>
     <button id="cbCam">CÁMARA<small>EXTERIOR</small></button>
     <button id="cbExit" class="exit">SALIR<small>/ SALTAR</small></button>
+    <button id="cbMode">MODO FÁCIL</button>
+  </div>
   </div>
 </div>
 
