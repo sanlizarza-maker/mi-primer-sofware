@@ -1,0 +1,4 @@
+data/
+preview/
+__pycache__/
+build_audio.wav
