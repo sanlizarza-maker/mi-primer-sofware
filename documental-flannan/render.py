@@ -91,6 +91,9 @@ def draw_overlay(frame_u8, t, labels):
         k = lb["kind"]
         if k == "map":
             col = (255, 110, 90) if lb.get("accent") else (240, 240, 232)
+            fm = font(FONT_OSW, lb["size"], b"Medium")
+            half = (fm.getlength(lb["text"]) + 3 * len(lb["text"])) / 2
+            lb["x"] = min(max(lb["x"], 45 + half), W - 45 - half)
             text(lb["x"], lb["y"], lb["text"], font(FONT_OSW, lb["size"], b"Medium"), col, al, spacing=3)
         elif k == "name":
             ta = al * lb.get("_fade", 1.0)
